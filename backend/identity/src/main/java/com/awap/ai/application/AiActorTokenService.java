@@ -40,12 +40,19 @@ public class AiActorTokenService {
   private static final String HMAC_ALGORITHM = "HmacSHA256";
 
   private final byte[] secret;
+  private final String algorithm;
   private final SecureRandom random = new SecureRandom();
   private final Map<String, Instant> usedNonces = new ConcurrentHashMap<>();
 
   @Autowired
   public AiActorTokenService(@Value("${awap.ai.actor-secret:}") String secret) {
+    this(secret, HMAC_ALGORITHM);
+  }
+
+  /** Test seam for the fail-safe path when the JVM does not provide the HMAC algorithm. */
+  AiActorTokenService(String secret, String algorithm) {
     this.secret = secret == null ? new byte[0] : secret.getBytes(StandardCharsets.UTF_8);
+    this.algorithm = algorithm;
   }
 
   /** A disabled instance used by unit tests that do not exercise the actor assertion. */
@@ -132,8 +139,8 @@ public class AiActorTokenService {
 
   private String sign(String canonical) {
     try {
-      Mac mac = Mac.getInstance(HMAC_ALGORITHM);
-      mac.init(new SecretKeySpec(secret, HMAC_ALGORITHM));
+      Mac mac = Mac.getInstance(algorithm);
+      mac.init(new SecretKeySpec(secret, algorithm));
       return Base64.getUrlEncoder()
           .withoutPadding()
           .encodeToString(mac.doFinal(canonical.getBytes(StandardCharsets.UTF_8)));

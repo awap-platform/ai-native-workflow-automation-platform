@@ -47,11 +47,28 @@ class AiActorTokenServiceTest {
 
   @Test
   void malformedShapesNeverEscapeAsA500() {
+    long now = Instant.now().getEpochSecond();
     for (String token :
-        new String[] {"v1", "v1.123", "v1.123.nonce", "v2.123.nonce.sig", "v1.x.nonce.sig"}) {
+        new String[] {
+          "v1",
+          "v1.123",
+          "v1.123.nonce",
+          "v2.123.nonce.sig",
+          "v1.x.nonce.sig",
+          "v1." + now + "..sig"
+        }) {
       assertThatThrownBy(() -> service.verify(token, tenantId, userId, "TENANT_ADMIN"))
           .isInstanceOf(AwapException.class);
     }
+  }
+
+  @Test
+  void anUnavailableHmacAlgorithmFailsWithAStableInternalError() {
+    AiActorTokenService broken = new AiActorTokenService("secret", "NO-SUCH-ALGORITHM");
+
+    assertThatThrownBy(() -> broken.mint(tenantId, userId, "TENANT_ADMIN"))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("Unable to sign");
   }
 
   @Test

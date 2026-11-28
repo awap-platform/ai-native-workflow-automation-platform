@@ -231,4 +231,13 @@ class GrpcCopilotTransportTest {
 
     transport.close();
   }
+
+  @Test
+  void theCompatibilityChannelConstructorStillWorks() {
+    ManagedChannel direct =
+        io.grpc.ManagedChannelBuilder.forAddress("127.0.0.1", 1).usePlaintext().build();
+    GrpcCopilotTransport transport = new GrpcCopilotTransport(direct, mapper, 1_000, "token");
+
+    transport.close();
+  }
 }
