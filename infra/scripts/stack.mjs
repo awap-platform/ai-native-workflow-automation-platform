@@ -317,7 +317,8 @@ export async function waitForStack({
 }) {
   const names = ["backend", "frontend"];
   if (profile === "full") {
-    names.push("schema-registry", "prometheus", "grafana", "minio", "ai-layer");
+    // Issue #401: the AI layer is not host-reachable; backend readiness covers its indicator.
+    names.push("schema-registry", "prometheus", "grafana", "minio");
   }
   const total = names.length;
   for (const [index, name] of names.entries()) {
