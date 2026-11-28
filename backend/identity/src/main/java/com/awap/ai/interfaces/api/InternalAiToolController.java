@@ -10,6 +10,7 @@ import com.awap.engine.application.OutboxEventPublisher;
 import com.awap.engine.interfaces.dto.StartWorkflowRequest;
 import com.awap.engine.interfaces.dto.WorkflowInstanceResponse;
 import com.awap.identity.domain.Permission;
+import com.awap.identity.domain.Role;
 import com.awap.identity.domain.User;
 import com.awap.identity.infrastructure.UserRepository;
 import com.awap.task.application.TaskService;
@@ -137,10 +138,16 @@ public class InternalAiToolController {
     return auth.inTenant(
         caller,
         () -> {
+          if (!mine && !isTenantWide(caller.role())) {
+            throw new AwapException(
+                ErrorCode.TASK_ACCESS_DENIED,
+                HttpStatus.FORBIDDEN,
+                "Listing the whole tenant requires MANAGER or above.");
+          }
           List<TaskResponse> tasks =
               mine
                   ? taskService.listMine(caller.tenantId(), caller.userId())
-                  : taskService.list(caller.tenantId());
+                  : taskService.list(caller.tenantId(), caller.userId(), caller.role().name());
           return tasks.stream().map(this::taskMap).toList();
         });
   }
@@ -166,7 +173,9 @@ public class InternalAiToolController {
                 case "reject" ->
                     taskService.reject(
                         caller.tenantId(), taskId, caller.userId(), caller.role().name(), comment);
-                case "complete" -> taskService.complete(caller.tenantId(), taskId);
+                case "complete" ->
+                    taskService.complete(
+                        caller.tenantId(), taskId, caller.userId(), caller.role().name());
                 default ->
                     throw new AwapException(
                         ErrorCode.VALIDATION_FAILED,
@@ -187,7 +196,12 @@ public class InternalAiToolController {
         caller,
         () ->
             taskMap(
-                taskService.assign(caller.tenantId(), taskId, new TaskAssignRequest(assigneeId))));
+                taskService.assign(
+                    caller.tenantId(),
+                    taskId,
+                    new TaskAssignRequest(assigneeId),
+                    caller.userId(),
+                    caller.role().name())));
   }
 
   @PostMapping("/create_approval")
@@ -337,6 +351,10 @@ public class InternalAiToolController {
                 .limit(5)
                 .map(this::userMap)
                 .toList());
+  }
+
+  private static boolean isTenantWide(Role role) {
+    return role == Role.SYSTEM_ADMIN || role == Role.TENANT_ADMIN || role == Role.MANAGER;
   }
 
   private Map<String, Object> userMap(User user) {

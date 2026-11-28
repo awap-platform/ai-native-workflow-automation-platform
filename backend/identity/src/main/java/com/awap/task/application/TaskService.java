@@ -6,6 +6,8 @@ import com.awap.engine.application.NodeCompletedEvent;
 import com.awap.engine.application.NodeRejectedEvent;
 import com.awap.engine.application.OutboxEventPublisher;
 import com.awap.task.domain.Task;
+import com.awap.task.domain.TaskAccessDeniedException;
+import com.awap.task.domain.TaskAccessPolicy;
 import com.awap.task.domain.TaskType;
 import com.awap.task.infrastructure.TaskRepository;
 import com.awap.task.interfaces.dto.TaskAssignRequest;
@@ -22,6 +24,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,23 +36,70 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class TaskService {
 
+  private static final Logger log = LoggerFactory.getLogger(TaskService.class);
+
   private final TaskRepository taskRepository;
   private final OutboxEventPublisher outboxEventPublisher;
   private final MeterRegistry meterRegistry;
   private final TaskMapper taskMapper;
   private final UsageMeteringService usageMeteringService;
+  private final TaskAccessPolicy accessPolicy;
+  private final boolean strictAuthorization;
 
+  /**
+   * Spring constructor. {@code awap.task.strict-authz} defaults to {@code true}; a deployment may
+   * disable it for one release to collect log-only denials before enforcing (ADR-0011).
+   */
+  @Autowired
+  public TaskService(
+      TaskRepository taskRepository,
+      OutboxEventPublisher outboxEventPublisher,
+      MeterRegistry meterRegistry,
+      TaskMapper taskMapper,
+      UsageMeteringService usageMeteringService,
+      @Value("${awap.task.strict-authz:true}") boolean strictAuthorization) {
+    this(
+        taskRepository,
+        outboxEventPublisher,
+        meterRegistry,
+        taskMapper,
+        usageMeteringService,
+        TaskAccessPolicy.INSTANCE,
+        strictAuthorization);
+  }
+
+  /** Unit-test constructor: strict authorization with the shared domain policy. */
   public TaskService(
       TaskRepository taskRepository,
       OutboxEventPublisher outboxEventPublisher,
       MeterRegistry meterRegistry,
       TaskMapper taskMapper,
       UsageMeteringService usageMeteringService) {
+    this(
+        taskRepository,
+        outboxEventPublisher,
+        meterRegistry,
+        taskMapper,
+        usageMeteringService,
+        TaskAccessPolicy.INSTANCE,
+        true);
+  }
+
+  TaskService(
+      TaskRepository taskRepository,
+      OutboxEventPublisher outboxEventPublisher,
+      MeterRegistry meterRegistry,
+      TaskMapper taskMapper,
+      UsageMeteringService usageMeteringService,
+      TaskAccessPolicy accessPolicy,
+      boolean strictAuthorization) {
     this.taskRepository = taskRepository;
     this.outboxEventPublisher = outboxEventPublisher;
     this.meterRegistry = meterRegistry;
     this.taskMapper = taskMapper;
     this.usageMeteringService = usageMeteringService;
+    this.accessPolicy = accessPolicy;
+    this.strictAuthorization = strictAuthorization;
   }
 
   @Transactional
@@ -126,7 +179,37 @@ public class TaskService {
     return create(tenantId, request);
   }
 
-  public List<TaskResponse> list(UUID tenantId) {
+  /**
+   * Role-scoped task list (issue #400). Tenant-wide roles see every task of the tenant; every other
+   * role sees the union of the tasks assigned to them and the tasks they created, without
+   * duplicates. A non-tenant-wide caller without an authenticated identity is denied.
+   */
+  public List<TaskResponse> list(UUID tenantId, UUID actorId, String actorRole) {
+    if (accessPolicy.isTenantWide(actorRole) || accessPolicy.isSystem(actorRole)) {
+      return allTasks(tenantId);
+    }
+    if (!strictAuthorization) {
+      log.warn(
+          "awap.task.strict-authz is disabled: returning the tenant-wide task list to role {}"
+              + " (actor {})",
+          actorRole,
+          actorId);
+      return allTasks(tenantId);
+    }
+    if (actorId == null) {
+      throw taskDenied("An authenticated actor is required.");
+    }
+    Map<UUID, Task> visible = new LinkedHashMap<>();
+    taskRepository
+        .findByTenantIdAndAssigneeIdAndDeletedFalse(tenantId, actorId)
+        .forEach(task -> visible.put(task.getId(), task));
+    taskRepository
+        .findByTenantIdAndCreatedByIdAndDeletedFalse(tenantId, actorId)
+        .forEach(task -> visible.put(task.getId(), task));
+    return visible.values().stream().map(taskMapper::toResponse).toList();
+  }
+
+  private List<TaskResponse> allTasks(UUID tenantId) {
     return taskRepository.findByTenantIdAndDeletedFalse(tenantId).stream()
         .map(taskMapper::toResponse)
         .toList();
@@ -139,18 +222,22 @@ public class TaskService {
   }
 
   @Transactional
-  public TaskResponse assign(UUID tenantId, UUID id, TaskAssignRequest request) {
+  public TaskResponse assign(
+      UUID tenantId, UUID id, TaskAssignRequest request, UUID actorId, String actorRole) {
     Task task = find(tenantId, id);
+    enforceAccess(() -> accessPolicy.assertCanAssign(task, actorId, actorRole));
     runGuarded(() -> task.assign(request.assigneeId()));
-    publishLifecycle(task, "TASK_ASSIGNED", null);
+    publishLifecycle(task, "TASK_ASSIGNED", actorId);
     return taskMapper.toResponse(task);
   }
 
   @Transactional
-  public TaskResponse reassign(UUID tenantId, UUID id, TaskAssignRequest request) {
+  public TaskResponse reassign(
+      UUID tenantId, UUID id, TaskAssignRequest request, UUID actorId, String actorRole) {
     Task task = find(tenantId, id);
+    enforceAccess(() -> accessPolicy.assertCanAssign(task, actorId, actorRole));
     runGuarded(() -> task.reassign(request.assigneeId()));
-    publishLifecycle(task, "TASK_ASSIGNED", null);
+    publishLifecycle(task, "TASK_ASSIGNED", actorId);
     return taskMapper.toResponse(task);
   }
 
@@ -193,20 +280,23 @@ public class TaskService {
   }
 
   @Transactional
-  public TaskResponse complete(UUID tenantId, UUID id) {
+  public TaskResponse complete(UUID tenantId, UUID id, UUID actorId, String actorRole) {
     Task task = find(tenantId, id);
+    enforceAccess(() -> accessPolicy.assertCanComplete(task, actorId, actorRole));
     runGuarded(task::complete);
     publishCompleted(task, "{\"decision\":\"COMPLETED\"}");
     publishAnalytics(task, "TASK_COMPLETED");
-    publishLifecycle(task, "TASK_COMPLETED", null);
+    publishLifecycle(task, "TASK_COMPLETED", actorId);
     return taskMapper.toResponse(task);
   }
 
   @Transactional
-  public TaskResponse escalate(UUID tenantId, UUID id, TaskAssignRequest request) {
+  public TaskResponse escalate(
+      UUID tenantId, UUID id, TaskAssignRequest request, UUID actorId, String actorRole) {
     Task task = find(tenantId, id);
+    enforceAccess(() -> accessPolicy.assertCanEscalate(task, actorId, actorRole));
     runGuarded(() -> task.escalate(request.assigneeId(), Instant.now().plusSeconds(3600)));
-    publishLifecycle(task, "TASK_ESCALATED", null);
+    publishLifecycle(task, "TASK_ESCALATED", actorId);
     return taskMapper.toResponse(task);
   }
 
@@ -291,14 +381,32 @@ public class TaskService {
   private void requireDecisionRight(Task task, UUID actorId, String actorRole) {
     if (task.getAssigneeId() != null
         && !task.getAssigneeId().equals(actorId)
-        && !isManager(actorRole)) {
-      throw new AwapException(
-          ErrorCode.TASK_ACCESS_DENIED, HttpStatus.FORBIDDEN, "Task is assigned to another user.");
+        && !accessPolicy.isTenantWide(actorRole)
+        && !accessPolicy.isSystem(actorRole)) {
+      throw taskDenied("Task is assigned to another user.");
     }
   }
 
-  private boolean isManager(String role) {
-    return "MANAGER".equals(role) || "TENANT_ADMIN".equals(role) || "SYSTEM_ADMIN".equals(role);
+  /**
+   * Runs a domain policy check and maps a denial to the public 403 error. In log-only mode the
+   * denial is recorded and the transition continues, which lets a deployment measure the impact of
+   * stricter rules for one release before enforcing them (ADR-0011).
+   */
+  private void enforceAccess(Runnable check) {
+    try {
+      check.run();
+    } catch (TaskAccessDeniedException ex) {
+      if (!strictAuthorization) {
+        log.warn(
+            "awap.task.strict-authz is disabled; logging a would-be denial: {}", ex.getMessage());
+        return;
+      }
+      throw taskDenied(ex.getMessage());
+    }
+  }
+
+  private static AwapException taskDenied(String detail) {
+    return new AwapException(ErrorCode.TASK_ACCESS_DENIED, HttpStatus.FORBIDDEN, detail);
   }
 
   private Task find(UUID tenantId, UUID id) {

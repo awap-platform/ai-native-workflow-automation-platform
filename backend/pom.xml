@@ -609,6 +609,46 @@
             </build>
         </profile>
         <profile>
+            <id>pit-task</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.pitest</groupId>
+                        <artifactId>pitest-maven</artifactId>
+                        <configuration>
+                            <!-- Issue #400: the object-level task policy is the security-critical
+                                 path; every role family and branch must be mutation tested. -->
+                            <targetClasses>
+                                <param>com.awap.task.domain.TaskAccessPolicy</param>
+                            </targetClasses>
+                            <targetTests>
+                                <param>com.awap.task.domain.TaskAccessPolicyTest</param>
+                                <param>com.awap.task.application.TaskServiceNegativeTest</param>
+                            </targetTests>
+                            <mutators>
+                                <mutator>DEFAULTS</mutator>
+                            </mutators>
+                            <outputFormats>
+                                <outputFormat>HTML</outputFormat>
+                                <outputFormat>XML</outputFormat>
+                            </outputFormats>
+                            <outputDirectory>${project.build.directory}/pit-reports-task</outputDirectory>
+                            <failWhenNoMutations>false</failWhenNoMutations>
+                            <mutationThreshold>90</mutationThreshold>
+                            <coverageThreshold>90</coverageThreshold>
+                        </configuration>
+                        <dependencies>
+                            <dependency>
+                                <groupId>org.pitest</groupId>
+                                <artifactId>pitest-junit5-plugin</artifactId>
+                                <version>${pitest-junit5.version}</version>
+                            </dependency>
+                        </dependencies>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <profile>
             <id>pit-organization</id>
             <build>
                 <plugins>

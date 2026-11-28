@@ -1441,17 +1441,31 @@ paths:
     get:
       operationId: listTasks
       summary: List tasks
-      description: Lists tasks in the current tenant.
+      description: >-
+        Lists tasks visible to the caller. MANAGER, TENANT_ADMIN and SYSTEM_ADMIN see every task of
+        the tenant; every other role sees the union of the tasks assigned to them and the tasks they
+        created. `scope=tenant` is reserved for MANAGER and above and returns
+        403 TASK_ACCESS_DENIED otherwise.
       tags: [Tasks]
+      parameters:
+        - name: scope
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [mine, tenant]
+          description: Explicit scope. Defaults to the role-scoped list.
       responses:
         "200":
-          description: Tasks.
+          description: Tasks visible to the caller.
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/TaskResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
     post:
       operationId: createTask
       summary: Create a task
@@ -1707,6 +1721,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TaskResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/tasks/{id}/claim:
     post:
@@ -1815,7 +1837,10 @@ paths:
     post:
       operationId: completeTask
       summary: Complete a task
-      description: Marks an in-progress or assigned task as completed.
+      description: >-
+        Marks an in-progress or assigned task as completed. Only the assignee or a MANAGER+ role
+        may complete the task; an unassigned task must be claimed first. Denials return
+        403 TASK_ACCESS_DENIED and the lifecycle event records the acting user.
       tags: [Tasks]
       parameters:
         - $ref: "#/components/parameters/TaskId"
@@ -1826,6 +1851,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TaskResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/forms:
     get:

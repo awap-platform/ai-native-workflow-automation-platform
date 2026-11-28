@@ -152,10 +152,26 @@ class InternalAiToolControllerTest {
 
   @Test
   void queryTasksCanListTheWholeTenant() throws Exception {
-    when(tasks.list(tenantId)).thenReturn(List.of(task(), task()));
+    when(tasks.list(tenantId, userId, Role.TENANT_ADMIN.name()))
+        .thenReturn(List.of(task(), task()));
 
     assertThat(controller.queryTasks(json("{\"mine\":false}"), request)).hasSize(2);
     verify(tasks, never()).listMine(any(), any());
+  }
+
+  @Test
+  void queryTasksRejectsTheTenantScopeForAnEmployee() throws Exception {
+    when(auth.authenticate(any(), any()))
+        .thenReturn(new InternalAiToolAuth.Caller(tenantId, userId, Role.EMPLOYEE));
+
+    assertThatThrownBy(() -> controller.queryTasks(json("{\"mine\":false}"), request))
+        .isInstanceOfSatisfying(
+            AwapException.class,
+            ex -> {
+              assertThat(ex.status().value()).isEqualTo(403);
+              assertThat(ex.getMessage()).contains("MANAGER");
+            });
+    verify(tasks, never()).list(any(), any(), any());
   }
 
   @Test
@@ -163,7 +179,7 @@ class InternalAiToolControllerTest {
     UUID taskId = UUID.randomUUID();
     when(tasks.approve(any(), any(), any(), any(), any())).thenReturn(task());
     when(tasks.reject(any(), any(), any(), any(), any())).thenReturn(task());
-    when(tasks.complete(any(), any())).thenReturn(task());
+    when(tasks.complete(any(), any(), any(), any())).thenReturn(task());
 
     controller.completeTask(
         json("{\"taskId\":\"" + taskId + "\",\"decision\":\"approve\"}"), request);
@@ -174,7 +190,7 @@ class InternalAiToolControllerTest {
 
     verify(tasks).approve(tenantId, taskId, userId, Role.TENANT_ADMIN.name(), null);
     verify(tasks).reject(tenantId, taskId, userId, Role.TENANT_ADMIN.name(), "no");
-    verify(tasks).complete(tenantId, taskId);
+    verify(tasks).complete(tenantId, taskId, userId, Role.TENANT_ADMIN.name());
   }
 
   @Test
@@ -190,7 +206,9 @@ class InternalAiToolControllerTest {
   void assignTaskPassesTheAssigneeThrough() throws Exception {
     UUID taskId = UUID.randomUUID();
     UUID assigneeId = UUID.randomUUID();
-    when(tasks.assign(eq(tenantId), eq(taskId), any(TaskAssignRequest.class))).thenReturn(task());
+    when(tasks.assign(
+            eq(tenantId), eq(taskId), any(TaskAssignRequest.class), eq(userId), any(String.class)))
+        .thenReturn(task());
 
     Map<String, Object> result =
         controller.assignTask(
@@ -198,7 +216,9 @@ class InternalAiToolControllerTest {
 
     assertThat(result).containsKey("status");
     ArgumentCaptor<TaskAssignRequest> captor = ArgumentCaptor.forClass(TaskAssignRequest.class);
-    verify(tasks).assign(eq(tenantId), eq(taskId), captor.capture());
+    verify(tasks)
+        .assign(
+            eq(tenantId), eq(taskId), captor.capture(), eq(userId), eq(Role.TENANT_ADMIN.name()));
     assertThat(captor.getValue().assigneeId()).isEqualTo(assigneeId);
   }
 
@@ -420,8 +440,10 @@ class InternalAiToolControllerTest {
                 null,
                 null));
     when(tasks.listMine(tenantId, userId)).thenReturn(List.of());
-    when(tasks.complete(tenantId, taskId)).thenReturn(task());
-    when(tasks.assign(eq(tenantId), eq(taskId), any(TaskAssignRequest.class))).thenReturn(task());
+    when(tasks.complete(tenantId, taskId, userId, Role.TENANT_ADMIN.name())).thenReturn(task());
+    when(tasks.assign(
+            eq(tenantId), eq(taskId), any(TaskAssignRequest.class), eq(userId), any(String.class)))
+        .thenReturn(task());
     when(tasks.create(eq(tenantId), any(TaskRequest.class))).thenReturn(task());
     when(knowledge.search(tenantId, "policy", 5)).thenReturn(List.of());
     when(knowledge.indexDocument(any(), any(), any(), any(), any(), anyInt())).thenReturn(1);
@@ -463,8 +485,10 @@ class InternalAiToolControllerTest {
     verify(definitions).list(tenantId);
     verify(engine).start(eq(tenantId), any(StartWorkflowRequest.class));
     verify(tasks).listMine(tenantId, userId);
-    verify(tasks).complete(tenantId, taskId);
-    verify(tasks).assign(eq(tenantId), eq(taskId), any(TaskAssignRequest.class));
+    verify(tasks).complete(tenantId, taskId, userId, Role.TENANT_ADMIN.name());
+    verify(tasks)
+        .assign(
+            eq(tenantId), eq(taskId), any(TaskAssignRequest.class), eq(userId), any(String.class));
     verify(tasks).create(eq(tenantId), any(TaskRequest.class));
     verify(outbox).publish(eq(tenantId), eq("NOTIFICATION"), any(), any(), any());
     verify(knowledge).search(tenantId, "policy", 5);

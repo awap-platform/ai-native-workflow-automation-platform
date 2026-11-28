@@ -15,6 +15,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.awap.common.api.AwapException;
+import com.awap.common.api.ErrorCode;
 import com.awap.identity.IdentityApplication;
 import com.awap.identity.infrastructure.security.TenantContext;
 import com.awap.task.application.TaskCollaborationService;
@@ -61,7 +63,9 @@ class TaskControllerWebMvcTest {
   @Test
   void commentsListReturnsOk() throws Exception {
     UUID taskId = UUID.randomUUID();
-    when(collaborationService.comments(any(UUID.class), eq(taskId))).thenReturn(List.of());
+    when(collaborationService.comments(
+            any(UUID.class), eq(taskId), any(UUID.class), any(String.class)))
+        .thenReturn(List.of());
 
     mockMvc
         .perform(
@@ -74,7 +78,8 @@ class TaskControllerWebMvcTest {
   void addCommentReturnsCreated() throws Exception {
     UUID taskId = UUID.randomUUID();
     UUID author = UUID.randomUUID();
-    when(collaborationService.addComment(any(UUID.class), eq(taskId), any(UUID.class), eq("hi")))
+    when(collaborationService.addComment(
+            any(UUID.class), eq(taskId), any(UUID.class), any(String.class), eq("hi")))
         .thenReturn(
             new TaskCommentResponse(
                 UUID.randomUUID(), taskId, author, "hi", Instant.parse("2026-01-01T00:00:00Z")));
@@ -93,7 +98,9 @@ class TaskControllerWebMvcTest {
   @Test
   void attachmentsListReturnsOk() throws Exception {
     UUID taskId = UUID.randomUUID();
-    when(collaborationService.attachments(any(UUID.class), eq(taskId))).thenReturn(List.of());
+    when(collaborationService.attachments(
+            any(UUID.class), eq(taskId), any(UUID.class), any(String.class)))
+        .thenReturn(List.of());
 
     mockMvc
         .perform(
@@ -106,7 +113,8 @@ class TaskControllerWebMvcTest {
   void attachReturnsCreated() throws Exception {
     UUID taskId = UUID.randomUUID();
     UUID fileId = UUID.randomUUID();
-    when(collaborationService.attach(any(UUID.class), eq(taskId), any(UUID.class), any(UUID.class)))
+    when(collaborationService.attach(
+            any(UUID.class), eq(taskId), any(UUID.class), any(UUID.class), any(String.class)))
         .thenReturn(
             new TaskAttachmentResponse(
                 UUID.randomUUID(),
@@ -132,7 +140,8 @@ class TaskControllerWebMvcTest {
   @Test
   void activityReturnsTheChronologicalStream() throws Exception {
     UUID taskId = UUID.randomUUID();
-    when(collaborationService.activity(any(UUID.class), eq(taskId)))
+    when(collaborationService.activity(
+            any(UUID.class), eq(taskId), any(UUID.class), any(String.class)))
         .thenReturn(
             List.of(
                 new TaskActivityResponse(
@@ -148,13 +157,77 @@ class TaskControllerWebMvcTest {
 
   @Test
   void listRequiresTaskManageAuthority() throws Exception {
-    when(taskService.list(any(UUID.class))).thenReturn(List.of());
+    when(taskService.list(any(UUID.class), any(UUID.class), any(String.class)))
+        .thenReturn(List.of());
 
     mockMvc
         .perform(
             get("/api/v1/tasks")
                 .with(user("user").authorities(new SimpleGrantedAuthority("TASK_MANAGE"))))
         .andExpect(status().isOk());
+  }
+
+  @Test
+  void listWithMineScopeDelegatesToTheMineQuery() throws Exception {
+    when(taskService.listMine(any(UUID.class), any(UUID.class))).thenReturn(List.of());
+
+    mockMvc
+        .perform(
+            get("/api/v1/tasks")
+                .param("scope", "mine")
+                .with(user("user").authorities(new SimpleGrantedAuthority("TASK_MANAGE"))))
+        .andExpect(status().isOk());
+
+    verify(taskService).listMine(any(UUID.class), any(UUID.class));
+  }
+
+  @Test
+  void listWithTenantScopeIsAllowedForAManager() throws Exception {
+    when(taskService.list(any(UUID.class), any(UUID.class), any(String.class)))
+        .thenReturn(List.of());
+
+    mockMvc
+        .perform(
+            get("/api/v1/tasks")
+                .param("scope", "tenant")
+                .with(user("user").authorities(new SimpleGrantedAuthority("TASK_MANAGE"))))
+        .andExpect(status().isOk());
+
+    verify(taskService).list(any(UUID.class), any(UUID.class), eq("MANAGER"));
+  }
+
+  @Test
+  void assignPassesTheActorToTheService() throws Exception {
+    UUID id = UUID.randomUUID();
+    when(taskService.assign(any(UUID.class), eq(id), any(), any(UUID.class), any(String.class)))
+        .thenReturn(taskResponse());
+
+    mockMvc
+        .perform(
+            post("/api/v1/tasks/{id}/assign", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"assigneeId\":\"" + UUID.randomUUID() + "\"}")
+                .with(csrf())
+                .with(user("user").authorities(new SimpleGrantedAuthority("TASK_MANAGE"))))
+        .andExpect(status().isOk());
+
+    verify(taskService).assign(any(UUID.class), eq(id), any(), any(UUID.class), eq("MANAGER"));
+  }
+
+  @Test
+  void completePassesTheActorToTheService() throws Exception {
+    UUID id = UUID.randomUUID();
+    when(taskService.complete(any(UUID.class), eq(id), any(UUID.class), any(String.class)))
+        .thenReturn(taskResponse());
+
+    mockMvc
+        .perform(
+            post("/api/v1/tasks/{id}/complete", id)
+                .with(csrf())
+                .with(user("user").authorities(new SimpleGrantedAuthority("TASK_MANAGE"))))
+        .andExpect(status().isOk());
+
+    verify(taskService).complete(any(UUID.class), eq(id), any(UUID.class), eq("MANAGER"));
   }
 
   @Test
@@ -245,7 +318,8 @@ class TaskControllerWebMvcTest {
   void escalatePassesTheNewAssigneeToTheService() throws Exception {
     UUID id = UUID.randomUUID();
     UUID assignee = UUID.randomUUID();
-    when(taskService.escalate(any(UUID.class), eq(id), any())).thenReturn(taskResponse());
+    when(taskService.escalate(any(UUID.class), eq(id), any(), any(UUID.class), any(String.class)))
+        .thenReturn(taskResponse());
 
     mockMvc
         .perform(
@@ -258,7 +332,43 @@ class TaskControllerWebMvcTest {
 
     verify(taskService)
         .escalate(
-            any(UUID.class), eq(id), argThat(request -> assignee.equals(request.assigneeId())));
+            any(UUID.class),
+            eq(id),
+            argThat(request -> assignee.equals(request.assigneeId())),
+            any(UUID.class),
+            any(String.class));
+  }
+
+  @Test
+  void completeDeniedByThePolicyReturns403WithTheTaskAccessCode() throws Exception {
+    UUID id = UUID.randomUUID();
+    when(taskService.complete(any(UUID.class), eq(id), any(UUID.class), any(String.class)))
+        .thenThrow(
+            new AwapException(
+                ErrorCode.TASK_ACCESS_DENIED,
+                org.springframework.http.HttpStatus.FORBIDDEN,
+                "Task is assigned to another user."));
+
+    mockMvc
+        .perform(
+            post("/api/v1/tasks/{id}/complete", id)
+                .with(csrf())
+                .with(user("user").authorities(new SimpleGrantedAuthority("TASK_MANAGE"))))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("AWAP-TASK-0002"));
+  }
+
+  @Test
+  void tenantScopeIsForbiddenForANonManager() throws Exception {
+    TenantContext.set(UUID.randomUUID(), UUID.randomUUID(), "EMPLOYEE");
+
+    mockMvc
+        .perform(
+            get("/api/v1/tasks")
+                .param("scope", "tenant")
+                .with(user("user").authorities(new SimpleGrantedAuthority("TASK_MANAGE"))))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("AWAP-TASK-0002"));
   }
 
   @Test
@@ -274,7 +384,8 @@ class TaskControllerWebMvcTest {
         .andExpect(status().isNoContent());
 
     verify(collaborationService)
-        .deleteComment(any(UUID.class), eq(taskId), eq(commentId), any(UUID.class));
+        .deleteComment(
+            any(UUID.class), eq(taskId), eq(commentId), any(UUID.class), any(String.class));
   }
 
   @Test

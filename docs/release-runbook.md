@@ -25,6 +25,28 @@ and the rollback drill. The machine-readable policy is
 `Release Checks` job (`scripts/release/changelog-guard.mjs`). Fix the change by reverting the
 manual edit and letting the release PR regenerate the entry.
 
+## Feature-flag ramp-up: task object authorization
+
+Issue #400 enforces object-level authorization on task completion, assignment, escalation and the
+collaboration reads (ADR-0011). The strict behaviour is behind `FEATURE_TASK_STRICT_AUTHZ`
+(`awap.task.strict-authz`, default `true`).
+
+1. **Baseline (release N).** Ship with `FEATURE_TASK_STRICT_AUTHZ=false` only when the tenant has
+   an observed gap that needs a measurement window. The service logs every would-be denial at
+   `WARN` and keeps the previous behaviour.
+2. **Observe.** For at least one full business day, count the logged denials per tenant and role.
+   A legitimate manager flow that appears in the log is a missing policy rule, not a reason to keep
+   the flag off.
+3. **Enforce (release N+1).** Set `FEATURE_TASK_STRICT_AUTHZ=true` (or remove the override) in
+   `prod` and `staging`. `dev` must also be `true` once the frontend has shipped the
+   `TASK_ACCESS_DENIED` state.
+4. **Verify.** `GET /api/v1/tasks` returns only the caller's work for non-managers; a second user
+   cannot act on a task they neither own nor created (`403 AWAP-TASK-0002`). The release checklist
+   records the flag value per environment.
+5. **Rollback.** Flipping the flag back to `false` is the fastest mitigation; it restores the
+   previous list and transition behaviour without a database rollback. The flag must not remain
+   `false` for more than one release.
+
 ## Configuration
 
 | File | Purpose |
