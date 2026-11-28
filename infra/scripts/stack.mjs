@@ -23,6 +23,8 @@ export const DEFAULT_PORTS = [
   3000, 3001, 3310, 5432, 6379, 8000, 8080, 8081, 8083, 8200, 9000, 9001, 9090, 9092, 9200,
 ];
 
+// Issue #401: the AI layer is not published on the host. Its readiness is folded into the
+// backend readiness group (the aiLayer health indicator) instead of a localhost:8000 probe.
 export const HEALTH_ENDPOINTS = {
   backend: "http://localhost:8080/actuator/health/readiness",
   frontend: "http://localhost:3000",
@@ -30,7 +32,6 @@ export const HEALTH_ENDPOINTS = {
   prometheus: "http://localhost:9090/-/ready",
   grafana: "http://localhost:3001/api/health",
   minio: "http://localhost:9000/minio/health/live",
-  "ai-layer": "http://localhost:8000/api/v1/health",
 };
 
 export const SEED = {

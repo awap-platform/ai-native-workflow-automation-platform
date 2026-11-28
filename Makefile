@@ -11,7 +11,7 @@ NODE ?= node
 KIND_VERSION ?= v0.20.0
 KIND ?= .bin/kind
 
-.PHONY: help install-deps setup-local-infra up up-minimal down reset seed provision wait logs ps config test-infra coverage-baseline coverage-baseline-check
+.PHONY: help install-deps setup-local-infra up up-minimal down reset seed provision wait logs ps config ai-shell test-infra coverage-baseline coverage-baseline-check
 
 help:
 	@echo "AWAP local targets:"
@@ -67,6 +67,10 @@ provision:
 
 wait:
 	$(NODE) infra/scripts/stack.mjs wait --profile $(PROFILE)
+
+# Issue #401: the AI layer is not published on the host; use this shell to probe it.
+ai-shell:
+	docker compose -f $(COMPOSE_FILE) --profile $(PROFILE) exec ai-layer sh
 
 logs:
 	docker compose -f $(COMPOSE_FILE) --profile $(PROFILE) logs -f
