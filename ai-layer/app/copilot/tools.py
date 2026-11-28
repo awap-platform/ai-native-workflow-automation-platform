@@ -8,6 +8,8 @@ authority (C3).
 from __future__ import annotations
 
 import os
+import re
+import uuid
 from dataclasses import dataclass
 from typing import Any
 
@@ -48,6 +50,23 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
     "OPERATIONS": {"INSTANCE_READ", "TASK_MANAGE", "FORM_MANAGE", "FILE_UPLOAD"},
     "EMPLOYEE": {"INSTANCE_READ", "TASK_MANAGE", "FORM_MANAGE"},
 }
+
+STATEFUL_TOOLS = frozenset(
+    {
+        "create_workflow_instance",
+        "complete_task",
+        "assign_task",
+        "create_approval",
+        "send_notification",
+    }
+)
+CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def sanitize_tool_error(value: str) -> str:
+    """Strip control characters so upstream error text cannot forge log or response lines."""
+    return CONTROL_CHARS.sub(" ", value)[:500]
+
 
 TOOL_PERMISSIONS: dict[str, str | None] = {
     "find_workflow": "INSTANCE_READ",
@@ -112,6 +131,9 @@ class BackendToolClient:
             "X-User-Permissions": ",".join(sorted(effective_permissions(security))),
             "X-Ai-Service-Token": self.service_token,
         }
+        # Forward the backend-signed actor assertion unchanged; the AI layer never mints one.
+        if security.actor_token:
+            headers["X-Ai-Actor-Token"] = security.actor_token
         if security.correlation_id:
             headers["X-Correlation-Id"] = security.correlation_id
         if security.access_token:
@@ -127,6 +149,10 @@ class BackendToolClient:
         security: SecurityContext,
         idempotency_key: str | None = None,
     ) -> Any:
+        if tool_name in STATEFUL_TOOLS and not idempotency_key:
+            # The backend requires the header for every state-changing tool; generate a durable
+            # key when the agent did not supply one so a retry cannot duplicate the mutation.
+            idempotency_key = uuid.uuid4().hex
         async with httpx.AsyncClient(
             timeout=self.timeout_seconds, transport=self.transport
         ) as client:
@@ -136,7 +162,7 @@ class BackendToolClient:
                 headers=self._headers(security, idempotency_key),
             )
         if response.status_code >= 400:
-            detail = response.text[:500]
+            detail = sanitize_tool_error(response.text)
             raise RuntimeError(
                 f"Backend tool '{tool_name}' failed with status {response.status_code}: {detail}"
             )

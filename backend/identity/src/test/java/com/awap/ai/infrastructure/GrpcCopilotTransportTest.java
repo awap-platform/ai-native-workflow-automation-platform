@@ -1,7 +1,9 @@
 package com.awap.ai.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
+import com.awap.ai.application.AiActorTokenService;
 import com.awap.ai.grpc.v1.CopilotRequest;
 import com.awap.ai.grpc.v1.CopilotResponse;
 import com.awap.ai.grpc.v1.CopilotServiceGrpc;
@@ -62,6 +64,11 @@ class GrpcCopilotTransportTest {
   }
 
   private GrpcCopilotTransport transport(String serviceToken) throws Exception {
+    return transport(serviceToken, AiActorTokenService.disabled());
+  }
+
+  private GrpcCopilotTransport transport(String serviceToken, AiActorTokenService actorTokens)
+      throws Exception {
     String name = InProcessServerBuilder.generateName();
     CopilotServiceGrpc.CopilotServiceImplBase service =
         new CopilotServiceGrpc.CopilotServiceImplBase() {
@@ -89,7 +96,7 @@ class GrpcCopilotTransportTest {
             .build()
             .start();
     channel = InProcessChannelBuilder.forName(name).directExecutor().build();
-    return new GrpcCopilotTransport(channel, mapper, 5_000, serviceToken);
+    return new GrpcCopilotTransport(channel, mapper, 5_000, serviceToken, actorTokens);
   }
 
   private CopilotResponse response() {
@@ -165,6 +172,20 @@ class GrpcCopilotTransportTest {
 
     transport.close();
     assertThat(channel.isShutdown()).isTrue();
+  }
+
+  @Test
+  void sendsTheActorAssertionWhenConfigured() throws Exception {
+    AiActorTokenService actorTokens = new AiActorTokenService("actor-secret");
+    GrpcCopilotTransport transport = transport("secret", actorTokens);
+
+    transport.chat(
+        mapper.readTree("{\"message\":\"hello\"}"), context, Role.TENANT_ADMIN, "", null);
+
+    String actor = capturedMetadata.get().get(GrpcCopilotTransport.ACTOR_TOKEN_KEY);
+    assertThat(actor).startsWith("v1.");
+    assertThatCode(() -> actorTokens.verify(actor, tenantId, userId, "TENANT_ADMIN"))
+        .doesNotThrowAnyException();
   }
 
   @Test

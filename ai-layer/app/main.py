@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.copilot import router as copilot_router
 from app.api.health import router as health_router
-from app.config import SERVICE_VERSION
+from app.config import SERVICE_VERSION, validate_security_configuration
 from app.copilot.agent import build_default_agent
 from app.copilot.llm_gateway import LlmBudgetExceeded, LlmRateLimited, LlmUnavailable
 from app.grpc_server import build_server
@@ -21,6 +21,7 @@ configure_logging()
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     """Start the gRPC transport when `AI_GRPC_PORT` is configured (issue #291)."""
+    validate_security_configuration()
     grpc_server = None
     port = os.getenv("AI_GRPC_PORT", "").strip()
     if port:

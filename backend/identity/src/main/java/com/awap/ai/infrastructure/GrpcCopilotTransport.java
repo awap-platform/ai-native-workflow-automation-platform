@@ -1,5 +1,6 @@
 package com.awap.ai.infrastructure;
 
+import com.awap.ai.application.AiActorTokenService;
 import com.awap.ai.grpc.v1.CopilotRequest;
 import com.awap.ai.grpc.v1.CopilotResponse;
 import com.awap.ai.grpc.v1.CopilotServiceGrpc;
@@ -49,6 +50,8 @@ public class GrpcCopilotTransport implements AutoCloseable {
       Metadata.Key.of("x-user-permissions", Metadata.ASCII_STRING_MARSHALLER);
   static final Metadata.Key<String> SERVICE_TOKEN_KEY =
       Metadata.Key.of("x-ai-service-token", Metadata.ASCII_STRING_MARSHALLER);
+  static final Metadata.Key<String> ACTOR_TOKEN_KEY =
+      Metadata.Key.of("x-ai-actor-token", Metadata.ASCII_STRING_MARSHALLER);
   static final Metadata.Key<String> CORRELATION_KEY =
       Metadata.Key.of(
           CorrelationId.HEADER.toLowerCase(java.util.Locale.ROOT),
@@ -61,6 +64,13 @@ public class GrpcCopilotTransport implements AutoCloseable {
   private final ObjectMapper objectMapper;
   private final long deadlineMs;
   private final String serviceToken;
+  private final AiActorTokenService actorTokens;
+
+  /** Compatibility constructor without actor assertions (tests and probes). */
+  public GrpcCopilotTransport(
+      String host, int port, long deadlineMs, String serviceToken, ObjectMapper objectMapper) {
+    this(host, port, deadlineMs, serviceToken, objectMapper, AiActorTokenService.disabled());
+  }
 
   @Autowired
   public GrpcCopilotTransport(
@@ -68,21 +78,33 @@ public class GrpcCopilotTransport implements AutoCloseable {
       @Value("${awap.ai.copilot.grpc.port:50051}") int port,
       @Value("${awap.ai.copilot.timeout-ms:10000}") long deadlineMs,
       @Value("${awap.ai.internal-token:}") String serviceToken,
-      ObjectMapper objectMapper) {
+      ObjectMapper objectMapper,
+      AiActorTokenService actorTokens) {
     this(
         ManagedChannelBuilder.forAddress(host, port).usePlaintext().build(),
         objectMapper,
         deadlineMs,
-        serviceToken);
+        serviceToken,
+        actorTokens);
   }
 
   public GrpcCopilotTransport(
       ManagedChannel channel, ObjectMapper objectMapper, long deadlineMs, String serviceToken) {
+    this(channel, objectMapper, deadlineMs, serviceToken, AiActorTokenService.disabled());
+  }
+
+  public GrpcCopilotTransport(
+      ManagedChannel channel,
+      ObjectMapper objectMapper,
+      long deadlineMs,
+      String serviceToken,
+      AiActorTokenService actorTokens) {
     this.channel = channel;
     this.stub = CopilotServiceGrpc.newBlockingStub(channel);
     this.objectMapper = objectMapper;
     this.deadlineMs = Math.max(1L, deadlineMs);
     this.serviceToken = serviceToken;
+    this.actorTokens = actorTokens;
   }
 
   /** Sends one Chat RPC and returns the response rendered as the REST JSON envelope. */
@@ -101,6 +123,10 @@ public class GrpcCopilotTransport implements AutoCloseable {
     headers.put(CORRELATION_KEY, CorrelationId.currentOrDefault());
     if (serviceToken != null && !serviceToken.isBlank()) {
       headers.put(SERVICE_TOKEN_KEY, serviceToken);
+    }
+    if (actorTokens != null && actorTokens.configured()) {
+      headers.put(
+          ACTOR_TOKEN_KEY, actorTokens.mint(context.tenantId(), context.userId(), role.name()));
     }
     if (idempotencyKey != null && !idempotencyKey.isBlank()) {
       headers.put(IDEMPOTENCY_KEY, idempotencyKey);

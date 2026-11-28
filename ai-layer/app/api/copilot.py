@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import os
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
@@ -70,14 +71,24 @@ def security_context(
     x_ai_remaining_budget_tokens: str = Header(default=""),
     x_ai_latency_budget_ms: str = Header(default=""),
     x_ai_task_risk: str = Header(default=""),
+    x_ai_actor_token: str = Header(default=""),
 ) -> SecurityContext:
     """Build the caller context and verify the backend service credential.
 
     The backend forwards the authenticated user's tenant, role and permission set. The AI layer
     never trusts a model to supply these values; they are request metadata.
     """
-    expected = os.getenv("AI_LAYER_SERVICE_TOKEN", "")
-    if expected and x_ai_service_token != expected:
+    # Issue #401: fail closed. A missing credential is a startup error (main.lifespan), and an
+    # empty credential here is rejected unless the test/dev escape hatch is explicitly enabled.
+    from app.config import allow_unauthenticated, service_token
+
+    expected = service_token()
+    if not expected:
+        if not allow_unauthenticated():
+            raise HTTPException(
+                status_code=401, detail="AI service authentication is not configured."
+            )
+    elif not hmac.compare_digest(x_ai_service_token, expected):
         raise HTTPException(status_code=401, detail="Invalid AI service token.")
     if not x_tenant_id or not x_user_id or not x_user_role:
         raise HTTPException(status_code=401, detail="Authenticated security context is required.")
@@ -91,6 +102,7 @@ def security_context(
         ],
         correlation_id=x_correlation_id,
         access_token=access_token,
+        actor_token=x_ai_actor_token or None,
         # Routing metadata is server-derived: the backend sets these headers from its authoritative
         # budget service. The SPA request body cannot influence them (issue #300).
         remaining_budget_tokens=_optional_int(x_ai_remaining_budget_tokens),

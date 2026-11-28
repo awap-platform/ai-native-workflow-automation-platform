@@ -4866,8 +4866,11 @@ components:
       name: X-Ai-Service-Token
       in: header
       required: true
-      description: Shared service credential; the user identity travels in X-Tenant-Id,
-        X-User-Id and X-User-Role and the role is re-verified on every call.
+      description: >-
+        Shared service credential. The actor identity additionally requires the short-lived
+        X-Ai-Actor-Token assertion signed by the backend over tenant|user|role|exp|nonce. The
+        tenant, user and role headers must match the signed payload and the role is re-verified on
+        every call. State-changing tools also require Idempotency-Key.
       schema:
         type: string
     TenantId:

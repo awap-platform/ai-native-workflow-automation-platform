@@ -69,6 +69,16 @@ spec:
                 secretKeyRef:
                   name: awap-backend-secrets
                   key: minio-secret-key
+            - name: AI_INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: awap-ai-secrets
+                  key: service-token
+            - name: AI_ACTOR_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: awap-ai-secrets
+                  key: actor-secret
             - name: KAFKA_BOOTSTRAP_SERVERS
               value: kafka:9092
             - name: OTLP_ENDPOINT

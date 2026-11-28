@@ -345,6 +345,9 @@ jobs:
           test
       - name: Start Compose stack
         env:
+          # Issue #401: the AI layer and the backend must share the service token and actor secret.
+          AI_INTERNAL_TOKEN: e2e-internal-token
+          AI_ACTOR_SECRET: e2e-actor-secret
           # Issue #189: run the suite against the one-command full stack.
           # Issue #209: the document scan journey needs the real MinIO and ClamAV services, a fast
           # scanner tick and a host-reachable presigned endpoint. Buckets are provisioned by
@@ -385,7 +388,8 @@ jobs:
         run: |
           for attempt in $(seq 1 120); do
             if curl -fsS http://localhost:9000/minio/health/live >/dev/null \
-              && curl -fsS http://localhost:8000/api/v1/health >/dev/null \
+              && docker compose -f infra/docker-compose.yml exec -T ai-layer \
+                 python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health', timeout=3)" >/dev/null 2>&1 \
               && curl -fsS http://localhost:9099/health >/dev/null \
               && docker compose -f infra/docker-compose.yml exec -T clamav clamdcheck.sh >/dev/null 2>&1; then
               echo "MinIO, ClamAV, AI layer and fake webhook ready after $attempt attempt(s)."

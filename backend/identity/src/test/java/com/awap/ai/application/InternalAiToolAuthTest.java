@@ -19,8 +19,9 @@ class InternalAiToolAuthTest {
 
   private final UUID tenantId = UUID.randomUUID();
   private final UUID userId = UUID.randomUUID();
+  private final AiActorTokenService actorTokens = new AiActorTokenService("actor-secret");
   private final InternalAiToolAuth auth =
-      new InternalAiToolAuth("service-secret", mock(TenantTransactionRunner.class));
+      new InternalAiToolAuth("service-secret", actorTokens, mock(TenantTransactionRunner.class));
 
   @Test
   void rejectsWhenTheServiceTokenIsMissingOrWrong() {
@@ -102,11 +103,68 @@ class InternalAiToolAuthTest {
   }
 
   @Test
+  void rejectsAMissingActorAssertion() {
+    HttpServletRequest request = request("service-secret", "TENANT_ADMIN");
+    when(request.getHeader("X-Ai-Actor-Token")).thenReturn(null);
+
+    assertThatThrownBy(() -> auth.authenticate(request, null))
+        .isInstanceOfSatisfying(
+            AwapException.class, ex -> assertThat(ex.status().value()).isEqualTo(401));
+  }
+
+  @Test
+  void rejectsATamperedActorAssertion() {
+    HttpServletRequest request = request("service-secret", "TENANT_ADMIN");
+    String token = actorTokens.mint(tenantId, userId, "TENANT_ADMIN");
+    when(request.getHeader("X-Ai-Actor-Token")).thenReturn(token.substring(0, token.length() - 2));
+
+    assertThatThrownBy(() -> auth.authenticate(request, null))
+        .isInstanceOfSatisfying(
+            AwapException.class, ex -> assertThat(ex.status().value()).isEqualTo(403));
+  }
+
+  @Test
+  void rejectsAnActorAssertionForAnotherTenant() {
+    HttpServletRequest request = request("service-secret", "TENANT_ADMIN");
+    when(request.getHeader("X-Ai-Actor-Token"))
+        .thenReturn(actorTokens.mint(UUID.randomUUID(), userId, "TENANT_ADMIN"));
+
+    assertThatThrownBy(() -> auth.authenticate(request, null))
+        .isInstanceOfSatisfying(
+            AwapException.class, ex -> assertThat(ex.status().value()).isEqualTo(403));
+  }
+
+  @Test
+  void rejectsAReplayedActorAssertion() {
+    HttpServletRequest request = request("service-secret", "TENANT_ADMIN");
+    String token = actorTokens.mint(tenantId, userId, "TENANT_ADMIN");
+    when(request.getHeader("X-Ai-Actor-Token")).thenReturn(token);
+
+    auth.authenticate(request, null);
+
+    assertThatThrownBy(() -> auth.authenticate(request, null))
+        .isInstanceOfSatisfying(
+            AwapException.class, ex -> assertThat(ex.status().value()).isEqualTo(403));
+  }
+
+  @Test
+  void rejectsEveryCallWhenTheActorSecretIsNotConfigured() {
+    InternalAiToolAuth unconfigured =
+        new InternalAiToolAuth(
+            "service-secret", AiActorTokenService.disabled(), mock(TenantTransactionRunner.class));
+
+    assertThatThrownBy(
+            () -> unconfigured.authenticate(request("service-secret", "TENANT_ADMIN"), null))
+        .isInstanceOfSatisfying(
+            AwapException.class, ex -> assertThat(ex.status().value()).isEqualTo(401));
+  }
+
+  @Test
   void inTenantRunsTheActionAndClearsTheContextAfterwards() {
     TenantTransactionRunner runner = mock(TenantTransactionRunner.class);
     when(runner.call(org.mockito.ArgumentMatchers.any()))
         .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(0)).get());
-    InternalAiToolAuth scoped = new InternalAiToolAuth("service-secret", runner);
+    InternalAiToolAuth scoped = new InternalAiToolAuth("service-secret", actorTokens, runner);
     InternalAiToolAuth.Caller caller =
         new InternalAiToolAuth.Caller(tenantId, userId, Role.EMPLOYEE);
 
@@ -122,6 +180,10 @@ class InternalAiToolAuthTest {
     when(request.getHeader("X-Tenant-Id")).thenReturn(tenantId.toString());
     when(request.getHeader("X-User-Id")).thenReturn(userId.toString());
     when(request.getHeader("X-User-Role")).thenReturn(role);
+    if (role != null && !role.isBlank()) {
+      when(request.getHeader("X-Ai-Actor-Token"))
+          .thenReturn(actorTokens.mint(tenantId, userId, role));
+    }
     return request;
   }
 }

@@ -1,6 +1,7 @@
 package com.awap.ai.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -8,6 +9,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 
+import com.awap.ai.application.AiActorTokenService;
 import com.awap.common.api.AwapException;
 import com.awap.common.correlation.CorrelationId;
 import com.awap.identity.infrastructure.security.TenantContext;
@@ -126,6 +128,30 @@ class AiCopilotClientTest {
     assertThat(header(sent, "X-Ai-Service-Token")).isEqualTo("service-secret");
     assertThat(header(sent, CorrelationId.HEADER)).isEqualTo("corr-42");
     assertThat(sent.bodyPublisher()).isPresent();
+  }
+
+  @Test
+  void mintsAndForwardsTheActorAssertionWhenConfigured() throws Exception {
+    TenantContext.set(tenantId, userId, "TENANT_ADMIN");
+    respond(200, "{}");
+    AiActorTokenService actorTokens = new AiActorTokenService("actor-secret");
+    AiCopilotClient withActor =
+        new AiCopilotClient(
+            httpClient,
+            objectMapper,
+            "http://ai.local/",
+            "service-secret",
+            Duration.ofSeconds(2),
+            registry,
+            null,
+            actorTokens);
+
+    withActor.forward("/api/v1/copilot/chat", objectMapper.createObjectNode());
+
+    String token = header(capturedRequest(), "X-Ai-Actor-Token");
+    assertThat(token).startsWith("v1.");
+    assertThatCode(() -> actorTokens.verify(token, tenantId, userId, "TENANT_ADMIN"))
+        .doesNotThrowAnyException();
   }
 
   @Test

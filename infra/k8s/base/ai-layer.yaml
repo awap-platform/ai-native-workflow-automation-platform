@@ -37,6 +37,21 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.labels['app.kubernetes.io/version']
+            - name: AI_LAYER_SERVICE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: awap-ai-secrets
+                  key: service-token
+            - name: AI_BACKEND_SERVICE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: awap-ai-secrets
+                  key: service-token
+            - name: AI_ACTOR_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: awap-ai-secrets
+                  key: actor-secret
           readinessProbe:
             httpGet:
               path: /api/v1/health/ready
