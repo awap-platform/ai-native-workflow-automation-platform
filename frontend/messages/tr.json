@@ -327,7 +327,7 @@
   "tasks.confirm.confirm": "Onayla",
   "tasks.confirm.cancel": "Vazgeç",
   "tasks.error.conflict": "Bu iş öğesi siz incelerken değişti. Yeniden yükleyip tekrar deneyin.",
-  "tasks.error.forbidden": "Bu iş öğesi üzerinde işlem yapma yetkiniz artık yok.",
+  "tasks.error.forbidden": "Bu görev üzerinde işlem yapma yetkiniz yok.",
   "tasks.error.gone": "Bu iş öğesi kaldırıldı.",
   "tasks.error.rateLimited": "Art arda çok fazla işlem yapıldı. Biraz bekleyip tekrar deneyin.",
   "tasks.error.offline": "Çevrimdışı görünüyorsunuz. Kararınız gönderilmedi.",

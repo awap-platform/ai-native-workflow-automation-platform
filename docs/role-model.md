@@ -4,6 +4,24 @@ Issue #194 introduced explicit role assignment for organization positions. This 
 describes the role model, the authority rules, how a position role propagates to identity
 accounts, and the audit/outbox contract.
 
+## Task object authorization (issue #400)
+
+`TASK_MANAGE` is a coarse authority; the object-level rule for a specific task is owned by
+[`TaskAccessPolicy`](../backend/identity/src/main/java/com/awap/task/domain/TaskAccessPolicy.java)
+and documented in [ADR-0011](adr/0011-task-object-authorization.md).
+
+| Role family | Complete | Assign / escalate | View (list, comments, attachments, activity) |
+| --- | --- | --- | --- |
+| `SYSTEM_ADMIN`, `TENANT_ADMIN`, `MANAGER` | Any task of the tenant | Any task of the tenant | Any task of the tenant |
+| `EMPLOYEE`, `OPERATIONS` | Own assigned task, after it is claimed | Own assigned or created task, after it is claimed | Own assigned or created task |
+| `SYSTEM` | System-initiated transitions | System-initiated transitions | System-initiated reads |
+
+Any denial returns `403` with `AWAP-TASK-0002` (`TASK_ACCESS_DENIED`). A task with no assignee
+must be claimed before it can be completed, assigned or escalated. `GET /api/v1/tasks` is
+role-scoped: non-managers see the union of their assigned and created tasks, while
+`?scope=tenant` is rejected for them. Strict enforcement is controlled by
+`awap.task.strict-authz` (default `true`); see the release runbook for the log-only ramp-up.
+
 ## Supported roles
 
 Roles are defined by [`Role`](../backend/identity/src/main/java/com/awap/identity/domain/Role.java)

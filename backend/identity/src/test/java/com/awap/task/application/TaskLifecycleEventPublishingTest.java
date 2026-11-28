@@ -58,19 +58,24 @@ class TaskLifecycleEventPublishingTest {
   @Test
   void assignmentEmitsTaskAssignedWithTheAssignee() {
     Task task = storedTask();
-    service.assign(tenantId, task.getId(), new TaskAssignRequest(assigneeId));
+    UUID actor = UUID.randomUUID();
+    service.assign(tenantId, task.getId(), new TaskAssignRequest(assigneeId), actor, "MANAGER");
 
     TaskLifecycleEvent event = captured("TASK_ASSIGNED");
     assertThat(event.taskId()).isEqualTo(task.getId());
     assertThat(event.assigneeId()).isEqualTo(assigneeId);
+    assertThat(event.actorId()).isEqualTo(actor);
     assertThat(event.title()).isEqualTo("Approve invoice");
   }
 
   @Test
   void reassignmentEmitsTaskAssigned() {
     Task reassigned = storedTask();
-    service.reassign(tenantId, reassigned.getId(), new TaskAssignRequest(UUID.randomUUID()));
+    UUID actor = UUID.randomUUID();
+    service.reassign(
+        tenantId, reassigned.getId(), new TaskAssignRequest(UUID.randomUUID()), actor, "MANAGER");
     assertThat(captured("TASK_ASSIGNED").taskId()).isEqualTo(reassigned.getId());
+    assertThat(captured("TASK_ASSIGNED").actorId()).isEqualTo(actor);
   }
 
   @Test
@@ -98,12 +103,21 @@ class TaskLifecycleEventPublishingTest {
     assertThat(captured("TASK_REJECTED").taskId()).isEqualTo(rejected.getId());
 
     Task completed = storedTask();
-    service.complete(tenantId, completed.getId());
+    UUID completer = UUID.randomUUID();
+    service.complete(tenantId, completed.getId(), completer, "TENANT_ADMIN");
     assertThat(captured("TASK_COMPLETED").taskId()).isEqualTo(completed.getId());
+    assertThat(captured("TASK_COMPLETED").actorId()).isEqualTo(completer);
 
     Task escalated = storedTask();
-    service.escalate(tenantId, escalated.getId(), new TaskAssignRequest(UUID.randomUUID()));
+    UUID escalator = UUID.randomUUID();
+    service.escalate(
+        tenantId,
+        escalated.getId(),
+        new TaskAssignRequest(UUID.randomUUID()),
+        escalator,
+        "MANAGER");
     assertThat(captured("TASK_ESCALATED").taskId()).isEqualTo(escalated.getId());
+    assertThat(captured("TASK_ESCALATED").actorId()).isEqualTo(escalator);
   }
 
   @Test

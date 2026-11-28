@@ -21,6 +21,21 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
 
   List<Task> findByTenantIdAndAssigneeIdAndDeletedFalse(UUID tenantId, UUID assigneeId);
 
+  /**
+   * Tasks created by a user, used for the role-scoped list (issue #400). The explicit query keeps
+   * the intended property path: deriving {@code CreatedById} would be parsed as {@code
+   * createdBy.id}.
+   */
+  @Query(
+      """
+      SELECT t FROM Task t
+      WHERE t.tenantId = :tenantId
+        AND t.createdBy = :createdBy
+        AND t.deleted = false
+      """)
+  List<Task> findByTenantIdAndCreatedByIdAndDeletedFalse(
+      @Param("tenantId") UUID tenantId, @Param("createdBy") UUID createdById);
+
   Optional<Task> findByIdAndTenantIdAndDeletedFalse(UUID id, UUID tenantId);
 
   Optional<Task> findFirstByTenantIdAndNodeExecutionIdAndDeletedFalse(
