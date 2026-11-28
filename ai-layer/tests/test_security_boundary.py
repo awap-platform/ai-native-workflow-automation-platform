@@ -76,9 +76,7 @@ def test_stateful_tool_calls_get_an_idempotency_key() -> None:
         seen["idempotency"] = request.headers.get("Idempotency-Key", "")
         return httpx.Response(200, json={"ok": True})
 
-    client = BackendToolClient(
-        service_token="svc", transport=httpx.MockTransport(handler)
-    )
+    client = BackendToolClient(service_token="svc", transport=httpx.MockTransport(handler))
     security = SecurityContext(tenant_id="t", user_id="u", role="TENANT_ADMIN")
 
     asyncio.run(client.call("complete_task", {}, security))
