@@ -8,6 +8,8 @@ import com.awap.common.api.AwapException;
 import com.awap.common.api.ErrorCode;
 import com.awap.engine.application.OutboxEventPublisher;
 import com.awap.task.domain.Task;
+import com.awap.task.domain.TaskAccessPolicy;
+import com.awap.task.domain.TaskStatus;
 import com.awap.task.infrastructure.TaskRepository;
 import com.awap.task.interfaces.dto.TaskAssignRequest;
 import com.awap.task.interfaces.dto.TaskMapperImpl;
@@ -262,5 +264,30 @@ class TaskServiceNegativeTest {
               assertThat(ex.status()).isEqualTo(HttpStatus.FORBIDDEN);
               assertThat(ex.errorCode()).isEqualTo(ErrorCode.TASK_ACCESS_DENIED);
             });
+  }
+
+  @Test
+  void logOnlyModeReturnsTheTenantListAndLogsInsteadOfDenying() {
+    UUID tenantId = UUID.randomUUID();
+    UUID id = UUID.randomUUID();
+    UUID assignee = UUID.randomUUID();
+    UUID other = UUID.randomUUID();
+    Task task = new Task(tenantId, null, null, "Review", null, assignee);
+    when(taskRepository.findByIdAndTenantIdAndDeletedFalse(id, tenantId))
+        .thenReturn(Optional.of(task));
+    when(taskRepository.findByTenantIdAndDeletedFalse(tenantId)).thenReturn(List.of(task));
+    TaskService logOnly =
+        new TaskService(
+            taskRepository,
+            outboxEventPublisher,
+            meterRegistry,
+            new TaskMapperImpl(),
+            usageMeteringService,
+            TaskAccessPolicy.INSTANCE,
+            false);
+
+    assertThat(logOnly.list(tenantId, other, "EMPLOYEE")).hasSize(1);
+    TaskResponse response = logOnly.complete(tenantId, id, other, "EMPLOYEE");
+    assertThat(response.status()).isEqualTo(TaskStatus.COMPLETED.name());
   }
 }

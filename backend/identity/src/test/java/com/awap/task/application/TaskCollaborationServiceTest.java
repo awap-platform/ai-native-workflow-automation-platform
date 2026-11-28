@@ -11,6 +11,7 @@ import com.awap.engine.application.OutboxEventPublisher;
 import com.awap.file.application.FileService;
 import com.awap.file.domain.FileScanStatus;
 import com.awap.task.domain.Task;
+import com.awap.task.domain.TaskAccessPolicy;
 import com.awap.task.domain.TaskAttachment;
 import com.awap.task.domain.TaskComment;
 import com.awap.task.infrastructure.TaskAttachmentRepository;
@@ -243,5 +244,24 @@ class TaskCollaborationServiceTest {
         .thenReturn(List.of());
 
     assertThat(service.comments(tenantId, taskId, UUID.randomUUID(), "MANAGER")).isEmpty();
+  }
+
+  @Test
+  void logOnlyModeAllowsAStrangerToReadAndLogsTheWouldBeDenial() {
+    stubTask();
+    when(commentRepository.findByTenantIdAndTaskIdAndDeletedFalseOrderByCreatedAtAsc(
+            tenantId, taskId))
+        .thenReturn(List.of());
+    TaskCollaborationService logOnly =
+        new TaskCollaborationService(
+            taskRepository,
+            commentRepository,
+            attachmentRepository,
+            fileService,
+            outboxEventPublisher,
+            TaskAccessPolicy.INSTANCE,
+            false);
+
+    assertThat(logOnly.comments(tenantId, taskId, UUID.randomUUID(), "EMPLOYEE")).isEmpty();
   }
 }

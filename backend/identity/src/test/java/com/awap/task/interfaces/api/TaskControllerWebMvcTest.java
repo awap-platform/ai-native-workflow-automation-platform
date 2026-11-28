@@ -168,6 +168,69 @@ class TaskControllerWebMvcTest {
   }
 
   @Test
+  void listWithMineScopeDelegatesToTheMineQuery() throws Exception {
+    when(taskService.listMine(any(UUID.class), any(UUID.class))).thenReturn(List.of());
+
+    mockMvc
+        .perform(
+            get("/api/v1/tasks")
+                .param("scope", "mine")
+                .with(user("user").authorities(new SimpleGrantedAuthority("TASK_MANAGE"))))
+        .andExpect(status().isOk());
+
+    verify(taskService).listMine(any(UUID.class), any(UUID.class));
+  }
+
+  @Test
+  void listWithTenantScopeIsAllowedForAManager() throws Exception {
+    when(taskService.list(any(UUID.class), any(UUID.class), any(String.class)))
+        .thenReturn(List.of());
+
+    mockMvc
+        .perform(
+            get("/api/v1/tasks")
+                .param("scope", "tenant")
+                .with(user("user").authorities(new SimpleGrantedAuthority("TASK_MANAGE"))))
+        .andExpect(status().isOk());
+
+    verify(taskService).list(any(UUID.class), any(UUID.class), eq("MANAGER"));
+  }
+
+  @Test
+  void assignPassesTheActorToTheService() throws Exception {
+    UUID id = UUID.randomUUID();
+    when(taskService.assign(any(UUID.class), eq(id), any(), any(UUID.class), any(String.class)))
+        .thenReturn(taskResponse());
+
+    mockMvc
+        .perform(
+            post("/api/v1/tasks/{id}/assign", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"assigneeId\":\"" + UUID.randomUUID() + "\"}")
+                .with(csrf())
+                .with(user("user").authorities(new SimpleGrantedAuthority("TASK_MANAGE"))))
+        .andExpect(status().isOk());
+
+    verify(taskService).assign(any(UUID.class), eq(id), any(), any(UUID.class), eq("MANAGER"));
+  }
+
+  @Test
+  void completePassesTheActorToTheService() throws Exception {
+    UUID id = UUID.randomUUID();
+    when(taskService.complete(any(UUID.class), eq(id), any(UUID.class), any(String.class)))
+        .thenReturn(taskResponse());
+
+    mockMvc
+        .perform(
+            post("/api/v1/tasks/{id}/complete", id)
+                .with(csrf())
+                .with(user("user").authorities(new SimpleGrantedAuthority("TASK_MANAGE"))))
+        .andExpect(status().isOk());
+
+    verify(taskService).complete(any(UUID.class), eq(id), any(UUID.class), eq("MANAGER"));
+  }
+
+  @Test
   void listForbiddenWithoutAuthority() throws Exception {
     mockMvc
         .perform(

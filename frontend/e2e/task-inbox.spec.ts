@@ -275,7 +275,7 @@ test("a task assigned to someone else is reported as a permission failure", asyn
   await page.getByRole("button", { name: "Confirm" }).click();
 
   await expect(page.getByTestId("task-error")).toContainText(
-    "You no longer have permission to act on this work item.",
+    "You are not allowed to act on this task.",
   );
 });
 
