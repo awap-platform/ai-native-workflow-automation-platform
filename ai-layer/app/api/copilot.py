@@ -27,6 +27,7 @@ from app.copilot.models import (
 )
 from app.copilot.prompts import PROMPT_VERSION, describe_prompts, prompt_hash
 from app.copilot.runner import JobRunner
+from app.copilot.shared_state import RedisJobStore, build_shared_state
 from app.copilot.streaming import stream_events
 
 router = APIRouter(prefix="/copilot", tags=["copilot"])
@@ -40,15 +41,30 @@ def get_agent(request: Request) -> CopilotAgent:
     return agent
 
 
+def get_shared_state(request: Request) -> object | None:
+    """Return the configured shared state; ``None`` keeps every component in process memory."""
+    shared = getattr(request.app.state, "shared_state", None)
+    if shared is None:
+        shared = build_shared_state()
+        request.app.state.shared_state = shared
+    return shared
+
+
 def get_job_store(request: Request) -> JobStore:
-    """Return the process-local bounded job store; retention is TTL and capacity bounded."""
+    """Return the tenant-scoped job store (Redis when configured, memory otherwise)."""
     store = getattr(request.app.state, "copilot_jobs", None)
-    if store is None:
-        store = JobStore(
-            max_jobs=int(os.getenv("AI_JOB_MAX_JOBS", "1000")),
-            ttl_seconds=float(os.getenv("AI_JOB_TTL_SECONDS", "3600")),
-        )
-        request.app.state.copilot_jobs = store
+    if store is not None:
+        return store
+    shared = get_shared_state(request)
+    jobs = getattr(shared, "jobs", None)
+    if isinstance(jobs, RedisJobStore):
+        request.app.state.copilot_jobs = jobs
+        return jobs
+    store = JobStore(
+        max_jobs=int(os.getenv("AI_JOB_MAX_JOBS", "1000")),
+        ttl_seconds=float(os.getenv("AI_JOB_TTL_SECONDS", "3600")),
+    )
+    request.app.state.copilot_jobs = store
     return store
 
 

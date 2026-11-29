@@ -47,6 +47,10 @@ spec:
             limits:
               cpu: "1"
               memory: 1Gi
+          envFrom:
+            # ENVIRONMENT (dev/staging/prod) drives the shared-state startup guard (issue #408).
+            - configMapRef:
+                name: awap-feature-flags
           env:
             - name: AI_LAYER_BUILD_SHA
               valueFrom:
@@ -67,6 +71,16 @@ spec:
                 secretKeyRef:
                   name: awap-ai-secrets
                   key: actor-secret
+            # Issue #408: shared budget, cache and job state across replicas. A managed Redis
+            # endpoint with TLS/ACL can be supplied by the overlay as a rediss:// URL.
+            - name: REDIS_URL
+              value: redis://redis:6379/0
+            - name: AI_USAGE_STORE
+              value: redis
+            - name: AI_CACHE_BACKEND
+              value: redis
+            - name: AI_JOB_STORE
+              value: redis
             # Read-only root filesystem: keep bytecode/cache writes on the /tmp emptyDir.
             - name: PYTHONDONTWRITEBYTECODE
               value: "1"

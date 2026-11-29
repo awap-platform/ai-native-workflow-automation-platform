@@ -72,9 +72,10 @@ RUNNING -> CANCELLED (best effort)
   another user's job is indistinguishable from a missing one (`404`).
 - **Idempotency:** `Idempotency-Key` (also accepted in the JSON body) is scoped to the tenant. A
   duplicate submission returns the original job instead of creating duplicate work.
-- **Retention:** jobs live in a bounded in-memory store with a TTL (`AI_JOB_TTL_SECONDS`, default
-  3600) and a capacity limit (`AI_JOB_MAX_JOBS`, default 1000). Expired jobs are pruned on submit
-  and on demand; a pruned job returns `404`.
+- **Retention:** with `AI_JOB_STORE=redis` (issue #408) jobs live in `awap:job:{tenant}:{id}` plus
+  a tenant-scoped idempotency key and an id→tenant index, each with `AI_JOB_TTL_SECONDS` (default
+  3600). In the memory backend the same TTL and `AI_JOB_MAX_JOBS` (default 1000) bound the store.
+  An expired or corrupt job returns `404`.
 - **Queue overflow:** a full queue returns `429` so the caller can retry or use the sync path.
 - **Staleness:** the job response carries `prompt_version` and `prompt_hash`, so a result can be
   tied to the exact prompt version that produced it.

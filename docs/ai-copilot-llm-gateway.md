@@ -52,13 +52,33 @@ user-facing `detail`.
 | `AI_LLM_CACHE_MAX_ENTRIES` | `256` | Cache size cap. |
 | `AI_LLM_COST_MICROS_PER_TOKEN` | `2` | Cost unit used in usage rows. |
 | `AI_LLM_MAX_OUTPUT_TOKENS` | `1024` | Reservation headroom. |
+| `AI_USAGE_STORE` | `redis` when `REDIS_URL` is set | `redis` or `memory` budget/ledger backend. |
+| `AI_CACHE_BACKEND` | `redis` when `REDIS_URL` is set | `redis` or `memory` cache backend. |
+| `AI_JOB_STORE` | `redis` when `REDIS_URL` is set | `redis` or `memory` async-job backend. |
+| `REDIS_URL` | unset | Shared state endpoint (`rediss://` + ACL in production). |
 
-## Multi-replica note
+## Shared state (issue #408)
 
-The default budget state and usage ledger are process-local. A multi-replica deployment must swap
-`UsageStore` and the budget state for a shared, atomic store (PostgreSQL/Redis). The protocol is the
-migration seam; until then, limits are per replica. This is recorded here so the behaviour is not
-mistaken for a global quota.
+`AI_USAGE_STORE=redis` (the default when `REDIS_URL` is set) puts the budget, rate limit, usage
+ledger and cache in Redis, so two replicas share one quota and one cache:
+
+- budget key `awap:llm:budget:{tenant}:{YYYY-MM}`; admission is a single atomic `INCRBY` and a
+  rejected reservation is rolled back, so concurrent replicas cannot admit more than the limit;
+- rate key `awap:llm:rate:{tenant}:{minute}` with `INCRBY` + `EXPIRE` (fixed window, `Retry-After`
+  to the next minute);
+- usage rows `awap:llm:usage:{tenant}` (hash) with idempotent `SET NX` rows and a 40-day TTL;
+- cache `awap:llm:cache:{tenant}:{prompt}:{model}:{message}` with `SETEX`;
+- completed idempotent results `awap:llm:result:{tenant}:{request_key}` so a replay on another
+  replica returns the answer without a second provider call.
+
+`AI_JOB_STORE=redis` moves async jobs to `awap:job:{tenant}:{job_id}` (+ an id index and a hashed
+idempotency key), so a job submitted to replica A can be polled on replica B.
+
+**Fail-closed:** every Redis command goes through a short-timeout circuit breaker. A store error
+before admission raises `LlmUnavailable` (no provider call), and a failed usage write still raises
+instead of returning an unaudited answer. Staging/prod **refuse to start** when any backend is
+`memory` (`validate_state_configuration`), because per-replica budgets are unsafe behind a load
+balancer. A `rediss://` URL plus a per-service ACL is the production credential.
 
 ## Tests
 
