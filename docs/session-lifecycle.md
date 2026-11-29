@@ -33,3 +33,18 @@ cookie from `/` does not remove it in the browser, which is why the refresh cook
 Immediately after a successful logout, `GET /api/v1/auth/me` returns 401 and `/dashboard` redirects
 to `/`. The access token remains valid until its short TTL if it was already copied out of the
 cookie; instant access-token revocation is tracked separately.
+
+## CSRF matrix (issue #403)
+
+| Endpoint | CSRF exempt? | Reason |
+| --- | --- | --- |
+| `POST /api/v1/auth/login` | yes | No session exists yet; credentials are the proof. |
+| `POST /api/v1/auth/refresh` | **no** | Cookie-authenticated and state changing (rotates the refresh token). The SPA bootstraps `GET /api/v1/auth/csrf` and sends `X-XSRF-TOKEN`. |
+| `POST /api/v1/auth/logout` | **no** | Cookie-authenticated and revokes the session. |
+| `POST /api/v1/tenants` | yes | Public tenant registration; no session exists. |
+| `POST /api/v1/tenant-invitations/*/accept` | yes | The one-time invitation token is the proof; no session exists. |
+| `POST /internal/tools/**` | yes (CSRF) | Machine-to-machine; the service token and actor assertion are the proof. |
+
+The refresh cookie is HttpOnly while the CSRF cookie is readable. That separation is deliberate: the
+browser can prove intent with `X-XSRF-TOKEN` even after the access token or refresh cookie has
+rotated, so silent refresh keeps working without weakening the double-submit defence.

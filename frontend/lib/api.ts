@@ -379,9 +379,12 @@ export function correlationIdOf(error: unknown): string | undefined {
 
 async function refreshAccessToken(): Promise<boolean> {
   try {
+    // Issue #403: the refresh endpoint is CSRF-protected. The readable XSRF cookie outlives the
+    // access token, so bootstrap it via GET /auth/csrf (CSRF-exempt) before refreshing.
+    const headers = { "Content-Type": "application/json", ...(await csrfHeaders()) };
     const response = await fetch(`${apiBase()}/api/v1/auth/refresh`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       credentials: "include",
       body: "{}",
     });
