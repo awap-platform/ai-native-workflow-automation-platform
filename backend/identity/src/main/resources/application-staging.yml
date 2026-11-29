@@ -18,6 +18,9 @@ awap:
     enabled: true
   rate-limit:
     enabled: true
+  auth-rate-limit:
+    # Issue #404: the brute-force budget must be shared across replicas.
+    redis: true
   security:
     cookie-secure: true
     cors-allowed-origins: ${CORS_ALLOWED_ORIGINS:https://staging.awap.dev}

@@ -25,17 +25,25 @@ public class GeneralRateLimitFilter extends OncePerRequestFilter {
           + "return current";
 
   private final StringRedisTemplate redisTemplate;
+  private final ClientIpResolver clientIpResolver;
   private final DefaultRedisScript<Long> script = new DefaultRedisScript<>(SCRIPT, Long.class);
 
-  public GeneralRateLimitFilter(StringRedisTemplate redisTemplate) {
+  @org.springframework.beans.factory.annotation.Autowired
+  public GeneralRateLimitFilter(
+      StringRedisTemplate redisTemplate, ClientIpResolver clientIpResolver) {
     this.redisTemplate = redisTemplate;
+    this.clientIpResolver = clientIpResolver;
+  }
+
+  public GeneralRateLimitFilter(StringRedisTemplate redisTemplate) {
+    this(redisTemplate, ClientIpResolver.none());
   }
 
   @Override
   protected void doFilterInternal(
       HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
       throws ServletException, IOException {
-    String key = "rl:" + clientIp(request);
+    String key = "rl:" + clientIpResolver.rateLimitKey(request);
     Long count =
         redisTemplate.execute(
             script, List.of(key), String.valueOf(LIMIT), String.valueOf(WINDOW_SECONDS));
@@ -51,13 +59,5 @@ public class GeneralRateLimitFilter extends OncePerRequestFilter {
       return;
     }
     filterChain.doFilter(request, response);
-  }
-
-  private String clientIp(HttpServletRequest request) {
-    String forwarded = request.getHeader("X-Forwarded-For");
-    if (forwarded != null && !forwarded.isBlank()) {
-      return forwarded.split(",")[0].trim();
-    }
-    return request.getRemoteAddr();
   }
 }

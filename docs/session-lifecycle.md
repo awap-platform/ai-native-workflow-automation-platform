@@ -48,3 +48,17 @@ cookie; instant access-token revocation is tracked separately.
 The refresh cookie is HttpOnly while the CSRF cookie is readable. That separation is deliberate: the
 browser can prove intent with `X-XSRF-TOKEN` even after the access token or refresh cookie has
 rotated, so silent refresh keeps working without weakening the double-submit defence.
+
+## Client IP and brute-force budgets (issue #404)
+
+`awap.security.trusted-proxies` is a comma-separated CIDR list and is **empty by default**. With an
+empty list `X-Forwarded-For` is ignored entirely and the socket peer is used, so a client cannot
+choose its own rate-limit bucket. When the immediate peer is trusted, the resolver walks the
+forwarded chain right-to-left and returns the first hop that is not a trusted proxy. IPv6 addresses
+are normalised to their /64 prefix before they become a key, because a single host can rotate
+addresses inside a /64.
+
+The auth filter keeps a per-IP budget (10/60 s by default) and an account budget (20/15 min by
+default, keyed by `tenantSlug|email`) so an IP-rotating botnet still hits a limit. In `prod` and
+`staging` the Redis-backed counter is mandatory; `AuthRateLimitConfigGuard` fails startup otherwise.
+The general API filter uses the same resolver.
