@@ -49,16 +49,44 @@ class AuthControllerTest {
   }
 
   @Test
-  void logoutClearsCookies() {
+  void logoutClearsCookiesWithMatchingPaths() {
     AuthService authService = mock(AuthService.class);
     AuthController controller = new AuthController(authService, true, "Strict");
     HttpServletResponse response = mock(HttpServletResponse.class);
 
     controller.logout(null, "refresh-token", response);
 
+    verify(authService).logout("refresh-token");
     ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
     verify(response, times(3)).addHeader(eq(HttpHeaders.SET_COOKIE), captor.capture());
-    assertThat(captor.getAllValues())
-        .allMatch(cookie -> cookie.contains("Max-Age=0") && cookie.contains("HttpOnly"));
+    List<String> cookies = captor.getAllValues();
+    assertThat(cookies.get(0))
+        .contains("awap_access_token")
+        .contains("Max-Age=0")
+        .contains("Path=/")
+        .contains("HttpOnly");
+    assertThat(cookies.get(1))
+        .contains("awap_refresh_token")
+        .contains("Max-Age=0")
+        .contains("Path=/api/v1/auth")
+        .contains("HttpOnly");
+    assertThat(cookies.get(2))
+        .contains("awap_session")
+        .contains("Max-Age=0")
+        .contains("Path=/")
+        .doesNotContain("HttpOnly");
+  }
+
+  @Test
+  void logoutWithoutARefreshCookieStillClearsTheCookies() {
+    AuthService authService = mock(AuthService.class);
+    AuthController controller = new AuthController(authService, true, "Strict");
+    HttpServletResponse response = mock(HttpServletResponse.class);
+
+    controller.logout(null, "   ", response);
+
+    verify(authService).logout("   ");
+    verify(response, times(3))
+        .addHeader(eq(HttpHeaders.SET_COOKIE), org.mockito.ArgumentMatchers.anyString());
   }
 }

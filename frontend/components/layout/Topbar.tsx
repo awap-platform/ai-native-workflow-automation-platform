@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Bell, Bot, Menu, Search } from "lucide-react";
-import { logout } from "../../lib/auth";
+import { logoutSafely } from "../../lib/auth";
 import { useI18n } from "../../lib/locale";
 import { Breadcrumb, type BreadcrumbItem } from "../ui/data-display";
 import { IconButton } from "../ui/icon-button";
@@ -131,7 +131,7 @@ export default function Topbar({
               label: t("shell.selectTenant"),
               onSelect: () => router.push("/select-tenant"),
             },
-            { label: t("shell.logout"), onSelect: () => void logout(), danger: true },
+            { label: t("shell.logout"), onSelect: () => logoutSafely(), danger: true },
           ]}
         />
       </div>

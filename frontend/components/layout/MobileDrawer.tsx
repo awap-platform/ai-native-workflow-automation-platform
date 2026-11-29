@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import type { NavGroup } from "../../lib/navigation";
-import { logout } from "../../lib/auth";
+import { logoutSafely } from "../../lib/auth";
 import { useI18n } from "../../lib/locale";
 import { Drawer } from "../ui/overlays";
 import SidebarNav from "./SidebarNav";
@@ -61,7 +61,7 @@ export default function MobileDrawer({
           className="awap-button"
           onClick={() => {
             onOpenChange(false);
-            void logout();
+            logoutSafely();
           }}
         >
           {t("shell.logout")}

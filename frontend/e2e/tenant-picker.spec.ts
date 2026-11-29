@@ -6,9 +6,11 @@ import { expect, test, type Page } from "@playwright/test";
 const API = "**/api/v1/**";
 
 async function seedSession(page: Page) {
-  await page.context().addCookies([
-    { name: "awap_session", value: "1", url: "http://localhost:3000", sameSite: "Lax" },
-  ]);
+  await page
+    .context()
+    .addCookies([
+      { name: "awap_session", value: "1", url: "http://localhost:3000", sameSite: "Lax" },
+    ]);
 }
 
 async function mockDashboard(page: Page) {
@@ -55,10 +57,7 @@ test("multiple tenants show cards and persist the chosen tenant", async ({ page 
 
   await page.goto("/select-tenant");
   await expect(page.getByTestId("tenant-card-tenant-a")).toBeVisible();
-  await page
-    .getByTestId("tenant-card-tenant-b")
-    .getByRole("button", { name: "Continue" })
-    .click();
+  await page.getByTestId("tenant-card-tenant-b").getByRole("button", { name: "Continue" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
 
   const cookies = await page.context().cookies();
@@ -93,6 +92,40 @@ test("a server failure shows an error with retry (U2-06)", async ({ page }) => {
   await page.goto("/select-tenant");
   await expect(page.getByTestId("error-state")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+});
+
+test("sign-out calls the CSRF-protected logout endpoint and leaves the app", async ({ page }) => {
+  await seedSession(page);
+  let csrfRequested = false;
+  await page.route(`${API}auth/csrf`, (route) => {
+    csrfRequested = true;
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      headers: { "set-cookie": "XSRF-TOKEN=token-from-csrf; Path=/" },
+      body: JSON.stringify({ token: "token-from-csrf" }),
+    });
+  });
+  let logoutCsrf = "";
+  await page.route(`${API}auth/logout`, (route) => {
+    logoutCsrf = route.request().headers()["x-xsrf-token"] ?? "";
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      headers: { "set-cookie": "awap_session=; Path=/; Max-Age=0" },
+      body: "{}",
+    });
+  });
+  await page.route(`${API}auth/tenants`, (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: "[]" }),
+  );
+
+  await page.goto("/select-tenant");
+  await page.getByRole("button", { name: "Sign out" }).click();
+
+  await expect(page).toHaveURL(/\/$/);
+  expect(csrfRequested).toBe(true);
+  expect(logoutCsrf).toBe("token-from-csrf");
 });
 
 test("a user without access gets an explanation and admin CTA (U2-11)", async ({ page }) => {

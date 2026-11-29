@@ -15,6 +15,8 @@ import com.awap.identity.interfaces.dto.UserResponse;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import java.time.Duration;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -35,6 +37,17 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/auth")
 public class AuthController {
+
+  /** Single source of truth for cookie names and paths used by write and clear. */
+  private static final Map<String, String> COOKIE_PATHS;
+
+  static {
+    Map<String, String> paths = new LinkedHashMap<>();
+    paths.put("awap_access_token", "/");
+    paths.put("awap_refresh_token", "/api/v1/auth");
+    paths.put("awap_session", "/");
+    COOKIE_PATHS = Collections.unmodifiableMap(paths);
+  }
 
   private final AuthService authService;
   private final boolean cookieSecure;
@@ -118,51 +131,51 @@ public class AuthController {
   }
 
   private void writeTokenCookies(HttpServletResponse response, TokenPair pair) {
-    response.addHeader(
-        HttpHeaders.SET_COOKIE,
-        ResponseCookie.from("awap_access_token", pair.accessToken())
-            .httpOnly(true)
-            .secure(cookieSecure)
-            .sameSite(cookieSameSite)
-            .path("/")
-            .maxAge(pair.expiresIn())
-            .build()
-            .toString());
-    response.addHeader(
-        HttpHeaders.SET_COOKIE,
-        ResponseCookie.from("awap_refresh_token", pair.refreshToken())
-            .httpOnly(true)
-            .secure(cookieSecure)
-            .sameSite(cookieSameSite)
-            .path("/api/v1/auth")
-            .maxAge(Duration.ofDays(7))
-            .build()
-            .toString());
-    response.addHeader(
-        HttpHeaders.SET_COOKIE,
-        ResponseCookie.from("awap_session", "1")
-            .httpOnly(false)
-            .secure(cookieSecure)
-            .sameSite(cookieSameSite)
-            .path("/")
-            .maxAge(Duration.ofDays(7))
-            .build()
-            .toString());
+    COOKIE_PATHS.forEach(
+        (name, path) ->
+            response.addHeader(
+                HttpHeaders.SET_COOKIE,
+                ResponseCookie.from(name, valueOf(name, pair))
+                    .httpOnly(!isSessionCookie(name))
+                    .secure(cookieSecure)
+                    .sameSite(cookieSameSite)
+                    .path(path)
+                    .maxAge(maxAgeOf(name, pair))
+                    .build()
+                    .toString()));
   }
 
   private void clearTokenCookies(HttpServletResponse response) {
-    for (String name : new String[] {"awap_access_token", "awap_refresh_token", "awap_session"}) {
-      response.addHeader(
-          HttpHeaders.SET_COOKIE,
-          ResponseCookie.from(name, "")
-              .httpOnly(true)
-              .secure(cookieSecure)
-              .sameSite(cookieSameSite)
-              .path("/")
-              .maxAge(0)
-              .build()
-              .toString());
-    }
+    COOKIE_PATHS.forEach(
+        (name, path) ->
+            response.addHeader(
+                HttpHeaders.SET_COOKIE,
+                ResponseCookie.from(name, "")
+                    .httpOnly(!isSessionCookie(name))
+                    .secure(cookieSecure)
+                    .sameSite(cookieSameSite)
+                    .path(path)
+                    .maxAge(0)
+                    .build()
+                    .toString()));
+  }
+
+  private static boolean isSessionCookie(String name) {
+    return "awap_session".equals(name);
+  }
+
+  private static String valueOf(String name, TokenPair pair) {
+    return switch (name) {
+      case "awap_access_token" -> pair.accessToken();
+      case "awap_refresh_token" -> pair.refreshToken();
+      default -> "1";
+    };
+  }
+
+  private static Duration maxAgeOf(String name, TokenPair pair) {
+    return "awap_access_token".equals(name)
+        ? Duration.ofSeconds(pair.expiresIn())
+        : Duration.ofDays(7);
   }
 
   private UUID currentUserId() {
