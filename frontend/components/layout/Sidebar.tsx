@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { NavGroup } from "../../lib/navigation";
-import { logout } from "../../lib/auth";
+import { logoutSafely } from "../../lib/auth";
 import { useI18n } from "../../lib/locale";
 import SidebarNav from "./SidebarNav";
 
@@ -53,7 +53,7 @@ export default function Sidebar({
             {t("shell.role", { role: role ?? t("shell.roleUnknown") })}
           </p>
         )}
-        <button type="button" className="awap-button" onClick={() => void logout()}>
+        <button type="button" className="awap-button" onClick={() => logoutSafely()}>
           {t("shell.logout")}
         </button>
       </div>

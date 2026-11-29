@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { logout } from "../../lib/auth";
+import { logoutSafely } from "../../lib/auth";
 import { refreshSession } from "../../lib/api";
 import { useI18n } from "../../lib/locale";
 import { useSessionExpiry } from "../../lib/session";
@@ -70,7 +70,7 @@ export default function SessionTimeoutWarning() {
         <Button size="sm" onClick={() => void stay()} loading={refreshing}>
           {t("auth.staySignedIn")}
         </Button>
-        <Button size="sm" variant="ghost" onClick={() => void logout()}>
+        <Button size="sm" variant="ghost" onClick={() => logoutSafely()}>
           {t("auth.signOut")}
         </Button>
       </span>

@@ -8,7 +8,7 @@ import AuthShell from "../../components/layout/AuthShell";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/QueryState";
 import { Button } from "../../components/ui/button";
 import { Avatar, Badge } from "../../components/ui/surface";
-import { logout } from "../../lib/auth";
+import { logoutSafely } from "../../lib/auth";
 import { useTenantMemberships } from "../../lib/hooks/resources";
 import { useI18n } from "../../lib/locale";
 import { errorStatus } from "../../lib/api";
@@ -84,7 +84,7 @@ export default function SelectTenantPage() {
                 <Link href="/register" className="awap-button awap-button-primary">
                   {t("selectTenant.createTenant")}
                 </Link>
-                <button type="button" className="awap-button" onClick={() => void logout()}>
+                <button type="button" className="awap-button" onClick={() => logoutSafely()}>
                   {t("selectTenant.signOut")}
                 </button>
               </div>

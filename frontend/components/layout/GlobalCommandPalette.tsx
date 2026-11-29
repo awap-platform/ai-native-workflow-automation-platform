@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { logout } from "../../lib/auth";
+import { logoutSafely } from "../../lib/auth";
 import { useI18n } from "../../lib/locale";
 import { visibleNavGroups } from "../../lib/navigation";
 import { useTheme } from "../../lib/theme";
@@ -71,7 +71,7 @@ export default function GlobalCommandPalette({
       label: t("shell.commandActionLogout"),
       group: t("shell.commandGroupActions"),
       keywords: ["sign out"],
-      onSelect: () => void logout(),
+      onSelect: () => logoutSafely(),
     },
   );
 
