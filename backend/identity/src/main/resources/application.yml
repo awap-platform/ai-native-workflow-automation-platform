@@ -354,6 +354,16 @@ management:
       show-details: ${HEALTH_SHOW_DETAILS:never}
       probes:
         enabled: true
+      # Optional integrations (Kafka/Redis/AI layer) are absent in some deployments; a group must
+      # list the contributors that exist rather than fail startup. Missing names are ignored.
+      validate-group-membership: false
+      # Issue #406: a DB/Redis/Kafka hiccup must fail readiness, never liveness. Liveness is a
+      # process check only, so a dependency outage no longer restarts every replica at once.
+      group:
+        liveness:
+          include: ping
+        readiness:
+          include: db,redis,kafka,outboxRelay,aiLayer
   tracing:
     sampling:
       probability: ${OTLP_SAMPLING_PROBABILITY:1.0}

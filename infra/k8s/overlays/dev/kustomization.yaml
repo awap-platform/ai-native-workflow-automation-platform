@@ -23,27 +23,7 @@ configMapGenerator:
       - FEATURE_IN_APP_TOUR=true
       - FEATURE_RUM=false
 patches:
-  - target:
-      kind: Deployment
-      name: awap-backend
-    patch: |-
-      - op: replace
-        path: /spec/replicas
-        value: 1
-  - target:
-      kind: Deployment
-      name: awap-frontend
-    patch: |-
-      - op: replace
-        path: /spec/replicas
-        value: 1
-  - target:
-      kind: Deployment
-      name: awap-ai-layer
-    patch: |-
-      - op: replace
-        path: /spec/replicas
-        value: 1
+  # Replica counts are owned by the HPA only (issue #406); overlays tune min/max below.
   - target:
       kind: HorizontalPodAutoscaler
       name: awap-backend

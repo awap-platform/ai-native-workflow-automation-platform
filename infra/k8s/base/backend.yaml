@@ -4,7 +4,7 @@ metadata:
   name: awap-backend
   namespace: awap
 spec:
-  replicas: 2
+  # Replicas are owned by the HorizontalPodAutoscaler (issue #406); do not set spec.replicas.
   selector:
     matchLabels:
       app: awap-backend
@@ -13,6 +13,16 @@ spec:
       labels:
         app: awap-backend
     spec:
+      serviceAccountName: awap-backend
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: topology.kubernetes.io/zone
@@ -22,9 +32,14 @@ spec:
               app: awap-backend
       containers:
         - name: backend
-          image: ghcr.io/awap-platform/awap-backend:latest
+          image: ghcr.io/awap-platform/awap-backend:bootstrap
           ports:
             - containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           resources:
             requests:
               cpu: 250m
@@ -87,14 +102,40 @@ spec:
               value: kafka:9092
             - name: OTLP_ENDPOINT
               value: http://otel-collector:4318/v1/traces
-          readinessProbe:
+            # The root filesystem is read-only; heap dumps go to the writable /tmp emptyDir.
+            - name: JAVA_TOOL_OPTIONS
+              value: "-XX:HeapDumpPath=/tmp/heapdump.hprof"
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          # Issue #406: liveness is a process check only. A database/Redis/Kafka outage fails
+          # readiness (out of the load balancer) instead of restarting every replica at once.
+          startupProbe:
             httpGet:
-              path: /actuator/health
+              path: /actuator/health/liveness
               port: 8080
+            failureThreshold: 30
+            periodSeconds: 5
           livenessProbe:
             httpGet:
-              path: /actuator/health
+              path: /actuator/health/liveness
               port: 8080
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8080
+            periodSeconds: 5
+            failureThreshold: 2
+          lifecycle:
+            preStop:
+              exec:
+                # Let the endpoint be removed from Service/Ingress before the process exits.
+                command: ["/bin/sh", "-c", "sleep 5"]
+      volumes:
+        - name: tmp
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service

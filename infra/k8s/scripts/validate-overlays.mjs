@@ -14,12 +14,40 @@ import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { parseAllDocuments, stringify } from "yaml";
 
+/** Workload contracts enforced on every overlay (issue #406). */
+export const WORKLOAD_EXPECTATIONS = Object.freeze({
+  "awap-backend": Object.freeze({
+    container: "backend",
+    image: "ghcr.io/awap-platform/awap-backend",
+    port: 8080,
+    liveness: "/actuator/health/liveness",
+    readiness: "/actuator/health/readiness",
+    serviceAccount: "awap-backend",
+  }),
+  "awap-frontend": Object.freeze({
+    container: "frontend",
+    image: "ghcr.io/awap-platform/awap-frontend",
+    port: 3000,
+    liveness: "/api/health/live",
+    readiness: "/api/health/ready",
+    serviceAccount: "awap-frontend",
+  }),
+  "awap-ai-layer": Object.freeze({
+    container: "ai-layer",
+    image: "ghcr.io/awap-platform/awap-ai-layer",
+    port: 8000,
+    liveness: "/api/v1/health/live",
+    readiness: "/api/v1/health/ready",
+    serviceAccount: "awap-ai-layer",
+  }),
+});
+
 export const OVERLAY_EXPECTATIONS = {
   dev: {
     namespace: "awap-dev",
     host: "dev.awap.local",
     tlsSecret: "awap-dev-tls",
-    replicas: { backend: 1, frontend: 1, ai: 1 },
+    // Replicas are owned by the HPA only; the overlay tunes min/max below.
     hpa: { backend: [1, 3], frontend: [1, 3], ai: [1, 2] },
     pdbMinAvailable: 1,
     featureAi: "false",
@@ -28,7 +56,6 @@ export const OVERLAY_EXPECTATIONS = {
     namespace: "awap-staging",
     host: "staging.awap.local",
     tlsSecret: "awap-staging-tls",
-    replicas: { backend: 2, frontend: 2, ai: 1 },
     hpa: { backend: [2, 6], frontend: [2, 4], ai: [1, 3] },
     pdbMinAvailable: 1,
     featureAi: "true",
@@ -37,12 +64,24 @@ export const OVERLAY_EXPECTATIONS = {
     namespace: "awap-prod",
     host: "awap.example.com",
     tlsSecret: "awap-prod-tls",
-    replicas: { backend: 3, frontend: 3, ai: 2 },
     hpa: { backend: [3, 12], frontend: [3, 8], ai: [2, 6] },
     pdbMinAvailable: 2,
     featureAi: "true",
   },
 };
+
+const DIGEST = /^[^@]+@sha256:[a-f0-9]{64}$/;
+
+/** True when the image is either digest-pinned or uses this environment's immutable tag. */
+export function isImmutableImage(image, expectedName, env) {
+  if (typeof image !== "string") {
+    return false;
+  }
+  if (image === `${expectedName}:${env}`) {
+    return true;
+  }
+  return DIGEST.test(image) && image.startsWith(`${expectedName}@`);
+}
 
 export const ENVIRONMENTS = Object.keys(OVERLAY_EXPECTATIONS);
 
@@ -74,8 +113,13 @@ export function applicationSetElements() {
   }));
 }
 
-/** Validates a rendered overlay; returns an array of human-readable errors. */
-export function validateOverlay(env, text) {
+/**
+ * Validates a rendered overlay; returns an array of human-readable errors.
+ *
+ * `options.requireDigest` upgrades the image rule from "immutable environment tag or digest" to
+ * "digest only", which the release pipeline enables once it writes the pushed digests.
+ */
+export function validateOverlay(env, text, options = {}) {
   const expectation = expectedOverlay(env);
   const docs = parseDocuments(text);
   const errors = [];
@@ -85,10 +129,18 @@ export function validateOverlay(env, text) {
     }
   };
 
-  check(
-    findByKindAndName(docs, "Namespace", expectation.namespace),
-    `namespace ${expectation.namespace} is missing`,
-  );
+  const namespace = findByKindAndName(docs, "Namespace", expectation.namespace);
+  check(namespace, `namespace ${expectation.namespace} is missing`);
+  for (const label of [
+    "pod-security.kubernetes.io/enforce",
+    "pod-security.kubernetes.io/audit",
+    "pod-security.kubernetes.io/warn",
+  ]) {
+    check(
+      namespace?.metadata?.labels?.[label] === "restricted",
+      `namespace ${expectation.namespace} must set ${label}=restricted`,
+    );
+  }
 
   for (const doc of docs) {
     if (doc.kind === "Namespace") {
@@ -109,23 +161,35 @@ export function validateOverlay(env, text) {
     ingress?.spec?.tls?.[0]?.secretName === expectation.tlsSecret,
     `ingress TLS secret is ${ingress?.spec?.tls?.[0]?.secretName}, expected ${expectation.tlsSecret}`,
   );
+  check(
+    !(ingress?.spec?.rules?.[0]?.http?.paths ?? []).some((path) => path.path === "/ai"),
+    "ingress exposes /ai; the AI layer must stay internal (issue #401/#406)",
+  );
 
-  const deployExpectations = {
-    "awap-backend": ["backend", "ghcr.io/awap-platform/awap-backend"],
-    "awap-frontend": ["frontend", "ghcr.io/awap-platform/awap-frontend"],
-    "awap-ai-layer": ["ai", "ghcr.io/awap-platform/awap-ai-layer"],
-  };
-  for (const [name, [key, image]] of Object.entries(deployExpectations)) {
+  for (const [name, workload] of Object.entries(WORKLOAD_EXPECTATIONS)) {
     const deployment = findByKindAndName(docs, "Deployment", name);
-    check(
-      deployment?.spec?.replicas === expectation.replicas[key],
-      `${name} replicas is ${deployment?.spec?.replicas}, expected ${expectation.replicas[key]}`,
-    );
-    const container = deployment?.spec?.template?.spec?.containers?.[0];
+    const podSpec = deployment?.spec?.template?.spec;
+    const container = podSpec?.containers?.find((entry) => entry.name === workload.container);
     const renderedImage = container?.image;
+
+    // Issue #406: the HPA is the only replica owner.
     check(
-      renderedImage === `${image}:${env}`,
-      `${name} image is ${renderedImage}, expected ${image}:${env}`,
+      !Object.hasOwn(deployment?.spec ?? {}, "replicas"),
+      `${name} sets spec.replicas; the HPA must be the only owner`,
+    );
+    const hpa = findByKindAndName(docs, "HorizontalPodAutoscaler", name);
+    check(
+      hpa?.spec?.scaleTargetRef?.name === name,
+      `${name} has no HPA targeting it; replicas would have no owner`,
+    );
+
+    check(
+      isImmutableImage(renderedImage, workload.image, env) &&
+        !String(renderedImage).endsWith(":latest") &&
+        (!options.requireDigest || String(renderedImage).includes("@sha256:")),
+      options.requireDigest
+        ? `${name} image ${renderedImage} must be pinned as ${workload.image}@sha256:<digest>`
+        : `${name} image is ${renderedImage}, expected ${workload.image}:${env} or a digest`,
     );
     check(
       container?.resources?.requests?.cpu && container?.resources?.requests?.memory,
@@ -136,8 +200,82 @@ export function validateOverlay(env, text) {
       `${name} is missing CPU/memory limits`,
     );
     check(
-      (deployment?.spec?.template?.spec?.topologySpreadConstraints?.length ?? 0) > 0,
+      (podSpec?.topologySpreadConstraints?.length ?? 0) > 0,
       `${name} is missing topologySpreadConstraints`,
+    );
+
+    // Probes: liveness must be process-only, readiness may include dependencies.
+    for (const [probe, path] of [
+      ["startupProbe", workload.liveness],
+      ["livenessProbe", workload.liveness],
+      ["readinessProbe", workload.readiness],
+    ]) {
+      check(
+        container?.[probe]?.httpGet?.path === path &&
+          container?.[probe]?.httpGet?.port === workload.port,
+        `${name} ${probe} must probe ${path}:${workload.port}`,
+      );
+    }
+    check(
+      (container?.startupProbe?.failureThreshold ?? 0) >= 30 &&
+        container?.startupProbe?.periodSeconds <= 5,
+      `${name} startupProbe must allow at least 150s for migrations (30 × 5s)`,
+    );
+
+    // Pod/container security context.
+    check(
+      podSpec?.securityContext?.runAsNonRoot === true,
+      `${name} pod must set runAsNonRoot: true`,
+    );
+    check(
+      podSpec?.securityContext?.seccompProfile?.type === "RuntimeDefault",
+      `${name} pod must set seccompProfile RuntimeDefault`,
+    );
+    check(
+      container?.securityContext?.allowPrivilegeEscalation === false,
+      `${name} container must set allowPrivilegeEscalation: false`,
+    );
+    check(
+      container?.securityContext?.readOnlyRootFilesystem === true,
+      `${name} container must set readOnlyRootFilesystem: true`,
+    );
+    check(
+      (container?.securityContext?.capabilities?.drop ?? []).includes("ALL"),
+      `${name} container must drop ALL capabilities`,
+    );
+    check(
+      podSpec?.serviceAccountName === workload.serviceAccount &&
+        findByKindAndName(docs, "ServiceAccount", workload.serviceAccount),
+      `${name} must use the dedicated ServiceAccount ${workload.serviceAccount}`,
+    );
+    check(
+      podSpec?.automountServiceAccountToken === false,
+      `${name} must set automountServiceAccountToken: false`,
+    );
+    check(
+      (podSpec?.terminationGracePeriodSeconds ?? 0) >= 30,
+      `${name} must set terminationGracePeriodSeconds >= 30`,
+    );
+    check(
+      (container?.lifecycle?.preStop !== undefined),
+      `${name} must define a preStop hook so the endpoint drains before exit`,
+    );
+    check(
+      (container?.volumeMounts ?? []).some((mount) => mount.mountPath === "/tmp"),
+      `${name} must mount a writable /tmp emptyDir for the read-only root filesystem`,
+    );
+  }
+
+  // Every Service needs a NetworkPolicy selecting the same pods.
+  for (const service of docs.filter((doc) => doc.kind === "Service")) {
+    const app = service.spec?.selector?.app;
+    check(
+      docs.some(
+        (doc) =>
+          doc.kind === "NetworkPolicy" &&
+          doc.spec?.podSelector?.matchLabels?.app === app,
+      ),
+      `Service ${service.metadata?.name} (app=${app}) has no matching NetworkPolicy`,
     );
   }
 
@@ -247,7 +385,9 @@ export function main(
       failed = true;
       continue;
     }
-    const { errors, docs } = validateOverlay(env, result.stdout);
+    const { errors, docs } = validateOverlay(env, result.stdout, {
+      requireDigest: argv.includes("--require-digest"),
+    });
     if (errors.length > 0) {
       for (const error of errors) {
         log(`FAIL: ${env}: ${error}`);
@@ -255,7 +395,9 @@ export function main(
       failed = true;
       continue;
     }
-    log(`OK: ${env} overlay renders with the expected namespace, host, replicas, HPA and flags.`);
+    log(
+      `OK: ${env} overlay renders with the expected namespace, host, probes, securityContext, HPA and flags.`,
+    );
 
     if (argv.includes("--kubeconform")) {
       const conform = exec(
