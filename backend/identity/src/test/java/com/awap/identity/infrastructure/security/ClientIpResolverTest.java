@@ -24,6 +24,14 @@ class ClientIpResolverTest {
   }
 
   @Test
+  void aTrustedProxyWithoutAForwardedHeaderUsesTheRemoteAddress() {
+    ClientIpResolver resolver = new ClientIpResolver("10.0.0.0/8");
+
+    assertThat(resolver.resolve(request("10.0.0.5", null))).isEqualTo("10.0.0.5");
+    assertThat(resolver.resolve(request("10.0.0.5", "   "))).isEqualTo("10.0.0.5");
+  }
+
+  @Test
   void walksTheForwardedChainRightToLeftFromATrustedProxy() {
     ClientIpResolver resolver = new ClientIpResolver("10.0.0.0/8, 192.168.0.0/16");
 
@@ -51,6 +59,7 @@ class ClientIpResolverTest {
     assertThat(ClientIpResolver.normalize("2001:db8:abcd:12::1"))
         .isEqualTo("2001:db8:abcd:12:0:0:0:0/64");
     assertThat(ClientIpResolver.normalize("203.0.113.9")).isEqualTo("203.0.113.9");
+    assertThat(ClientIpResolver.normalize("not-an-ip")).isEqualTo("not-an-ip");
   }
 
   @Test

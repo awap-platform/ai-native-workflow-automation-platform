@@ -85,12 +85,8 @@ public class ClientIpResolver {
       return false;
     }
     for (IpAddressMatcher matcher : trustedProxies) {
-      try {
-        if (matcher.matches(ip)) {
-          return true;
-        }
-      } catch (IllegalArgumentException ignored) {
-        // An unparsable candidate is not trusted.
+      if (matcher.matches(ip)) {
+        return true;
       }
     }
     return false;

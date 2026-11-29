@@ -32,6 +32,7 @@ public class AuthAccountRateLimiter {
   private final boolean enabled;
   private final int limit;
   private final long windowSeconds;
+  private final boolean redisEnabled;
   private final StringRedisTemplate redisTemplate;
   private final DefaultRedisScript<Long> script = new DefaultRedisScript<>(SCRIPT, Long.class);
   private final Cache<String, AtomicInteger> local;
@@ -55,7 +56,8 @@ public class AuthAccountRateLimiter {
     this.enabled = enabled;
     this.limit = Math.max(1, limit);
     this.windowSeconds = Math.max(1, windowSeconds);
-    this.redisTemplate = redisEnabled ? redisTemplate : null;
+    this.redisEnabled = redisEnabled;
+    this.redisTemplate = redisTemplate;
     this.local =
         Caffeine.newBuilder()
             .expireAfterWrite(Duration.ofSeconds(this.windowSeconds))
@@ -76,7 +78,10 @@ public class AuthAccountRateLimiter {
             + (tenantSlug == null ? "" : tenantSlug.trim().toLowerCase(Locale.ROOT))
             + "|"
             + (email == null ? "" : email.trim().toLowerCase(Locale.ROOT));
-    if (redisTemplate != null) {
+    if (redisEnabled) {
+      if (redisTemplate == null) {
+        throw unavailable();
+      }
       try {
         Long count =
             redisTemplate.execute(
@@ -88,10 +93,7 @@ public class AuthAccountRateLimiter {
       } catch (AwapException ex) {
         throw ex;
       } catch (Exception ex) {
-        throw new AwapException(
-            ErrorCode.GENERIC_INTERNAL_ERROR,
-            HttpStatus.SERVICE_UNAVAILABLE,
-            "Authentication is temporarily unavailable.");
+        throw unavailable();
       }
     }
     AtomicInteger counter = local.get(key, ignored -> new AtomicInteger());
@@ -105,5 +107,12 @@ public class AuthAccountRateLimiter {
         ErrorCode.QUOTA_EXCEEDED,
         HttpStatus.TOO_MANY_REQUESTS,
         "Too many sign-in attempts for this account. Try again later.");
+  }
+
+  private static AwapException unavailable() {
+    return new AwapException(
+        ErrorCode.GENERIC_INTERNAL_ERROR,
+        HttpStatus.SERVICE_UNAVAILABLE,
+        "Authentication is temporarily unavailable.");
   }
 }
