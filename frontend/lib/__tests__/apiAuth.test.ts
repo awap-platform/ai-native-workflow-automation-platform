@@ -97,6 +97,27 @@ describe("single-flight refresh", () => {
     expect(taskCalls).toBe(4);
   });
 
+  it("sends the CSRF header on the silent refresh (issue #403)", async () => {
+    const api = await loadApi();
+    let taskCalls = 0;
+    const fetchMock = installFetch((url) => {
+      if (url.endsWith("/api/v1/auth/refresh")) {
+        return fakeResponse(200, {});
+      }
+      taskCalls += 1;
+      return taskCalls === 1 ? fakeResponse(401, {}) : fakeResponse(200, []);
+    });
+
+    await api.listTasks();
+
+    const refreshCall = fetchMock.mock.calls.find((call) =>
+      String(call[0]).endsWith("/api/v1/auth/refresh"),
+    );
+    expect((refreshCall?.[1] as RequestInit).headers).toMatchObject({
+      "X-XSRF-TOKEN": "csrf-token",
+    });
+  });
+
   it("redirects to the login page when the refresh fails", async () => {
     const api = await loadApi();
     installFetch((url) => {

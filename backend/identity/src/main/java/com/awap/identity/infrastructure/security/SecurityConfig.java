@@ -75,9 +75,11 @@ public class SecurityConfig {
                     // Spring Security 7 defaults to the XOR handler, which expects a masked
                     // value and would reject the raw token during a live UI request.
                     .csrfTokenRequestHandler(csrfTokenRequestHandler())
+                    // Issue #403: refresh is cookie-authenticated and state changing, so it must
+                    // carry X-XSRF-TOKEN. The readable CSRF cookie is independent of the access
+                    // token lifetime, which is what keeps silent refresh working after expiry.
                     .ignoringRequestMatchers(
                         "/api/v1/auth/login",
-                        "/api/v1/auth/refresh",
                         "/api/v1/tenants",
                         "/api/v1/tenant-invitations/*/accept",
                         "/internal/tools/**"))

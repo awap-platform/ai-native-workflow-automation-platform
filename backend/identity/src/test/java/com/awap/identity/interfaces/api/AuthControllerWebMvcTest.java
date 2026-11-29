@@ -1,7 +1,10 @@
 package com.awap.identity.interfaces.api;
 
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -13,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.awap.identity.IdentityApplication;
 import com.awap.identity.application.AuthService;
 import com.awap.identity.application.TokenPair;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -51,5 +55,40 @@ class AuthControllerWebMvcTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.token").isNotEmpty())
         .andExpect(cookie().exists("XSRF-TOKEN"));
+  }
+
+  @Test
+  void refreshWithoutCsrfReturns403() throws Exception {
+    MockMvc mockMvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+
+    mockMvc
+        .perform(
+            post("/api/v1/auth/refresh")
+                .cookie(new Cookie("awap_refresh_token", "stored"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+        .andExpect(status().isForbidden());
+
+    verify(authService, never()).refresh(anyString());
+  }
+
+  @Test
+  void refreshWithCsrfReturns200AndRotatesTheCookies() throws Exception {
+    when(authService.refresh("stored")).thenReturn(new TokenPair("access-2", "refresh-2", 900L));
+    MockMvc mockMvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+
+    mockMvc
+        .perform(
+            post("/api/v1/auth/refresh")
+                .with(csrf())
+                .cookie(new Cookie("awap_refresh_token", "stored"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+        .andExpect(status().isOk())
+        .andExpect(cookie().exists("awap_access_token"))
+        .andExpect(cookie().exists("awap_refresh_token"))
+        .andExpect(cookie().exists("awap_session"));
+
+    verify(authService).refresh("stored");
   }
 }
