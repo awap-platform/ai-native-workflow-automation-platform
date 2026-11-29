@@ -35,6 +35,7 @@ class SecurityContext(BaseModel):
     permissions: list[str] = Field(default_factory=list)
     correlation_id: str = ""
     access_token: str | None = None
+    actor_token: str | None = None
     remaining_budget_tokens: int | None = None
     latency_budget_ms: int | None = None
     task_risk: str | None = None

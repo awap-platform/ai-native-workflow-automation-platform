@@ -1,7 +1,9 @@
 package com.awap.ai.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
+import com.awap.ai.application.AiActorTokenService;
 import com.awap.ai.grpc.v1.CopilotRequest;
 import com.awap.ai.grpc.v1.CopilotResponse;
 import com.awap.ai.grpc.v1.CopilotServiceGrpc;
@@ -62,6 +64,11 @@ class GrpcCopilotTransportTest {
   }
 
   private GrpcCopilotTransport transport(String serviceToken) throws Exception {
+    return transport(serviceToken, AiActorTokenService.disabled());
+  }
+
+  private GrpcCopilotTransport transport(String serviceToken, AiActorTokenService actorTokens)
+      throws Exception {
     String name = InProcessServerBuilder.generateName();
     CopilotServiceGrpc.CopilotServiceImplBase service =
         new CopilotServiceGrpc.CopilotServiceImplBase() {
@@ -89,7 +96,7 @@ class GrpcCopilotTransportTest {
             .build()
             .start();
     channel = InProcessChannelBuilder.forName(name).directExecutor().build();
-    return new GrpcCopilotTransport(channel, mapper, 5_000, serviceToken);
+    return new GrpcCopilotTransport(channel, mapper, 5_000, serviceToken, actorTokens);
   }
 
   private CopilotResponse response() {
@@ -168,6 +175,20 @@ class GrpcCopilotTransportTest {
   }
 
   @Test
+  void sendsTheActorAssertionWhenConfigured() throws Exception {
+    AiActorTokenService actorTokens = new AiActorTokenService("actor-secret");
+    GrpcCopilotTransport transport = transport("secret", actorTokens);
+
+    transport.chat(
+        mapper.readTree("{\"message\":\"hello\"}"), context, Role.TENANT_ADMIN, "", null);
+
+    String actor = capturedMetadata.get().get(GrpcCopilotTransport.ACTOR_TOKEN_KEY);
+    assertThat(actor).startsWith("v1.");
+    assertThatCode(() -> actorTokens.verify(actor, tenantId, userId, "TENANT_ADMIN"))
+        .doesNotThrowAnyException();
+  }
+
+  @Test
   void minimalRequestsOmitOptionalFieldsAndTheServiceToken() throws Exception {
     GrpcCopilotTransport transport = transport("  ");
 
@@ -207,6 +228,15 @@ class GrpcCopilotTransportTest {
   @Test
   void theSpringConstructorCreatesACloseableChannel() {
     GrpcCopilotTransport transport = new GrpcCopilotTransport("127.0.0.1", 1, 1_000, "", mapper);
+
+    transport.close();
+  }
+
+  @Test
+  void theCompatibilityChannelConstructorStillWorks() {
+    ManagedChannel direct =
+        io.grpc.ManagedChannelBuilder.forAddress("127.0.0.1", 1).usePlaintext().build();
+    GrpcCopilotTransport transport = new GrpcCopilotTransport(direct, mapper, 1_000, "token");
 
     transport.close();
   }

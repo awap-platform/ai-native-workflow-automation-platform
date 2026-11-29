@@ -52,6 +52,8 @@ jobs:
           cache: maven
       - name: Start Compose stack with the live provider
         env:
+          AI_INTERNAL_TOKEN: copilot-nightly-internal-token
+          AI_ACTOR_SECRET: copilot-nightly-actor-secret
           KAFKA_ENABLED: "true"
           AI_NODE_ENABLED: "true"
           AI_LAYER_ENABLED: "true"
@@ -83,7 +85,8 @@ jobs:
       - name: Wait for AI layer and frontend
         run: |
           for attempt in $(seq 1 120); do
-            if curl -fsS http://localhost:8000/api/v1/health >/dev/null \
+            if docker compose -f infra/docker-compose.yml exec -T ai-layer \
+                 python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health', timeout=3)" >/dev/null 2>&1 \
               && curl -fsS http://localhost:3000 >/dev/null; then
               echo "AI layer and frontend ready after $attempt attempt(s)."
               exit 0

@@ -1,5 +1,6 @@
 package com.awap.ai.interfaces.api;
 
+import com.awap.ai.application.AiToolRateLimiter;
 import com.awap.ai.application.InternalAiToolAuth;
 import com.awap.ai.domain.AutomationAudit;
 import com.awap.ai.infrastructure.AutomationAuditRepository;
@@ -21,6 +22,7 @@ import com.awap.workflow.application.WorkflowDefinitionService;
 import com.awap.workflow.interfaces.dto.WorkflowDefinitionResponse;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.HttpServletRequest;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -58,6 +60,8 @@ public class InternalAiToolController {
   private final UserRepository userRepository;
   private final AutomationAuditRepository auditRepository;
   private final ObjectMapper objectMapper;
+  private final AiToolRateLimiter rateLimiter;
+  private final MeterRegistry meterRegistry;
 
   public InternalAiToolController(
       InternalAiToolAuth auth,
@@ -68,7 +72,9 @@ public class InternalAiToolController {
       KnowledgeSearchService knowledgeSearchService,
       UserRepository userRepository,
       AutomationAuditRepository auditRepository,
-      ObjectMapper objectMapper) {
+      ObjectMapper objectMapper,
+      AiToolRateLimiter rateLimiter,
+      MeterRegistry meterRegistry) {
     this.auth = auth;
     this.workflowDefinitionService = workflowDefinitionService;
     this.workflowEngineService = workflowEngineService;
@@ -78,13 +84,16 @@ public class InternalAiToolController {
     this.userRepository = userRepository;
     this.auditRepository = auditRepository;
     this.objectMapper = objectMapper;
+    this.rateLimiter = rateLimiter;
+    this.meterRegistry = meterRegistry;
   }
 
   @PostMapping("/find_workflow")
   public List<Map<String, Object>> findWorkflow(
       @RequestBody JsonNode body, HttpServletRequest request) {
     JsonNode payload = requireBody(body);
-    InternalAiToolAuth.Caller caller = auth.authenticate(request, Permission.INSTANCE_READ);
+    InternalAiToolAuth.Caller caller =
+        authorize(request, Permission.INSTANCE_READ, "find_workflow", false);
     List<String> tokens = searchTokens(text(payload, "query"));
     return auth.inTenant(
         caller,
@@ -109,7 +118,8 @@ public class InternalAiToolController {
   public Map<String, Object> createWorkflowInstance(
       @RequestBody JsonNode body, HttpServletRequest request) {
     JsonNode payload = requireBody(body);
-    InternalAiToolAuth.Caller caller = auth.authenticate(request, Permission.INSTANCE_MANAGE);
+    InternalAiToolAuth.Caller caller =
+        authorize(request, Permission.INSTANCE_MANAGE, "create_workflow_instance", true);
     UUID workflowId = uuid(payload, "workflowId");
     String context = payload.hasNonNull("context") ? payload.path("context").toString() : "{}";
     String idempotencyKey = textOrNull(payload, "idempotencyKey");
@@ -133,7 +143,8 @@ public class InternalAiToolController {
   @PostMapping("/query_tasks")
   public List<Map<String, Object>> queryTasks(
       @RequestBody(required = false) JsonNode body, HttpServletRequest request) {
-    InternalAiToolAuth.Caller caller = auth.authenticate(request, Permission.TASK_MANAGE);
+    InternalAiToolAuth.Caller caller =
+        authorize(request, Permission.TASK_MANAGE, "query_tasks", false);
     boolean mine = body == null || body.path("mine").asBoolean(true);
     return auth.inTenant(
         caller,
@@ -155,7 +166,8 @@ public class InternalAiToolController {
   @PostMapping("/complete_task")
   public Map<String, Object> completeTask(@RequestBody JsonNode body, HttpServletRequest request) {
     JsonNode payload = requireBody(body);
-    InternalAiToolAuth.Caller caller = auth.authenticate(request, Permission.TASK_MANAGE);
+    InternalAiToolAuth.Caller caller =
+        authorize(request, Permission.TASK_MANAGE, "complete_task", true);
     UUID taskId = uuid(payload, "taskId");
     String decision =
         text(payload, "decision").isBlank()
@@ -189,7 +201,8 @@ public class InternalAiToolController {
   @PostMapping("/assign_task")
   public Map<String, Object> assignTask(@RequestBody JsonNode body, HttpServletRequest request) {
     JsonNode payload = requireBody(body);
-    InternalAiToolAuth.Caller caller = auth.authenticate(request, Permission.TASK_MANAGE);
+    InternalAiToolAuth.Caller caller =
+        authorize(request, Permission.TASK_MANAGE, "assign_task", true);
     UUID taskId = uuid(payload, "taskId");
     UUID assigneeId = uuid(payload, "assigneeId");
     return auth.inTenant(
@@ -208,7 +221,8 @@ public class InternalAiToolController {
   public Map<String, Object> createApproval(
       @RequestBody JsonNode body, HttpServletRequest request) {
     JsonNode payload = requireBody(body);
-    InternalAiToolAuth.Caller caller = auth.authenticate(request, Permission.TASK_MANAGE);
+    InternalAiToolAuth.Caller caller =
+        authorize(request, Permission.TASK_MANAGE, "create_approval", true);
     UUID workflowInstanceId = uuid(payload, "workflowInstanceId");
     UUID assigneeId = optionalUuid(payload, "assigneeId");
     String title = textOrNull(payload, "title");
@@ -231,7 +245,8 @@ public class InternalAiToolController {
   public Map<String, Object> sendNotification(
       @RequestBody JsonNode body, HttpServletRequest request) {
     JsonNode payload = requireBody(body);
-    InternalAiToolAuth.Caller caller = auth.authenticate(request, Permission.INSTANCE_MANAGE);
+    InternalAiToolAuth.Caller caller =
+        authorize(request, Permission.INSTANCE_MANAGE, "send_notification", true);
     String recipient = text(payload, "recipient");
     if (recipient.isBlank()) {
       throw new AwapException(
@@ -278,7 +293,8 @@ public class InternalAiToolController {
   public List<KnowledgeSearchService.KnowledgeHit> searchDocuments(
       @RequestBody JsonNode body, HttpServletRequest request) {
     JsonNode payload = requireBody(body);
-    InternalAiToolAuth.Caller caller = auth.authenticate(request, Permission.INSTANCE_READ);
+    InternalAiToolAuth.Caller caller =
+        authorize(request, Permission.INSTANCE_READ, "search_documents", false);
     String query = text(payload, "query");
     int limit = payload.path("limit").asInt(10);
     return auth.inTenant(
@@ -288,7 +304,8 @@ public class InternalAiToolController {
   @PostMapping("/index_document")
   public Map<String, Object> indexDocument(@RequestBody JsonNode body, HttpServletRequest request) {
     JsonNode payload = requireBody(body);
-    InternalAiToolAuth.Caller caller = auth.authenticate(request, Permission.INSTANCE_MANAGE);
+    InternalAiToolAuth.Caller caller =
+        authorize(request, Permission.INSTANCE_MANAGE, "index_document", true);
     UUID fileId = uuid(payload, "fileId");
     String title = textOrNull(payload, "title");
     String content = textOrNull(payload, "content");
@@ -315,7 +332,7 @@ public class InternalAiToolController {
   @PostMapping("/get_user")
   public Map<String, Object> getUser(
       @RequestBody(required = false) JsonNode body, HttpServletRequest request) {
-    InternalAiToolAuth.Caller caller = auth.authenticate(request, null);
+    InternalAiToolAuth.Caller caller = authorize(request, null, "get_user", false);
     return auth.inTenant(
         caller,
         () ->
@@ -338,7 +355,8 @@ public class InternalAiToolController {
   public List<Map<String, Object>> findUser(
       @RequestBody JsonNode body, HttpServletRequest request) {
     JsonNode payload = requireBody(body);
-    InternalAiToolAuth.Caller caller = auth.authenticate(request, Permission.TASK_MANAGE);
+    InternalAiToolAuth.Caller caller =
+        authorize(request, Permission.TASK_MANAGE, "find_user", false);
     String query = text(payload, "query").trim();
     if (query.isBlank()) {
       throw new AwapException(
@@ -351,6 +369,36 @@ public class InternalAiToolController {
                 .limit(5)
                 .map(this::userMap)
                 .toList());
+  }
+
+  private InternalAiToolAuth.Caller authorize(
+      HttpServletRequest request, Permission required, String tool, boolean requireIdempotency) {
+    InternalAiToolAuth.Caller caller = auth.authenticate(request, required);
+    if (requireIdempotency) {
+      requireIdempotency(request);
+    }
+    rateLimiter.check(caller.tenantId());
+    meterRegistry
+        .counter(
+            "awap.ai.tool.calls",
+            "tenant",
+            caller.tenantId().toString(),
+            "tool",
+            tool,
+            "outcome",
+            "allowed")
+        .increment();
+    return caller;
+  }
+
+  private static void requireIdempotency(HttpServletRequest request) {
+    String key = request.getHeader("Idempotency-Key");
+    if (key == null || key.isBlank()) {
+      throw new AwapException(
+          ErrorCode.VALIDATION_FAILED,
+          HttpStatus.BAD_REQUEST,
+          "Idempotency-Key is required for this tool.");
+    }
   }
 
   private static boolean isTenantWide(Role role) {
@@ -370,7 +418,7 @@ public class InternalAiToolController {
   @PostMapping("/audit_decision")
   public Map<String, Object> auditDecision(@RequestBody JsonNode body, HttpServletRequest request) {
     JsonNode payload = requireBody(body);
-    InternalAiToolAuth.Caller caller = auth.authenticate(request, null);
+    InternalAiToolAuth.Caller caller = authorize(request, null, "audit_decision", false);
     String action = textOrNull(payload, "action");
     String outcome = textOrNull(payload, "outcome");
     BigDecimal confidence =

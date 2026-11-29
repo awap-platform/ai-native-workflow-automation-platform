@@ -4,6 +4,7 @@ resources:
   - backend.yaml
   - frontend.yaml
   - ai-layer.yaml
+  - networkpolicy.yaml
   - hpa.yaml
   - pdb.yaml
   - ingress.yaml

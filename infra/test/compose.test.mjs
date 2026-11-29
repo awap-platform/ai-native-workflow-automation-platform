@@ -129,6 +129,19 @@ test("no real secret is committed: .env.example only documents local placeholder
   assert.ok(!/AKIA[0-9A-Z]{16}/.test(envExample));
 });
 
+test("the AI layer is network-isolated and never ships a default credential", async () => {
+  const model = await compose();
+  assert.equal(model.services["ai-layer"].ports, undefined);
+  assert.deepEqual(model.services["ai-layer"].expose, ["8000"]);
+  assert.equal(
+    model.services["ai-layer"].environment.AI_LAYER_SERVICE_TOKEN,
+    "${AI_INTERNAL_TOKEN:-}",
+  );
+  assert.equal(model.services["ai-layer"].environment.AI_ACTOR_SECRET, "${AI_ACTOR_SECRET:-}");
+  assert.equal(model.services.backend.environment.AI_INTERNAL_TOKEN, "${AI_INTERNAL_TOKEN:-}");
+  assert.equal(model.services.backend.environment.AI_ACTOR_SECRET, "${AI_ACTOR_SECRET:-}");
+});
+
 test("the Vault healthcheck uses the dev-mode HTTP listener", async () => {
   const model = await compose();
   assert.equal(model.services.vault.environment.VAULT_ADDR, "http://127.0.0.1:8200");

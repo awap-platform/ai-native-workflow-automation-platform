@@ -149,6 +149,30 @@ status and, for `Implemented`, a link to the test that proves it; every budget, 
 fallback and routing claim names the control plane; and
 `node scripts/check-capability-matrix.mjs` plus `node scripts/check-doc-links.mjs` must pass.
 
+## AI layer trust boundary (issue #401)
+
+```text
+SPA ──cookie/JWT──▶ Backend ──service token + X-Ai-Actor-Token──▶ AI layer
+                        ▲                                           │
+                        └──── service token + forwarded actor ───────┘
+                              (never minted by the AI layer)
+```
+
+- The AI layer is not published on the host and is reachable only from the backend in Compose and
+  Kubernetes.
+- `AI_LAYER_SERVICE_TOKEN` is mandatory; the process aborts at startup when it is missing unless
+  `AI_ALLOW_UNAUTHENTICATED=true` is explicitly set for tests/dev.
+- The actor assertion is `v1.<exp>.<nonce>.<signature>`, valid for 60 s (±5 s skew), signed with a
+  separate secret over `tenant|user|role|exp|nonce`. Verification order: service token, signature,
+  expiry, nonce replay, signed-context equality, permission.
+- State-changing tools require `Idempotency-Key`; the AI layer generates one when the agent omits
+  it. A per-tenant tool-call budget and `awap.ai.tool.calls{tenant,tool,outcome}` expose abuse.
+- Tool error text is stripped of control characters and capped before it reaches the model.
+
+The nonce and rate-limit stores are in-process. Multi-replica deployments must back them with
+Redis; this is the documented limitation of the current implementation. See
+[ADR-0012](adr/0012-ai-layer-trust-boundary.md) and [`secret-rotation.md`](secret-rotation.md).
+
 ## Deferred
 
 A full worker-container/WASM sandbox (for scripts needing loops or libraries) is intentionally out

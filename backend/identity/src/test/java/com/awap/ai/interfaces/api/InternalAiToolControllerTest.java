@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.awap.ai.application.AiToolRateLimiter;
 import com.awap.ai.application.InternalAiToolAuth;
 import com.awap.ai.domain.AutomationAudit;
 import com.awap.ai.infrastructure.AutomationAuditRepository;
@@ -30,6 +31,7 @@ import com.awap.workflow.application.WorkflowDefinitionService;
 import com.awap.workflow.interfaces.dto.WorkflowDefinitionResponse;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Map;
@@ -66,12 +68,23 @@ class InternalAiToolControllerTest {
   void setUp() {
     controller =
         new InternalAiToolController(
-            auth, definitions, engine, tasks, outbox, knowledge, users, audits, objectMapper);
+            auth,
+            definitions,
+            engine,
+            tasks,
+            outbox,
+            knowledge,
+            users,
+            audits,
+            objectMapper,
+            new AiToolRateLimiter(600),
+            new SimpleMeterRegistry());
     InternalAiToolAuth.Caller caller =
         new InternalAiToolAuth.Caller(tenantId, userId, Role.TENANT_ADMIN);
     when(auth.authenticate(any(), any())).thenReturn(caller);
     when(auth.inTenant(any(), any()))
         .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get());
+    when(request.getHeader("Idempotency-Key")).thenReturn("idem-test");
   }
 
   @Test
@@ -200,6 +213,21 @@ class InternalAiToolControllerTest {
     assertThatThrownBy(() -> controller.completeTask(body, request))
         .isInstanceOf(AwapException.class)
         .hasMessageContaining("Unknown task decision");
+  }
+
+  @Test
+  void completeTaskRequiresAnIdempotencyKey() throws Exception {
+    when(request.getHeader("Idempotency-Key")).thenReturn(null);
+    JsonNode body = json("{\"taskId\":\"" + UUID.randomUUID() + "\"}");
+
+    assertThatThrownBy(() -> controller.completeTask(body, request))
+        .isInstanceOfSatisfying(
+            AwapException.class,
+            ex -> {
+              assertThat(ex.status().value()).isEqualTo(400);
+              assertThat(ex.getMessage()).contains("Idempotency-Key");
+            });
+    verify(tasks, never()).complete(any(), any(), any(), any());
   }
 
   @Test

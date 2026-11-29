@@ -1,5 +1,6 @@
 package com.awap.ai.infrastructure;
 
+import com.awap.ai.application.AiActorTokenService;
 import com.awap.common.api.AwapException;
 import com.awap.common.api.ErrorCode;
 import com.awap.common.correlation.CorrelationId;
@@ -41,6 +42,25 @@ public class AiCopilotClient {
   private final Duration timeout;
   private final MeterRegistry meterRegistry;
   private final GrpcCopilotTransport grpcTransport;
+  private final AiActorTokenService actorTokens;
+
+  /** Compatibility constructor without actor assertions (tests and non-Copilot probes). */
+  public AiCopilotClient(
+      String baseUrl,
+      String serviceToken,
+      long timeoutMs,
+      ObjectMapper objectMapper,
+      MeterRegistry meterRegistry,
+      ObjectProvider<GrpcCopilotTransport> grpcTransport) {
+    this(
+        baseUrl,
+        serviceToken,
+        timeoutMs,
+        objectMapper,
+        meterRegistry,
+        grpcTransport,
+        AiActorTokenService.disabled());
+  }
 
   @Autowired
   public AiCopilotClient(
@@ -49,7 +69,8 @@ public class AiCopilotClient {
       @Value("${awap.ai.copilot.timeout-ms:10000}") long timeoutMs,
       ObjectMapper objectMapper,
       MeterRegistry meterRegistry,
-      ObjectProvider<GrpcCopilotTransport> grpcTransport) {
+      ObjectProvider<GrpcCopilotTransport> grpcTransport,
+      AiActorTokenService actorTokens) {
     this(
         HttpClient.newBuilder()
             .connectTimeout(Duration.ofMillis(Math.min(Math.max(timeoutMs, 1), 2_000)))
@@ -59,7 +80,8 @@ public class AiCopilotClient {
         serviceToken,
         Duration.ofMillis(Math.max(timeoutMs, 1)),
         meterRegistry,
-        grpcTransport.getIfAvailable());
+        grpcTransport.getIfAvailable(),
+        actorTokens);
   }
 
   /**
@@ -91,6 +113,7 @@ public class AiCopilotClient {
               .header("X-User-Permissions", permissions)
               .header("X-Ai-Service-Token", serviceToken)
               .header(CorrelationId.HEADER, CorrelationId.currentOrDefault());
+      applyActorHeader(builder, context, role);
       if (idempotencyKey != null && !idempotencyKey.isBlank()) {
         builder.header("Idempotency-Key", idempotencyKey);
       }
@@ -154,6 +177,26 @@ public class AiCopilotClient {
       Duration timeout,
       MeterRegistry meterRegistry,
       GrpcCopilotTransport grpcTransport) {
+    this(
+        httpClient,
+        objectMapper,
+        baseUrl,
+        serviceToken,
+        timeout,
+        meterRegistry,
+        grpcTransport,
+        AiActorTokenService.disabled());
+  }
+
+  public AiCopilotClient(
+      HttpClient httpClient,
+      ObjectMapper objectMapper,
+      String baseUrl,
+      String serviceToken,
+      Duration timeout,
+      MeterRegistry meterRegistry,
+      GrpcCopilotTransport grpcTransport,
+      AiActorTokenService actorTokens) {
     this.httpClient = httpClient;
     this.objectMapper = objectMapper;
     this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
@@ -161,6 +204,7 @@ public class AiCopilotClient {
     this.timeout = timeout;
     this.meterRegistry = meterRegistry;
     this.grpcTransport = grpcTransport;
+    this.actorTokens = actorTokens;
   }
 
   public JsonNode forward(String path, JsonNode body) {
@@ -213,6 +257,7 @@ public class AiCopilotClient {
               .header("X-User-Permissions", permissions)
               .header("X-Ai-Service-Token", serviceToken)
               .header(CorrelationId.HEADER, CorrelationId.currentOrDefault());
+      applyActorHeader(builder, context, role);
       if (idempotencyKey != null && !idempotencyKey.isBlank()) {
         builder.header("Idempotency-Key", idempotencyKey);
       }
@@ -285,6 +330,14 @@ public class AiCopilotClient {
           outcome,
           cacheHit,
           context.tenantId());
+    }
+  }
+
+  private void applyActorHeader(
+      HttpRequest.Builder builder, TenantContext.Context context, Role role) {
+    if (actorTokens != null && actorTokens.configured()) {
+      builder.header(
+          "X-Ai-Actor-Token", actorTokens.mint(context.tenantId(), context.userId(), role.name()));
     }
   }
 

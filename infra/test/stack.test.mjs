@@ -152,7 +152,6 @@ test("waitForStack waits for the full profile including MinIO and the AI layer",
     "http://localhost:9090/-/ready",
     "http://localhost:3001/api/health",
     "http://localhost:9000/minio/health/live",
-    "http://localhost:8000/api/v1/health",
   ]);
 });
 

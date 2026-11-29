@@ -8,6 +8,7 @@ context, correlation id and idempotency key; the gRPC deadline is enforced with 
 from __future__ import annotations
 
 import asyncio
+import hmac
 from concurrent import futures
 from typing import NoReturn
 
@@ -16,6 +17,7 @@ from google.protobuf import json_format
 from google.protobuf.json_format import MessageToDict
 
 from ai.v1 import copilot_pb2, copilot_pb2_grpc
+from app.config import allow_unauthenticated
 from app.copilot.agent import CopilotAgent
 from app.copilot.models import CopilotRequest, SecurityContext
 
@@ -24,6 +26,7 @@ USER_HEADER = "x-user-id"
 ROLE_HEADER = "x-user-role"
 PERMISSIONS_HEADER = "x-user-permissions"
 SERVICE_TOKEN_HEADER = "x-ai-service-token"
+ACTOR_TOKEN_HEADER = "x-ai-actor-token"
 CORRELATION_HEADER = "x-correlation-id"
 IDEMPOTENCY_HEADER = "idempotency-key"
 ERROR_CODE_HEADER = "ai-error-code"
@@ -136,12 +139,21 @@ class CopilotServicer(copilot_pb2_grpc.CopilotServiceServicer):
         metadata: dict[str, str],
         context: grpc.ServicerContext,
     ) -> SecurityContext:
-        if self.service_token and metadata.get(SERVICE_TOKEN_HEADER) != self.service_token:
+        provided = metadata.get(SERVICE_TOKEN_HEADER) or ""
+        if self.service_token:
+            if not hmac.compare_digest(provided, self.service_token):
+                _abort(
+                    context,
+                    grpc.StatusCode.UNAUTHENTICATED,
+                    "UNAUTHENTICATED",
+                    "Invalid AI service token.",
+                )
+        elif not allow_unauthenticated():
             _abort(
                 context,
                 grpc.StatusCode.UNAUTHENTICATED,
                 "UNAUTHENTICATED",
-                "Invalid AI service token.",
+                "AI service authentication is not configured.",
             )
         tenant_id = metadata.get(TENANT_HEADER, "")
         user_id = metadata.get(USER_HEADER, "")
@@ -171,6 +183,7 @@ class CopilotServicer(copilot_pb2_grpc.CopilotServiceServicer):
             ],
             correlation_id=metadata.get(CORRELATION_HEADER) or request.security.correlation_id,
             access_token=request.security.access_token or None,
+            actor_token=metadata.get(ACTOR_TOKEN_HEADER) or None,
         )
 
     @staticmethod

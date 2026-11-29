@@ -1,0 +1,31 @@
+# Issue #401: the AI layer is reachable only from the backend on its internal port.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: awap-ai-layer-ingress
+  namespace: awap
+spec:
+  podSelector:
+    matchLabels:
+      app: awap-ai-layer
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: awap-backend
+      ports:
+        - protocol: TCP
+          port: 8000
+---
+# Nothing else in the namespace may receive traffic unless a workload explicitly allows it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: awap-default-deny-ingress
+  namespace: awap
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress

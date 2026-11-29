@@ -18,8 +18,23 @@ Required keys:
 
 - backend: `db-url`, `db-user`, `db-password`, `jwt-secret`,
   `minio-access-key`, `minio-secret-key`;
+- ai: `service-token`, `actor-secret` (issue #401);
 - infra: `minio-root-user`, `minio-root-password`;
 - dr: `minio-endpoint`, `minio-access-key`, `minio-secret-key`.
+
+## AI service token and actor secret rotation
+
+`AI_INTERNAL_TOKEN` (Vault `awap/ai:service-token`) authenticates the AI layer. `AI_ACTOR_SECRET`
+(Vault `awap/ai:actor-secret`) signs the per-request actor assertion. They are different secrets and
+rotate independently:
+
+1. Write the new value under a `next` property in the same Vault path and roll the ExternalSecret.
+2. Deploy the backend first; it accepts the previous actor secret for a 24-hour dual-accept window
+   (planned in `awap.ai.actor-previous-secret`). Revert if denial metrics rise.
+3. Deploy the AI layer with the new service token. The backend keeps accepting the previous service
+   token for the same window.
+4. Remove the `previous` property after 24 hours and confirm no `reason=expired` or signature
+   failures remain.
 
 ## Bootstrap
 

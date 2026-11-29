@@ -12,6 +12,7 @@ import java.security.MessageDigest;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -27,14 +28,25 @@ import org.springframework.stereotype.Component;
 @Component
 public class InternalAiToolAuth {
 
+  static final String ACTOR_TOKEN_HEADER = "X-Ai-Actor-Token";
+
   private final String serviceToken;
+  private final AiActorTokenService actorTokens;
   private final TenantTransactionRunner transactionRunner;
 
+  @Autowired
   public InternalAiToolAuth(
       @Value("${awap.ai.internal-token:}") String serviceToken,
+      AiActorTokenService actorTokens,
       TenantTransactionRunner transactionRunner) {
     this.serviceToken = serviceToken;
+    this.actorTokens = actorTokens;
     this.transactionRunner = transactionRunner;
+  }
+
+  /** Test/legacy constructor without actor assertions; the AI layer path requires the real bean. */
+  public InternalAiToolAuth(String serviceToken, TenantTransactionRunner transactionRunner) {
+    this(serviceToken, AiActorTokenService.disabled(), transactionRunner);
   }
 
   public Caller authenticate(HttpServletRequest request, Permission required) {
@@ -55,6 +67,8 @@ public class InternalAiToolAuth {
       throw new AwapException(
           ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Unknown caller role for the AI tool call.");
     }
+    actorTokens.verify(
+        request.getHeader(ACTOR_TOKEN_HEADER), tenantId, userId, role.name(), toolScope(request));
     if (required != null && !role.hasPermission(required)) {
       throw new AwapException(
           ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "The AI tool call requires " + required + ".");
@@ -70,6 +84,14 @@ public class InternalAiToolAuth {
     } finally {
       TenantContext.clear();
     }
+  }
+
+  private static String toolScope(HttpServletRequest request) {
+    String uri = request.getRequestURI();
+    if (uri == null || uri.isBlank()) {
+      return "unknown";
+    }
+    return uri.substring(uri.lastIndexOf('/') + 1);
   }
 
   private static UUID uuidHeader(HttpServletRequest request, String name) {
