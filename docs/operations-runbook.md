@@ -1418,6 +1418,36 @@ label is low-cardinality and never contains token content:
 5. If a leaked signing key is suspected, remove it from `awap.security.jwt.keys` immediately (this
    invalidates its tokens) and revoke the refresh tokens; users log in again.
 
+## O37 — Kubernetes probe semantics and readiness flaps
+
+The Deployments separate liveness from readiness (issue #406):
+
+- `startupProbe` → `/actuator/health/liveness` (backend), `/api/health/live` (frontend),
+  `/api/v1/health/live` (AI layer). It allows 150 s (30 × 5 s) for Flyway migrations; a pod that
+  exceeds it is restarted once.
+- `livenessProbe` → the same process-only endpoint. **Liveness never checks a dependency.** A
+  failing liveness probe means the process is wedged, not that Postgres is down.
+- `readinessProbe` → `/actuator/health/readiness` (backend), `/api/health/ready` (frontend),
+  `/api/v1/health/ready` (AI layer). The backend group includes `db`, `redis`, `kafka`,
+  `outboxRelay` and `aiLayer`.
+
+When readiness flaps:
+
+1. `kubectl -n awap-prod describe pod <pod>` and check which probe failed.
+2. `kubectl exec <pod> -- wget -qO- localhost:8080/actuator/health/readiness` (or port-forward)
+   to see the failing component. Details are hidden in prod (`show-details: never`); use the
+   component-specific metrics or the backend logs instead.
+3. A readiness failure removes the pod from the Service but must **not** restart it. If
+   `kubectl get pods -w` shows restarts, the liveness probe is failing for a dependency reason —
+   treat that as a regression of this ADR, not as normal behaviour.
+4. `outboxRelay` reports `UNKNOWN` until the first relay run; that is not a failure. If it stays
+   `DOWN`, follow O31 (node timeouts) / the outbox runbook.
+5. `aiLayer` is only in the readiness group when `awap.ai.layer.enabled=true`. A minimal
+   deployment without the AI layer stays Ready.
+
+Do not "fix" a readiness flap by pointing liveness at the aggregate health endpoint or by removing
+the dependency from the group; scale/repair the dependency instead.
+
 ## RUM vitals alerts
 
 Trigger: `AwapRumLcpP75Slow`, `AwapRumLcpP75Critical`, `AwapRumInpP75Slow`, `AwapRumClsP75High`,

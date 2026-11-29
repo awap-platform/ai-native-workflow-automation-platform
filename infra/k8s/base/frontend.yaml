@@ -4,7 +4,7 @@ metadata:
   name: awap-frontend
   namespace: awap
 spec:
-  replicas: 2
+  # Replicas are owned by the HorizontalPodAutoscaler (issue #406).
   selector:
     matchLabels:
       app: awap-frontend
@@ -13,6 +13,16 @@ spec:
       labels:
         app: awap-frontend
     spec:
+      serviceAccountName: awap-frontend
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: topology.kubernetes.io/zone
@@ -22,9 +32,14 @@ spec:
               app: awap-frontend
       containers:
         - name: frontend
-          image: ghcr.io/awap-platform/awap-frontend:latest
+          image: ghcr.io/awap-platform/awap-frontend:bootstrap
           ports:
             - containerPort: 3000
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           resources:
             requests:
               cpu: 100m
@@ -35,14 +50,42 @@ spec:
           envFrom:
             - configMapRef:
                 name: awap-feature-flags
-          readinessProbe:
+          env:
+            - name: NEXT_TELEMETRY_DISABLED
+              value: "1"
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            # `next start` may write ISR/cache artifacts at runtime; keep the image read-only.
+            - name: next-cache
+              mountPath: /app/.next/cache
+          startupProbe:
             httpGet:
-              path: /
+              path: /api/health/live
               port: 3000
+            failureThreshold: 30
+            periodSeconds: 5
           livenessProbe:
             httpGet:
-              path: /
+              path: /api/health/live
               port: 3000
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /api/health/ready
+              port: 3000
+            periodSeconds: 5
+            failureThreshold: 2
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/bin/sh", "-c", "sleep 5"]
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: next-cache
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service

@@ -1,4 +1,80 @@
-# Issue #401: the AI layer is reachable only from the backend on its internal port.
+# Issue #406: default-deny ingress, then explicit allows. Every Service in the namespace must have
+# a matching NetworkPolicy (enforced by infra/k8s/scripts/validate-overlays.mjs).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: awap-default-deny-ingress
+  namespace: awap
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+---
+# The frontend is only reachable through the ingress controller (or a same-namespace pod).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: awap-frontend-ingress
+  namespace: awap
+spec:
+  podSelector:
+    matchLabels:
+      app: awap-frontend
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 3000
+---
+# The backend accepts public API traffic from the ingress controller, server-side calls from the
+# frontend, and Prometheus scrapes. Nothing else.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: awap-backend-ingress
+  namespace: awap
+spec:
+  podSelector:
+    matchLabels:
+      app: awap-backend
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 8080
+    - from:
+        - podSelector:
+            matchLabels:
+              app: awap-frontend
+      ports:
+        - protocol: TCP
+          port: 8080
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - protocol: TCP
+          port: 8080
+    - from:
+        - podSelector:
+            matchLabels:
+              app: prometheus
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+# Issue #401: the AI layer is internal-only; only the backend may call it.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -18,14 +94,3 @@ spec:
       ports:
         - protocol: TCP
           port: 8000
----
-# Nothing else in the namespace may receive traffic unless a workload explicitly allows it.
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: awap-default-deny-ingress
-  namespace: awap
-spec:
-  podSelector: {}
-  policyTypes:
-    - Ingress

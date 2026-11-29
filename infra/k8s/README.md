@@ -54,20 +54,24 @@ applications managing the same manifests.
 ```bash
 node --test "infra/k8s/scripts/test/*.test.mjs"
 node infra/k8s/scripts/validate-overlays.mjs --kubeconform
+# Release gate once the pipeline writes digests:
+node infra/k8s/scripts/validate-overlays.mjs --kubeconform --require-digest
 ```
 
 `kubectl kustomize infra/k8s/overlays/dev` renders an overlay manually. CI runs
-`kustomize build`, `kubeconform`, the secret-key preflight for all three
-overlays, then installs metrics-server and External Secrets in a throwaway kind
-cluster and applies the dev overlay to verify the secret-delivery resources.
+`kustomize build`, `kubeconform`, the production-policy checks (probes,
+`securityContext`, ServiceAccount, NetworkPolicy coverage, HPA ownership, no
+`latest` tag), the secret-key preflight for all three overlays, then installs
+metrics-server and External Secrets in a throwaway kind cluster and applies the
+dev overlay to verify the secret-delivery resources.
 
 ## Promotion
 
 1. Merge to `main`; Argo CD syncs `dev` first.
 2. Verify the dev health endpoints and smoke tests.
-3. Promote the image tags in `overlays/staging/kustomization.yaml` (or let the
-   image updater do it), merge, and verify staging.
-4. Promote the same immutable tags to `overlays/prod/kustomization.yaml`.
+3. Promote the image in `overlays/staging/kustomization.yaml` (environment tag or
+   `@sha256:` digest), merge, and verify staging.
+4. Promote the same immutable reference to `overlays/prod/kustomization.yaml`.
 5. Never copy a production host, replica count, TLS secret or feature flag into
    a lower overlay; the validation script fails on drift.
 

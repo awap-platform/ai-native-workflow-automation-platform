@@ -4,7 +4,7 @@ metadata:
   name: awap-ai-layer
   namespace: awap
 spec:
-  replicas: 1
+  # Replicas are owned by the HorizontalPodAutoscaler (issue #406).
   selector:
     matchLabels:
       app: awap-ai-layer
@@ -13,6 +13,16 @@ spec:
       labels:
         app: awap-ai-layer
     spec:
+      serviceAccountName: awap-ai-layer
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: topology.kubernetes.io/zone
@@ -22,9 +32,14 @@ spec:
               app: awap-ai-layer
       containers:
         - name: ai-layer
-          image: ghcr.io/awap-platform/awap-ai-layer:latest
+          image: ghcr.io/awap-platform/awap-ai-layer:bootstrap
           ports:
             - containerPort: 8000
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           resources:
             requests:
               cpu: 200m
@@ -52,14 +67,41 @@ spec:
                 secretKeyRef:
                   name: awap-ai-secrets
                   key: actor-secret
-          readinessProbe:
+            # Read-only root filesystem: keep bytecode/cache writes on the /tmp emptyDir.
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+            - name: XDG_CACHE_HOME
+              value: /tmp/cache
+            - name: HF_HOME
+              value: /tmp/huggingface
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          startupProbe:
             httpGet:
-              path: /api/v1/health/ready
+              path: /api/v1/health/live
               port: 8000
+            failureThreshold: 30
+            periodSeconds: 5
           livenessProbe:
             httpGet:
               path: /api/v1/health/live
               port: 8000
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /api/v1/health/ready
+              port: 8000
+            periodSeconds: 5
+            failureThreshold: 2
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/bin/sh", "-c", "sleep 5"]
+      volumes:
+        - name: tmp
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service

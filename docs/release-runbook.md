@@ -276,3 +276,23 @@ release and after any change to the rollout mechanism.
 > immediate feature-flag kill. Reproduce with
 > `node scripts/canary/drill.mjs`; the gate is
 > `node scripts/check-canary-evidence.mjs`.
+
+## Image digest pinning (issue #406)
+
+The Kubernetes overlays accept either an immutable environment tag (`:staging`, `:prod`) or a
+`@sha256:` digest, and always reject `:latest`. Once the registry push step emits a digest for each
+image:
+
+1. Record the pushed digests:
+   `docker buildx imagetools inspect ghcr.io/awap-platform/awap-backend:prod --format '{{json .Manifest.Digest}}'`.
+2. Replace the `newTag` entry in `infra/k8s/overlays/<env>/kustomization.yaml` with `digest: sha256:...`
+   for that image.
+3. Run the stricter gate:
+   `node infra/k8s/scripts/validate-overlays.mjs --kubeconform --require-digest`.
+4. Open the promotion PR with the digests in the description so the canary and rollback reference
+   the exact artifacts.
+5. On rollback, restore the previous overlay commit; the digests are part of the manifest, so the
+   ReplicaSet history and Argo CD revision point at the same image.
+
+Do not re-point an environment tag after promotion; that is the supply-chain failure mode this
+policy exists to prevent.
