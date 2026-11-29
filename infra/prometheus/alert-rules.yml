@@ -175,6 +175,31 @@ groups:
           description: "{{ $value }} node executions were rejected by the bounded timeout executor."
           runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o31--node-timeouts"
 
+  - name: awap-auth
+    rules:
+      # A spike means either a leaked/revoked token is being replayed or clients did not react to a
+      # 401 after logout. The metric is tagged by reason (issue #405).
+      - alert: AwapJwtDeniedSpike
+        expr: sum(increase(awap_jwt_denied_total{reason="revoked"}[5m])) > 20
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Revoked JWT use spike"
+          description: "{{ $value }} requests presented a revoked access token in the last 5 minutes."
+          runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o36--jwt-denials-and-revocation"
+
+      # A denylist outage must fail closed; surface it before it looks like an unexplained 401 storm.
+      - alert: AwapJwtDenylistUnavailable
+        expr: sum(increase(awap_jwt_denied_total{reason="denylist_unavailable"}[5m])) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "JWT denylist (Redis) unavailable"
+          description: "{{ $value }} authentication attempts were denied because the revocation store could not be read."
+          runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o36--jwt-denials-and-revocation"
+
   - name: awap-replay
     rules:
       # A single divergence means the execution log no longer explains the persisted state.

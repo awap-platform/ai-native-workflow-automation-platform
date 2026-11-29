@@ -36,6 +36,29 @@ rotate independently:
 4. Remove the `previous` property after 24 hours and confirm no `reason=expired` or signature
    failures remain.
 
+## JWT signing key rotation (kid)
+
+Access tokens are signed with the key named by `JWT_ACTIVE_KID` from the multi-key map
+`awap.security.jwt.keys` (see [ADR-0013](adr/0013-jwt-lifecycle-and-key-rotation.md)). Rotation is
+zero-downtime because verifiers accept any configured `kid`:
+
+1. Generate the next key (`openssl rand -base64 48`) and add it to the backend Vault secret as
+   `jwt-key-<n>`. Add the corresponding `JWT_KEY_<N>` `secretKeyRef` (and, if not already present,
+   the `jwt-key-<n>` entry in `infra/k8s/base/external-secrets.yaml`) in the rotation PR.
+2. Deploy with the new key present but `JWT_ACTIVE_KID` unchanged. Tokens are still signed by the
+   old key; verify `awap_jwt_denied_total{reason="unknown_kid"}` stays at zero.
+3. Switch `JWT_ACTIVE_KID` to the new `kid` and roll the deployment. New tokens use the new key;
+   tokens signed with the old key keep verifying.
+4. Keep the old key for at least `access + refresh` TTL (7 days by default), then remove it from the
+   secret and the map.
+5. Rehearse the switch in staging first: log in, rotate, confirm the existing session still works,
+   then confirm a token signed by the retired key is rejected with `reason="unknown_kid"`.
+
+Emergency rotation (suspected leak): perform steps 1 and 3 immediately, then **revoke all refresh
+tokens** for the tenant/environment. Access tokens signed by the leaked key remain valid until
+their `exp` unless the key is removed; removing the old key invalidates them immediately (users
+re-login).
+
 ## Bootstrap
 
 1. Install the External Secrets Operator and its CRDs in the cluster.
@@ -102,7 +125,8 @@ If the dependency rejects the new credential:
 
 ## Rotation cadence
 
-- JWT signing key: at least every 180 days and after any suspected exposure.
+- JWT signing key: at least every 180 days and after any suspected exposure. Follow the
+  `kid` procedure above; never replace the only configured key in place.
 - Database and MinIO credentials: at least every 90 days.
 - DR credentials: at least every 90 days, coordinated with the replication job.
 - Any leaked value: rotate immediately, then run a gitleaks full-history scan

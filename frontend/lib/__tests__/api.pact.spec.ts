@@ -1,7 +1,7 @@
 /** @jest-environment node */
 
 import path from "node:path";
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { MatchersV3, PactV3 } from "@pact-foundation/pact";
 import { healthCheck, login, registerTenant } from "../api";
 
@@ -23,15 +23,22 @@ const provider = new PactV3({
   dir: path.resolve(process.cwd(), "pacts"),
 });
 
-/** Issues a Bearer token for the seeded tenant admin, mirroring JwtService on the provider. */
+/**
+ * Issues a Bearer token for the seeded tenant admin, mirroring JwtService on the provider
+ * (issue #405): `iss`, `aud`, `jti`, `nbf` and the `kid` header are part of the contract.
+ */
 function signJwt(): string {
-  const header = { alg: "HS256", typ: "JWT" };
+  const header = { alg: "HS256", typ: "JWT", kid: "k1" };
   const now = Math.floor(Date.now() / 1000);
   const payload = {
     sub: USER_ID,
     tenantId: TENANT_ID,
     email: "ada@acme.com",
     role: "TENANT_ADMIN",
+    iss: "awap-identity",
+    aud: "awap-api",
+    jti: randomUUID(),
+    nbf: now - 5,
     iat: now,
     // Long expiry so the fixed pact token stays valid between consumer generation
     // (CI frontend job) and provider verification (CI backend job).
@@ -46,7 +53,11 @@ function signJwt(): string {
 }
 
 /** Runs an authenticated GET against the mock server and returns the parsed JSON body. */
-async function authedGet(mockServer: { url: string }, token: string, path: string): Promise<unknown> {
+async function authedGet(
+  mockServer: { url: string },
+  token: string,
+  path: string,
+): Promise<unknown> {
   const response = await fetch(`${mockServer.url}${path}`, {
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -183,7 +194,10 @@ describe("awap-identity current user contract", () => {
 
     return provider.executeTest(async (mockServer) => {
       process.env.NEXT_PUBLIC_API_BASE = mockServer.url;
-      const user = (await authedGet(mockServer, token, "/api/v1/auth/me")) as Record<string, unknown>;
+      const user = (await authedGet(mockServer, token, "/api/v1/auth/me")) as Record<
+        string,
+        unknown
+      >;
       expect(user.id).toBeDefined();
       expect(user.tenantId).toBeDefined();
       expect(user.email).toBe("ada@acme.com");
@@ -215,11 +229,9 @@ describe("awap-identity tenant membership contract", () => {
 
     return provider.executeTest(async (mockServer) => {
       process.env.NEXT_PUBLIC_API_BASE = mockServer.url;
-      const memberships = (await authedGet(
-        mockServer,
-        token,
-        "/api/v1/auth/tenants",
-      )) as Array<Record<string, unknown>>;
+      const memberships = (await authedGet(mockServer, token, "/api/v1/auth/tenants")) as Array<
+        Record<string, unknown>
+      >;
       expect(memberships.length).toBeGreaterThan(0);
       const first = memberships[0]!;
       expect(first.tenantId).toBeDefined();
@@ -387,11 +399,9 @@ describe("awap-identity workflow instance contract", () => {
 
     return provider.executeTest(async (mockServer) => {
       process.env.NEXT_PUBLIC_API_BASE = mockServer.url;
-      const instances = (await authedGet(
-        mockServer,
-        token,
-        "/api/v1/workflow-instances",
-      )) as Array<Record<string, unknown>>;
+      const instances = (await authedGet(mockServer, token, "/api/v1/workflow-instances")) as Array<
+        Record<string, unknown>
+      >;
       expect(instances.length).toBeGreaterThan(0);
       const first = instances[0]!;
       expect(first.id).toBeDefined();

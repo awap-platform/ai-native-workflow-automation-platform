@@ -278,6 +278,14 @@ awap:
       secret: ${JWT_SECRET}
       access-token-ttl: ${JWT_ACCESS_TTL:15m}
       refresh-token-ttl: ${JWT_REFRESH_TTL:7d}
+      issuer: ${JWT_ISSUER:awap-identity}
+      audience: ${JWT_AUDIENCE:awap-api}
+      active-kid: ${JWT_ACTIVE_KID:k1}
+      # Revoked-jti store. Disable only where no Redis exists (unit tests); prod is fail-closed.
+      denylist-redis: ${JWT_DENYLIST_REDIS:true}
+      # Additional kids (k2, k3, ...) are added during rotation; see docs/secret-rotation.md.
+      keys:
+        k1: ${JWT_KEY_K1:${JWT_SECRET:}}
     cors-allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
     cookie-secure: ${COOKIE_SECURE:false}
     cookie-same-site: ${COOKIE_SAME_SITE:Lax}

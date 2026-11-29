@@ -1393,6 +1393,31 @@ on-call contract. The full procedure, including the drill, lives in
 
 > Status: no live canary or rollback drill has been executed for this change.
 
+## O36 — JWT denials and revocation
+
+Trigger: `AwapJwtDeniedSpike` (`reason="revoked"`) or `AwapJwtDenylistUnavailable` (issue #405).
+
+The backend counts every rejected access token in `awap_jwt_denied_total{reason=...}`. The reason
+label is low-cardinality and never contains token content:
+
+| Reason | Meaning | First action |
+|---|---|---|
+| `revoked` | The token's `jti` is in the denylist (logout or admin revocation). | If the volume is unexpected, check who logged out and whether the token was replayed; a stolen token stops working here by design. |
+| `denylist_unavailable` | Redis could not be read, so authentication failed closed. | Restore Redis; the backend rejects all tokens with a `jti` until it recovers. Check the backend↔Redis network policy and credentials. |
+| `expired`, `not_yet_valid` | Clock or token lifetime problem. | Check NTP on the nodes; a 401 storm with `expired` means clock skew beyond the 30 s allowance. |
+| `bad_issuer`, `bad_audience`, `unknown_kid` | Token from another issuer/audience or signed with a retired key. | Confirm `JWT_ISSUER`/`JWT_AUDIENCE` and that `JWT_ACTIVE_KID` is configured on every replica during rotation. |
+| `malformed`, `bad_signature`, `invalid` | Corrupted or forged token, or missing `sub`/`tenantId`. | Treat a sustained rate as an attack signal and inspect the source IP with the WAF/rate-limit metrics. |
+
+1. Confirm the scope: `sum by (reason) (increase(awap_jwt_denied_total[5m]))`.
+2. For `revoked`, correlate with `auth/logout` logs and the `jwt:deny:*` key count in Redis; keys
+   expire with the token, so growth should be bounded by active sessions.
+3. For `denylist_unavailable`, check `redis_up` and the backend logs for "denylist lookup failed".
+   Fail-closed means every affected request is a 401, not a security incident by itself.
+4. For rotation problems, follow [JWT signing key rotation](secret-rotation.md#jwt-signing-key-rotation-kid).
+   Never remove the only configured key to "fix" `unknown_kid`.
+5. If a leaked signing key is suspected, remove it from `awap.security.jwt.keys` immediately (this
+   invalidates its tokens) and revoke the refresh tokens; users log in again.
+
 ## RUM vitals alerts
 
 Trigger: `AwapRumLcpP75Slow`, `AwapRumLcpP75Critical`, `AwapRumInpP75Slow`, `AwapRumClsP75High`,

@@ -5,6 +5,8 @@ import com.awap.common.api.ErrorCode;
 import com.awap.identity.application.AuthService;
 import com.awap.identity.application.TokenPair;
 import com.awap.identity.domain.User;
+import com.awap.identity.infrastructure.security.JwtDenylist;
+import com.awap.identity.infrastructure.security.JwtService;
 import com.awap.identity.infrastructure.security.TenantContext;
 import com.awap.identity.interfaces.dto.LoginRequest;
 import com.awap.identity.interfaces.dto.MessageResponse;
@@ -52,14 +54,28 @@ public class AuthController {
   private final AuthService authService;
   private final boolean cookieSecure;
   private final String cookieSameSite;
+  private final JwtService jwtService;
+  private final JwtDenylist jwtDenylist;
 
   public AuthController(
       AuthService authService,
       @Value("${awap.security.cookie-secure:false}") boolean cookieSecure,
       @Value("${awap.security.cookie-same-site:Lax}") String cookieSameSite) {
+    this(authService, cookieSecure, cookieSameSite, null, null);
+  }
+
+  @org.springframework.beans.factory.annotation.Autowired
+  public AuthController(
+      AuthService authService,
+      @Value("${awap.security.cookie-secure:false}") boolean cookieSecure,
+      @Value("${awap.security.cookie-same-site:Lax}") String cookieSameSite,
+      JwtService jwtService,
+      JwtDenylist jwtDenylist) {
     this.authService = authService;
     this.cookieSecure = cookieSecure;
     this.cookieSameSite = cookieSameSite;
+    this.jwtService = jwtService;
+    this.jwtDenylist = jwtDenylist;
   }
 
   @PostMapping("/login")
@@ -92,12 +108,26 @@ public class AuthController {
   public ResponseEntity<MessageResponse> logout(
       @RequestBody(required = false) @Valid RefreshRequest request,
       @CookieValue(name = "awap_refresh_token", required = false) String refreshToken,
+      @CookieValue(name = "awap_access_token", required = false) String accessToken,
       HttpServletResponse response) {
     String token =
         refreshToken != null ? refreshToken : (request != null ? request.refreshToken() : null);
     authService.logout(token);
+    revokeAccessToken(accessToken);
     clearTokenCookies(response);
     return ResponseEntity.ok(new MessageResponse("Logged out."));
+  }
+
+  private void revokeAccessToken(String accessToken) {
+    if (jwtService == null || jwtDenylist == null || accessToken == null || accessToken.isBlank()) {
+      return;
+    }
+    try {
+      io.jsonwebtoken.Claims claims = jwtService.parse(accessToken);
+      jwtDenylist.deny(claims.getId(), claims.getExpiration().toInstant());
+    } catch (RuntimeException ignored) {
+      // An expired or malformed token has nothing useful to revoke.
+    }
   }
 
   @GetMapping("/me")

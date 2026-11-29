@@ -57,6 +57,10 @@ spec:
                 secretKeyRef:
                   name: awap-backend-secrets
                   key: jwt-secret
+            # Selected signing key; rotate by adding a second key and switching this value
+            # (see docs/secret-rotation.md). Defaults to k1 in the application config.
+            - name: JWT_ACTIVE_KID
+              value: k1
             - name: MINIO_ENDPOINT
               value: http://minio:9000
             - name: MINIO_ACCESS_KEY
