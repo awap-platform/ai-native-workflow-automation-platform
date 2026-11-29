@@ -79,6 +79,15 @@ public class AiActorTokenService {
    * stable 401/403 before a domain service is touched.
    */
   public void verify(String token, UUID tenantId, UUID userId, String role) {
+    verify(token, tenantId, userId, role, "default");
+  }
+
+  /**
+   * Verifies the assertion for one tool scope. One Copilot turn legitimately uses the same
+   * assertion for several tools, so replay protection is bound to the nonce *and* the tool; the
+   * same tool cannot be replayed with the same assertion.
+   */
+  public void verify(String token, UUID tenantId, UUID userId, String role, String scope) {
     if (!configured()) {
       throw new AwapException(
           ErrorCode.UNAUTHORIZED,
@@ -117,7 +126,8 @@ public class AiActorTokenService {
     }
     Instant expires = Instant.ofEpochSecond(expiresAt + NONCE_RETENTION_SECONDS);
     pruneExpired(now);
-    if (usedNonces.putIfAbsent(nonce, expires) != null) {
+    String nonceKey = nonce + ":" + (scope == null || scope.isBlank() ? "default" : scope);
+    if (usedNonces.putIfAbsent(nonceKey, expires) != null) {
       throw forbidden("The AI actor assertion was already used.");
     }
   }

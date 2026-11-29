@@ -67,7 +67,8 @@ public class InternalAiToolAuth {
       throw new AwapException(
           ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Unknown caller role for the AI tool call.");
     }
-    actorTokens.verify(request.getHeader(ACTOR_TOKEN_HEADER), tenantId, userId, role.name());
+    actorTokens.verify(
+        request.getHeader(ACTOR_TOKEN_HEADER), tenantId, userId, role.name(), toolScope(request));
     if (required != null && !role.hasPermission(required)) {
       throw new AwapException(
           ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "The AI tool call requires " + required + ".");
@@ -83,6 +84,14 @@ public class InternalAiToolAuth {
     } finally {
       TenantContext.clear();
     }
+  }
+
+  private static String toolScope(HttpServletRequest request) {
+    String uri = request.getRequestURI();
+    if (uri == null || uri.isBlank()) {
+      return "unknown";
+    }
+    return uri.substring(uri.lastIndexOf('/') + 1);
   }
 
   private static UUID uuidHeader(HttpServletRequest request, String name) {

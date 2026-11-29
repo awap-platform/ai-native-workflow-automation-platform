@@ -1,6 +1,7 @@
 package com.awap.ai.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -145,6 +146,17 @@ class InternalAiToolAuthTest {
     assertThatThrownBy(() -> auth.authenticate(request, null))
         .isInstanceOfSatisfying(
             AwapException.class, ex -> assertThat(ex.status().value()).isEqualTo(403));
+  }
+
+  @Test
+  void oneActorAssertionMayAuthorizeDifferentToolsInTheSameTurn() {
+    HttpServletRequest request = request("service-secret", "TENANT_ADMIN");
+    when(request.getRequestURI()).thenReturn("/internal/tools/find_workflow");
+    auth.authenticate(request, null);
+
+    when(request.getRequestURI()).thenReturn("/internal/tools/create_workflow_instance");
+
+    assertThatCode(() -> auth.authenticate(request, null)).doesNotThrowAnyException();
   }
 
   @Test
