@@ -42,3 +42,5 @@ awap:
       secret: test-secret-0123456789abcdef0123456789abcdef
       access-token-ttl: 15m
       refresh-token-ttl: 7d
+      # No Redis in unit/integration tests; the in-process Caffeine denylist is used.
+      denylist-redis: false

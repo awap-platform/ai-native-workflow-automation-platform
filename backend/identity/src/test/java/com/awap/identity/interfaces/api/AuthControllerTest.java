@@ -1,17 +1,26 @@
 package com.awap.identity.interfaces.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.awap.identity.application.AuthService;
 import com.awap.identity.application.TokenPair;
+import com.awap.identity.domain.Role;
+import com.awap.identity.infrastructure.security.JwtDenylist;
+import com.awap.identity.infrastructure.security.JwtProperties;
+import com.awap.identity.infrastructure.security.JwtService;
 import com.awap.identity.interfaces.dto.LoginRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpHeaders;
@@ -54,7 +63,7 @@ class AuthControllerTest {
     AuthController controller = new AuthController(authService, true, "Strict");
     HttpServletResponse response = mock(HttpServletResponse.class);
 
-    controller.logout(null, "refresh-token", response);
+    controller.logout(null, "refresh-token", null, response);
 
     verify(authService).logout("refresh-token");
     ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
@@ -83,10 +92,45 @@ class AuthControllerTest {
     AuthController controller = new AuthController(authService, true, "Strict");
     HttpServletResponse response = mock(HttpServletResponse.class);
 
-    controller.logout(null, "   ", response);
+    controller.logout(null, "   ", null, response);
 
     verify(authService).logout("   ");
     verify(response, times(3))
         .addHeader(eq(HttpHeaders.SET_COOKIE), org.mockito.ArgumentMatchers.anyString());
+  }
+
+  @Test
+  void logoutRevokesTheAccessTokenJti() {
+    AuthService authService = mock(AuthService.class);
+    JwtService jwtService = new JwtService(jwtProperties());
+    JwtDenylist denylist = mock(JwtDenylist.class);
+    AuthController controller =
+        new AuthController(authService, true, "Strict", jwtService, denylist);
+    String accessToken =
+        jwtService.generateAccessToken(
+            UUID.randomUUID(), UUID.randomUUID(), "a@b.c", Role.EMPLOYEE);
+
+    controller.logout(null, null, accessToken, mock(HttpServletResponse.class));
+
+    ArgumentCaptor<String> jti = ArgumentCaptor.forClass(String.class);
+    verify(denylist).deny(jti.capture(), any(Instant.class));
+    assertThat(jti.getValue()).isNotBlank();
+  }
+
+  @Test
+  void logoutIgnoresAnUnparseableAccessToken() {
+    AuthService authService = mock(AuthService.class);
+    JwtDenylist denylist = mock(JwtDenylist.class);
+    AuthController controller =
+        new AuthController(authService, true, "Strict", new JwtService(jwtProperties()), denylist);
+
+    controller.logout(null, null, "not-a-jwt", mock(HttpServletResponse.class));
+
+    verify(denylist, never()).deny(any(), any());
+  }
+
+  private static JwtProperties jwtProperties() {
+    return new JwtProperties(
+        "test-secret-0123456789abcdef0123456789abcdef", Duration.ofMinutes(15), Duration.ofDays(7));
   }
 }

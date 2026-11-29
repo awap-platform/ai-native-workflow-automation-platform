@@ -24,9 +24,19 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
   private static final String BEARER_PREFIX = "Bearer ";
 
   private final JwtService jwtService;
+  private final JwtDenylist denylist;
+  private final JwtDeniedMetrics metrics;
 
-  public JwtAuthenticationFilter(JwtService jwtService) {
+  public JwtAuthenticationFilter(JwtService jwtService, JwtDenylist denylist) {
+    this(jwtService, denylist, null);
+  }
+
+  @org.springframework.beans.factory.annotation.Autowired
+  public JwtAuthenticationFilter(
+      JwtService jwtService, JwtDenylist denylist, JwtDeniedMetrics metrics) {
     this.jwtService = jwtService;
+    this.denylist = denylist;
+    this.metrics = metrics;
   }
 
   @Override
@@ -63,6 +73,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
   private void authenticate(String token) {
     try {
       Claims claims = jwtService.parse(token);
+      String jti = claims.getId();
+      if (jti != null) {
+        switch (denylist.check(jti)) {
+          case DENIED -> throw new TokenRejected("revoked");
+          case UNAVAILABLE -> throw new TokenRejected("denylist_unavailable");
+          case ALLOWED -> {
+            // continue
+          }
+        }
+      }
       UUID userId = UUID.fromString(claims.getSubject());
       UUID tenantId = UUID.fromString(claims.get("tenantId", String.class));
       String role = claims.get("role", String.class);
@@ -81,8 +101,28 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
       var authentication =
           new UsernamePasswordAuthenticationToken(userId.toString(), null, authorities);
       SecurityContextHolder.getContext().setAuthentication(authentication);
-    } catch (RuntimeException ex) {
+    } catch (TokenRejected rejected) {
+      recordDenial(rejected.reason);
       SecurityContextHolder.clearContext();
+    } catch (RuntimeException ex) {
+      recordDenial(JwtDeniedMetrics.classify(ex));
+      SecurityContextHolder.clearContext();
+    }
+  }
+
+  private void recordDenial(String reason) {
+    if (metrics != null) {
+      metrics.record(reason);
+    }
+  }
+
+  /** Internal marker so the denial reason survives the catch-and-clear path. */
+  private static final class TokenRejected extends RuntimeException {
+    private final String reason;
+
+    private TokenRejected(String reason) {
+      super(reason, null, false, false);
+      this.reason = reason;
     }
   }
 }
