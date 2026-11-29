@@ -16,6 +16,32 @@ Requests are the HPA denominator: a CPU utilization target of 70% is 70% of
 the request, not of the node. Limits leave headroom for bursts while keeping
 OOM kills and throttling observable.
 
+## Container image sizing (issue #407)
+
+All three images run as UID 10001 and declare an image `HEALTHCHECK` (Compose/Swarm; Kubernetes
+uses the probes from ADR-0014).
+
+| Image | Runtime sizing | Healthcheck | Writable paths |
+|---|---|---|---|
+| backend | `-XX:MaxRAMPercentage=75 -XX:InitialRAMPercentage=40 -XX:+ExitOnOutOfMemoryError -XX:+UseContainerSupport` | `/app/healthcheck.sh` → liveness, 15s interval, 60s start period | `/tmp` (heap dump) |
+| frontend | Node default heap (~50% of the 512Mi limit); `NEXT_TELEMETRY_DISABLED=1` | `GET /api/health/ready`, 10s interval, 20s start period | `/tmp`, `/app/.next/cache` |
+| ai-layer | `UVICORN_WORKERS=1` by default; `FORWARDED_ALLOW_IPS` defaults to loopback | `GET /api/v1/health/ready`, 10s interval, 20s start period | `/tmp` (bytecode/cache disabled) |
+
+With the 1Gi backend limit, the 75% ceiling gives a ~768Mi heap. The remaining ~256Mi covers
+metaspace, thread stacks, code cache and the MinIO/HTTP clients; `ExitOnOutOfMemoryError` turns a
+heap exhaustion into a logged, restartable failure instead of a silent SIGKILL. The backend
+readiness group (db/redis/kafka/outboxRelay/aiLayer) is intentionally **not** part of the image
+healthcheck, so a dependency outage does not restart containers.
+
+The AI layer keeps one worker until #408 moves the actor nonce and rate-limit state to Redis. Two
+workers would double the in-process stores and weaken single-use actor assertions; after #408,
+raise `UVICORN_WORKERS` to 2 and re-check the 512Mi request / 1Gi limit against the load test.
+
+High/critical image CVEs are scanned in the Docker Build workflow with Trivy (`scan-type: image`,
+`ignore-unfixed`, `.trivyignore` for accepted findings). The image scan is report-only; the
+SBOM/filesystem Trivy job owns the merge gate and its baseline, and base-image fixes arrive through
+Renovate.
+
 ## HPA
 
 | Environment | Backend | Frontend | AI layer |

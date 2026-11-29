@@ -968,6 +968,9 @@ jobs:
           node --test
           "scripts/test/trivy-regression-*.test.mjs"
           "scripts/test/apply-branch-protection.test.mjs"
+      - name: Container image tooling tests
+        # Issue #407: the non-root image assertion must fail on a root/empty user fixture.
+        run: node --test "scripts/test/check-image-user.test.mjs"
       - name: Dashboard and alert rule tests
         run: node --test "infra/grafana/test/*.test.mjs" "infra/prometheus/test/*.test.mjs"
       - name: Observability proof branch tests

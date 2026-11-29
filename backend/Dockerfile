@@ -34,11 +34,21 @@ RUN set -eu; \
       sleep $((attempt * 10)); \
     done
 
-# Runtime stage
+# Runtime stage. Issue #407: run as UID 10001 (the Kubernetes securityContext in #406 pins this),
+# size the JVM from the container limit, and ship an image healthcheck for Compose/Swarm. The image
+# intentionally installs nothing: the healthcheck uses bash's /dev/tcp instead of curl.
 FROM eclipse-temurin:25-jre
+RUN groupadd --system --gid 10001 app \
+ && useradd --system --uid 10001 --gid app --create-home --home-dir /app app
 WORKDIR /app
-# The image intentionally installs nothing from the Ubuntu archive: a runner-side DNS outage
-# previously blocked every Compose build. The healthcheck uses bash's /dev/tcp instead of curl.
-COPY --from=build /app/identity/target/awap-identity-0.0.1-SNAPSHOT.jar app.jar
+COPY --from=build --chown=app:app /app/identity/target/awap-identity-0.0.1-SNAPSHOT.jar app.jar
+COPY --chown=app:app backend/healthcheck.sh healthcheck.sh
+RUN chmod 0555 /app/healthcheck.sh
+# 75% of the limit leaves room for metaspace, thread stacks and the MinIO/HTTP clients; 40%
+# initial avoids repeated heap growth. ExitOnOutOfMemoryError turns a silent SIGKILL into a
+# restartable, logged failure, and the heap dump goes to the writable /tmp mount.
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:InitialRAMPercentage=40 -XX:+ExitOnOutOfMemoryError -XX:+UseContainerSupport -XX:HeapDumpPath=/tmp/heapdump.hprof"
+USER 10001
 EXPOSE 8080
+HEALTHCHECK --interval=15s --timeout=3s --start-period=60s --retries=3 CMD ["/app/healthcheck.sh"]
 ENTRYPOINT ["java", "-jar", "app.jar"]

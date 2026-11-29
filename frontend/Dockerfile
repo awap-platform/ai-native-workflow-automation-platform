@@ -13,17 +13,24 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY frontend/ ./
 RUN pnpm build
 
-# Runtime stage
+# Runtime stage. Issue #407: non-root UID 10001; telemetry off; the cache directory is writable in
+# case the orchestrator does not mount an emptyDir over it.
 FROM node:24-alpine AS runner
 WORKDIR /app
-ENV NODE_ENV=production
-COPY --from=builder /app/.next ./.next
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1
+RUN addgroup -S -g 10001 app && adduser -S -u 10001 -G app app
+COPY --from=builder --chown=app:app /app/.next ./.next
 # `next start` serves public assets from ./public at runtime. The AWAP brand logo lives here.
-COPY --from=builder /app/public ./public
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/package.json ./package.json
+COPY --from=builder --chown=app:app /app/public ./public
+COPY --from=builder --chown=app:app /app/node_modules ./node_modules
+COPY --from=builder --chown=app:app /app/package.json ./package.json
 # The runtime reads Cache Components / per-request rendering settings from the
 # Next config. Without it, nonce-aware dynamic routes fail with DYNAMIC_SERVER_USAGE.
-COPY --from=builder /app/next.config.ts ./next.config.ts
+COPY --from=builder --chown=app:app /app/next.config.ts ./next.config.ts
+RUN mkdir -p /app/.next/cache && chown -R app:app /app/.next/cache
+USER 10001
 EXPOSE 3000
-CMD ["node", "node_modules/next/dist/bin/next", "start"]
+HEALTHCHECK --interval=10s --timeout=5s --start-period=20s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:3000/api/health/ready').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+CMD ["node", "node_modules/next/dist/bin/next", "start", "-p", "3000"]

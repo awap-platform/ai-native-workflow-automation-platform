@@ -12,3 +12,8 @@ load-test
 **/.venv
 **/__pycache__
 **/*.log
+# Issue #407: never bake credentials into an image layer.
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
