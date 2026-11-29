@@ -235,12 +235,12 @@ services:
       test:
         [
           "CMD-SHELL",
-          "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health', timeout=3)\"",
+          "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health/ready', timeout=3)\"",
         ]
       interval: 10s
       timeout: 5s
       retries: 20
-      start_period: 15s
+      start_period: 20s
 
   # Debezium Connect is part of the full profile so connector provisioning is one command. The
   # poller keeps running during the dual-run window; the connector is only registered by
@@ -526,19 +526,13 @@ services:
     ports:
       - "8080:8080"
     healthcheck:
-      # No curl in the JRE image (see backend/Dockerfile): bash is guaranteed by the base image and
-      # /dev/tcp performs the readiness request without any extra package.
-      test:
-        [
-          "CMD",
-          "bash",
-          "-c",
-          "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"status\":\"UP\"' <&3",
-        ]
+      # Issue #407: use the image healthcheck script (bash /dev/tcp, no curl in the JRE image).
+      # It probes liveness only; readiness is asserted by the application probes and the E2E suite.
+      test: ["CMD", "/app/healthcheck.sh"]
       interval: 10s
       timeout: 5s
       retries: 30
-      start_period: 30s
+      start_period: 60s
 
   frontend:
     build:
@@ -550,7 +544,13 @@ services:
     ports:
       - "3000:3000"
     healthcheck:
-      test: ["CMD-SHELL", "wget --spider -q http://localhost:3000 || exit 1"]
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health/ready').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
       interval: 10s
       timeout: 5s
       retries: 30

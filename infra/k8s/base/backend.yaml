@@ -103,8 +103,9 @@ spec:
             - name: OTLP_ENDPOINT
               value: http://otel-collector:4318/v1/traces
             # The root filesystem is read-only; heap dumps go to the writable /tmp emptyDir.
+            # Issue #407: size the heap from the container limit instead of the JVM default 25%.
             - name: JAVA_TOOL_OPTIONS
-              value: "-XX:HeapDumpPath=/tmp/heapdump.hprof"
+              value: "-XX:MaxRAMPercentage=75 -XX:InitialRAMPercentage=40 -XX:+ExitOnOutOfMemoryError -XX:+UseContainerSupport -XX:HeapDumpPath=/tmp/heapdump.hprof"
           volumeMounts:
             - name: tmp
               mountPath: /tmp

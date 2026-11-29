@@ -62,12 +62,40 @@ jobs:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
           push: ${{ inputs.push }}
+          # Issue #407: load the image into the local daemon in CI so the non-root user,
+          # read-only rootfs and image scan can be verified before a push.
+          load: ${{ !inputs.push }}
           # Flat owner namespace: ghcr.io/<org>/<image> is the form the manifests in
           # infra/k8s can express; the nested repository path cannot be referenced
           # by name there and would silently diverge from the deployed images.
           tags: ghcr.io/${{ github.repository_owner }}/${{ matrix.name }}:${{ inputs.tag-suffix }}
           cache-from: type=local,src=/tmp/.buildx-cache
           cache-to: type=local,dest=/tmp/.buildx-cache-new,mode=max
+
+      - name: Verify the image runs as UID 10001 (issue #407)
+        if: ${{ !inputs.push }}
+        run: |
+          image="ghcr.io/${{ github.repository_owner }}/${{ matrix.name }}:${{ inputs.tag-suffix }}"
+          node scripts/check-image-user.mjs --image "${{ matrix.name }}=$image"
+          test "$(docker run --rm --entrypoint id "$image" -u)" = "10001"
+          # Prove the image can start with a read-only root filesystem (the /tmp tmpfs is the only
+          # writable path; Kubernetes mounts the same emptyDir).
+          test "$(docker run --rm --read-only --tmpfs /tmp --entrypoint id "$image" -u)" = "10001"
+
+      - name: Scan the image (HIGH/CRITICAL, report)
+        if: ${{ !inputs.push }}
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: ghcr.io/${{ github.repository_owner }}/${{ matrix.name }}:${{ inputs.tag-suffix }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+          format: table
+          # Report only: the SBOM/filesystem Trivy job owns the merge gate and its baseline.
+          # Base-image fixes arrive through Renovate; a per-image CVE gate would block unrelated PRs.
+          exit-code: 0
 
       - name: Promote cache
         if: ${{ !cancelled() }}
