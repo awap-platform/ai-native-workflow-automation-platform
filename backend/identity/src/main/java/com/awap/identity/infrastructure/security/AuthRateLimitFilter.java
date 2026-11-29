@@ -44,6 +44,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
   private final int limit;
   private final boolean redisEnabled;
   private final StringRedisTemplate redisTemplate;
+  private final ClientIpResolver clientIpResolver;
   private final DefaultRedisScript<Long> script = new DefaultRedisScript<>(SCRIPT, Long.class);
   private final Cache<String, AtomicInteger> local =
       Caffeine.newBuilder()
@@ -58,15 +59,26 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
    * keep the defaults; only the CI load-test Compose invocation sets {@code
    * AUTH_RATE_LIMIT_ENABLED=false}.
    */
+  @org.springframework.beans.factory.annotation.Autowired
   public AuthRateLimitFilter(
       @Value("${awap.auth-rate-limit.enabled:true}") boolean enabled,
       @Value("${awap.auth-rate-limit.limit:10}") int limit,
       @Value("${awap.auth-rate-limit.redis:false}") boolean redisEnabled,
-      ObjectProvider<StringRedisTemplate> redisTemplateProvider) {
+      ObjectProvider<StringRedisTemplate> redisTemplateProvider,
+      ClientIpResolver clientIpResolver) {
     this.enabled = enabled;
     this.limit = limit;
     this.redisEnabled = redisEnabled;
     this.redisTemplate = redisTemplateProvider.getIfAvailable();
+    this.clientIpResolver = clientIpResolver;
+  }
+
+  public AuthRateLimitFilter(
+      boolean enabled,
+      int limit,
+      boolean redisEnabled,
+      ObjectProvider<StringRedisTemplate> redisTemplateProvider) {
+    this(enabled, limit, redisEnabled, redisTemplateProvider, ClientIpResolver.none());
   }
 
   @Override
@@ -85,7 +97,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
   protected void doFilterInternal(
       HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
       throws ServletException, IOException {
-    String ip = clientIp(request);
+    String ip = clientIpResolver.rateLimitKey(request);
 
     if (redisEnabled) {
       if (redisTemplate == null) {
@@ -138,13 +150,5 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         .write(
             "{\"type\":\"about:blank\",\"title\":\"Service Unavailable\",\"status\":503,"
                 + "\"detail\":\"Authentication is temporarily unavailable.\"}");
-  }
-
-  private String clientIp(HttpServletRequest request) {
-    String forwarded = request.getHeader("X-Forwarded-For");
-    if (forwarded != null && !forwarded.isBlank()) {
-      return forwarded.split(",")[0].trim();
-    }
-    return request.getRemoteAddr();
   }
 }

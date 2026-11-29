@@ -268,8 +268,12 @@ awap:
   auth-rate-limit:
     enabled: ${AUTH_RATE_LIMIT_ENABLED:true}
     limit: ${AUTH_RATE_LIMIT_LIMIT:10}
+    account-limit: ${AUTH_RATE_LIMIT_ACCOUNT_LIMIT:20}
+    account-window-seconds: ${AUTH_RATE_LIMIT_ACCOUNT_WINDOW_SECONDS:900}
     redis: ${AUTH_RATE_LIMIT_REDIS:false}
   security:
+    # Issue #404: only a comma-separated CIDR list may inject X-Forwarded-For. Empty = ignore it.
+    trusted-proxies: ${TRUSTED_PROXIES:}
     jwt:
       secret: ${JWT_SECRET}
       access-token-ttl: ${JWT_ACCESS_TTL:15m}

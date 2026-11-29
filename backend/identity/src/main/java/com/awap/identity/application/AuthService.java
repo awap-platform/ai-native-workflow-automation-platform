@@ -8,6 +8,7 @@ import com.awap.identity.domain.User;
 import com.awap.identity.infrastructure.RefreshTokenRepository;
 import com.awap.identity.infrastructure.TenantRepository;
 import com.awap.identity.infrastructure.UserRepository;
+import com.awap.identity.infrastructure.security.AuthAccountRateLimiter;
 import com.awap.identity.infrastructure.security.JwtService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -35,6 +36,23 @@ public class AuthService {
   private final RefreshTokenRepository refreshTokenRepository;
   private final JwtService jwtService;
   private final PasswordEncoder passwordEncoder;
+  private final AuthAccountRateLimiter accountRateLimiter;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  public AuthService(
+      TenantRepository tenantRepository,
+      UserRepository userRepository,
+      RefreshTokenRepository refreshTokenRepository,
+      JwtService jwtService,
+      PasswordEncoder passwordEncoder,
+      AuthAccountRateLimiter accountRateLimiter) {
+    this.tenantRepository = tenantRepository;
+    this.userRepository = userRepository;
+    this.refreshTokenRepository = refreshTokenRepository;
+    this.jwtService = jwtService;
+    this.passwordEncoder = passwordEncoder;
+    this.accountRateLimiter = accountRateLimiter;
+  }
 
   public AuthService(
       TenantRepository tenantRepository,
@@ -42,15 +60,18 @@ public class AuthService {
       RefreshTokenRepository refreshTokenRepository,
       JwtService jwtService,
       PasswordEncoder passwordEncoder) {
-    this.tenantRepository = tenantRepository;
-    this.userRepository = userRepository;
-    this.refreshTokenRepository = refreshTokenRepository;
-    this.jwtService = jwtService;
-    this.passwordEncoder = passwordEncoder;
+    this(
+        tenantRepository,
+        userRepository,
+        refreshTokenRepository,
+        jwtService,
+        passwordEncoder,
+        AuthAccountRateLimiter.disabled());
   }
 
   @Transactional(noRollbackFor = AwapException.class)
   public TokenPair login(String tenantSlug, String email, String password) {
+    accountRateLimiter.check(tenantSlug, email);
     Tenant tenant =
         tenantRepository.findBySlugRls(tenantSlug).orElseThrow(this::invalidCredentials);
     User user =
