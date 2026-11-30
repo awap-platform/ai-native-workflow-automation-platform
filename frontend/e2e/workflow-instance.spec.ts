@@ -146,7 +146,7 @@ async function openInstanceDetail(
             nodeType: "TASK",
             actionType: "HTTP",
             compensationType: "REFUND",
-            status: "DEAD_LETTERED",
+            status: "DLQ",
             attempts: 3,
             maxAttempts: 3,
             retryBackoffMs: 5000,
@@ -285,7 +285,7 @@ test("instance detail shows the node timeline, redacted logs and saga", async ({
   await expect(page.getByTestId("instance-context")).toContainText('"amount": 10');
 
   await page.getByRole("tab", { name: "Saga" }).click();
-  await expect(page.getByRole("table", { name: "Saga steps" })).toContainText("DEAD_LETTERED");
+  await expect(page.getByRole("table", { name: "Saga steps" })).toContainText("DLQ");
   await expect(page.getByTestId("saga-compensate")).toBeVisible();
 });
 

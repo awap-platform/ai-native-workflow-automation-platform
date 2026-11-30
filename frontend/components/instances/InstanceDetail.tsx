@@ -311,7 +311,7 @@ export default function InstanceDetail({ id }: { id: string }) {
                 </td>
                 <td className="text-xs">{step.lastError ? redactPayload(step.lastError) : "—"}</td>
                 <td>
-                  {step.status === "DEAD_LETTERED" ? (
+                  {step.status === "DLQ" ? (
                     <button
                       type="button"
                       className="awap-link-button text-sm"

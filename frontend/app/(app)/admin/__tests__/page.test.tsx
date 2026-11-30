@@ -172,7 +172,7 @@ const usage: api.TenantUsageDto = {
   to: "2026-11-08",
   metrics: [
     {
-      key: "ai_calls",
+      metric: "ai_calls",
       unit: "COUNT",
       total: 12,
       limit: 1000,

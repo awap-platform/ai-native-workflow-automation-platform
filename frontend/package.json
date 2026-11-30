@@ -21,7 +21,8 @@
     "uat:check:automated": "node scripts/uat/check-uat-results.mjs --scope automated ../docs/uat/results.automated.json",
     "uat:run": "node scripts/uat/run-uat.mjs",
     "pact:generate": "jest --runInBand lib/__tests__/api.pact.spec.ts",
-    "pact:copy": "node scripts/copy-pact.mjs"
+    "pact:copy": "node scripts/copy-pact.mjs",
+    "openapi:types": "node --import ./scripts/typescript-6-loader.mjs ./node_modules/openapi-typescript/bin/cli.js ../docs/openapi/awap-openapi.yaml -o lib/generated/api.d.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -52,6 +53,7 @@
     "eslint-config-prettier": "^10.1.8",
     "jest": "^30.5.2",
     "jest-environment-jsdom": "^30.5.2",
+    "openapi-typescript": "^7.13.0",
     "prettier": "^3.9.10",
     "tailwindcss": "^4",
     "typescript": "7.0.2",

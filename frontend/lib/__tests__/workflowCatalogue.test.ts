@@ -160,7 +160,7 @@ describe("timeline, saga and safety helpers", () => {
     const saga = {
       status: "FAILED",
       steps: [
-        { status: "DEAD_LETTERED" },
+        { status: "DLQ" },
         { status: "COMPENSATED" },
         { status: "COMPLETED" },
       ],

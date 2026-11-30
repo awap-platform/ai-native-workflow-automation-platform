@@ -52,7 +52,7 @@ function toDocuments(files: FormSubmissionFileDto[]): DocumentVersionDto[] {
     version: 1,
     size: file.size,
     format: null,
-    status: file.scanStatus,
+    status: "PENDING",
     createdAt: new Date().toISOString(),
     name: file.name,
     scanStatus: file.scanStatus,
