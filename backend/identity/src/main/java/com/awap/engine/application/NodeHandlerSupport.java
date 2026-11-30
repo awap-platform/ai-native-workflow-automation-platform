@@ -4,7 +4,6 @@ import com.awap.engine.domain.NodeExecution;
 import com.awap.engine.domain.WorkflowState;
 import com.awap.identity.domain.Role;
 import com.awap.identity.domain.User;
-import com.awap.workflow.domain.NodeDefinition;
 import com.awap.workflow.domain.TransitionDefinition;
 import java.time.Instant;
 import java.util.List;
@@ -57,14 +56,6 @@ final class NodeHandlerSupport {
   static Instant approvalDeadline(NodeExecutionContext context) {
     return Instant.now()
         .plusSeconds(context.configReader().readApprovalSlaMinutes(context.node()) * 60);
-  }
-
-  static List<NodeDefinition> nodesOf(NodeExecutionContext context) {
-    return context
-        .runtime()
-        .workflowDefinitionService()
-        .nodesOf(
-            context.instance().getWorkflowDefinitionId(), context.instance().getWorkflowVersion());
   }
 
   static List<TransitionDefinition> transitionsOf(NodeExecutionContext context) {

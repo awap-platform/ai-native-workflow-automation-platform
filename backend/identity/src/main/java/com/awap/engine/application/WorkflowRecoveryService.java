@@ -84,7 +84,8 @@ public class WorkflowRecoveryService {
 
   private void prepareForReplay(WorkflowEnginePort port, WorkflowInstance instance, String action) {
     if (instance.getState() == WorkflowState.PAUSED) {
-      guarded(instance::resume);
+      // A PAUSED instance can always resume; the domain check is a state precondition.
+      instance.resume();
     }
     if (instance.getState() == WorkflowState.FAILED) {
       port.transition(instance, WorkflowState.RUNNING, action);
@@ -103,13 +104,5 @@ public class WorkflowRecoveryService {
                     ErrorCode.RESOURCE_NOT_FOUND,
                     HttpStatus.NOT_FOUND,
                     "Workflow instance not found."));
-  }
-
-  private void guarded(Runnable action) {
-    try {
-      action.run();
-    } catch (IllegalStateException ex) {
-      throw new AwapException(ErrorCode.VALIDATION_FAILED, HttpStatus.CONFLICT, ex.getMessage());
-    }
   }
 }
