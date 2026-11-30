@@ -11,7 +11,6 @@ import com.awap.engine.infrastructure.ExecutionContextRepository;
 import com.awap.engine.infrastructure.ExecutionLogRepository;
 import com.awap.engine.infrastructure.NodeExecutionRepository;
 import com.awap.engine.infrastructure.WorkflowInstanceRepository;
-import com.awap.engine.interfaces.dto.EngineMapperImpl;
 import com.awap.identity.infrastructure.UserRepository;
 import com.awap.task.application.TaskService;
 import com.awap.usage.application.UsageMeteringService;
@@ -49,20 +48,20 @@ class WorkflowEngineSagaIntegrationTest {
   @BeforeEach
   void setUp() {
     service =
-        new WorkflowEngineService(
-            instanceRepository,
-            executionLogRepository,
-            workflowDefinitionService,
-            nodeExecutionRepository,
-            executionContextRepository,
-            taskService,
-            spelExpressionService,
-            new ObjectMapper(),
-            userRepository,
-            outboxEventPublisher,
-            new EngineMapperImpl(),
-            usageMeteringService,
-            sagaService);
+        EngineTestGraph.build(
+                instanceRepository,
+                executionLogRepository,
+                workflowDefinitionService,
+                nodeExecutionRepository,
+                executionContextRepository,
+                taskService,
+                spelExpressionService,
+                userRepository,
+                outboxEventPublisher,
+                usageMeteringService,
+                sagaService,
+                new ObjectMapper())
+            .facade;
   }
 
   @Test

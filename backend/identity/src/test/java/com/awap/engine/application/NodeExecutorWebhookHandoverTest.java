@@ -58,16 +58,23 @@ class NodeExecutorWebhookHandoverTest {
 
   @BeforeEach
   void setUp() {
-    executor =
-        new NodeExecutor(
-            nodeExecutionRepository,
+    NodeConfigReader configReader =
+        new NodeConfigReader(new ObjectMapper().findAndRegisterModules());
+    NodeRuntime runtime =
+        new NodeRuntime(
             workflowDefinitionService,
-            new NodeConfigReader(new ObjectMapper().findAndRegisterModules()),
             taskService,
             userRepository,
-            port,
             webhookInvoker,
-            deliveryService);
+            null,
+            deliveryService,
+            null,
+            null,
+            null,
+            port);
+    executor =
+        new NodeExecutor(
+            nodeExecutionRepository, configReader, runtime, NodeHandlerRegistry.standard());
     when(nodeExecutionRepository.findByWorkflowInstanceIdAndNodeId(any(), anyString()))
         .thenReturn(Optional.empty());
     when(nodeExecutionRepository.save(any(NodeExecution.class)))

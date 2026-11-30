@@ -80,16 +80,21 @@ class NodeExecutorTimeoutTest {
     NodeTimeoutGuard guard =
         new NodeTimeoutGuard(
             settings, watchdog, metrics, nodeExecutionRepository, configReader, port, objectMapper);
-    executor =
-        new NodeExecutor(
-            nodeExecutionRepository,
+    NodeRuntime runtime =
+        new NodeRuntime(
             workflowDefinitionService,
-            configReader,
             taskService,
             userRepository,
-            port,
             webhookInvoker,
-            guard);
+            guard,
+            null,
+            null,
+            null,
+            null,
+            port);
+    executor =
+        new NodeExecutor(
+            nodeExecutionRepository, configReader, runtime, NodeHandlerRegistry.standard());
   }
 
   @AfterEach
