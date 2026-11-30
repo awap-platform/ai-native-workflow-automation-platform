@@ -247,6 +247,13 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
         working-directory: frontend
+      - name: OpenAPI generated types are current
+        # Issue #412: the spec is the source of the frontend DTOs. Regenerate
+        # and fail when the committed output drifts from docs/openapi.
+        run: |
+          pnpm openapi:types
+          git diff --exit-code -- lib/generated
+        working-directory: frontend
       - name: Generate consumer contract (Pact)
         run: pnpm pact:generate
         working-directory: frontend
