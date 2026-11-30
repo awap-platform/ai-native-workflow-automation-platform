@@ -7,6 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -24,7 +25,9 @@ public class GlobalExceptionHandler {
       AwapException ex, HttpServletRequest request) {
     String detail = ex.getMessage() == null ? ex.errorCode().defaultTitle() : ex.getMessage();
     ProblemDetails body = build(ex.errorCode(), ex.status(), detail, request.getRequestURI());
-    return ResponseEntity.status(ex.status()).body(body);
+    return ResponseEntity.status(ex.status())
+        .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+        .body(body);
   }
 
   @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -36,7 +39,7 @@ public class GlobalExceptionHandler {
             HttpStatus.BAD_REQUEST,
             "One or more request fields are invalid.",
             request.getRequestURI());
-    return ResponseEntity.badRequest().body(body);
+    return ResponseEntity.badRequest().contentType(MediaType.APPLICATION_PROBLEM_JSON).body(body);
   }
 
   /**
@@ -52,7 +55,7 @@ public class GlobalExceptionHandler {
             HttpStatus.BAD_REQUEST,
             "Request body is malformed or contains an unsupported value.",
             request.getRequestURI());
-    return ResponseEntity.badRequest().body(body);
+    return ResponseEntity.badRequest().contentType(MediaType.APPLICATION_PROBLEM_JSON).body(body);
   }
 
   @ExceptionHandler(Exception.class)
@@ -64,7 +67,9 @@ public class GlobalExceptionHandler {
             HttpStatus.INTERNAL_SERVER_ERROR,
             "An unexpected error occurred.",
             request.getRequestURI());
-    return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(body);
+    return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+        .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+        .body(body);
   }
 
   /**
@@ -83,7 +88,9 @@ public class GlobalExceptionHandler {
             HttpStatus.CONFLICT,
             "The request conflicts with existing data.",
             request.getRequestURI());
-    return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+        .body(body);
   }
 
   private ProblemDetails build(ErrorCode code, HttpStatus status, String detail, String instance) {
