@@ -15,6 +15,12 @@ scrape_configs:
     static_configs:
       - targets: ["backend:8080"]
 
+  # Issue #408 exposes shared-state/LLM counters from the internal-only AI layer.
+  - job_name: awap-ai-layer
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["ai-layer:8000"]
+
   # postgres_exporter provides the replication-slot series used by cdc-alert-rules.yml.
   # Slot series only appear once the Debezium connector has created the slot.
   - job_name: awap-postgres-exporter

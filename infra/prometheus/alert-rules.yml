@@ -430,6 +430,18 @@ groups:
           description: "The awap-backend scrape target has been unreachable for 1 minute."
           runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o3--slo-alerts"
 
+      # Issue #409: `up == 0` needs the series to exist. If Prometheus drops a removed target the
+      # series disappears and the old alert goes quiet; absent_over_time catches that blind spot.
+      - alert: AwapMetricsTargetMissing
+        expr: absent_over_time(up{job="awap-backend"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "AWAP backend metrics target disappeared"
+          description: "No awap-backend scrape series for 5 minutes; dashboards and alerts are blind."
+          runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o3--slo-alerts"
+
   - name: awap-analytics-sink
     rules:
       - alert: AwapAnalyticsSinkDroppingEvents

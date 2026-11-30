@@ -42,6 +42,7 @@ carries `severity`, `summary`, `description` and a `runbook_url` pointing back t
 | `AwapHighErrorRate` | 5xx ratio > 5% for 2m | warning | Check recent deploys and the failing endpoint in the dashboard |
 | `AwapHighLatency` | HTTP p95 > 2s for 5m | warning | Compare with the process-duration panel and DB pool saturation |
 | `AwapInstanceDown` | scrape target unreachable for 1m | critical | Check pod events, then the readiness probe |
+| `AwapMetricsTargetMissing` | no `up{job="awap-backend"}` series for 5m | critical | The target was removed: check the scrape config, service DNS and NetworkPolicy (issue #409) |
 | `AwapWorkflowFailureRateHigh` | workflow failure ratio > 20% for 10m | warning | Open the workflow failure panel and the failed instance logs |
 | `AwapNotificationRetryLagHigh` | notification retry-lag p95 > 10s for 10m | warning | Check provider status and the delivery attempts in the inbox |
 | `AwapWebhookDeadGrowth` | > 10 DLQ messages in 15m | critical | Verify the webhook target allowlist/credentials; inspect dead letters |
@@ -58,6 +59,24 @@ Dashboard: `AWAP platform overview` (`infra/grafana/provisioning/dashboards/awap
 Dashboard and alert definitions are validated in CI: the JSON is parsed and every referenced metric
 must exist in [`infra/grafana/metric-catalog.json`](../infra/grafana/metric-catalog.json), and
 `promtool check rules` validates the alert file.
+
+### Metrics are missing
+
+Issue #409 chose **option B**: `awap.metrics.public=true` in prod, but the endpoint is reachable
+only from the monitoring namespace (NetworkPolicy `awap-backend-ingress`) and the ingress never
+routes `/actuator/**`. If the dashboard is empty:
+
+1. `up{job="awap-backend"}` in Prometheus. `0` means the target is down (`AwapInstanceDown`);
+   **absent** means the scrape config lost the target (`AwapMetricsTargetMissing`).
+2. If absent, confirm the production Prometheus mounted the `awap-prometheus-config` ConfigMap
+   rendered by `infra/k8s/overlays/prod/prometheus.prod.yml` and that the target DNS
+   (`awap-backend.awap-prod.svc.cluster.local:8080`) resolves.
+3. From the monitoring namespace, curl the endpoint:
+   `wget -qO- http://awap-backend.awap-prod.svc.cluster.local:8080/actuator/prometheus | head`.
+   A 401 means the prod profile did not apply `awap.metrics.public=true`; a timeout means the
+   NetworkPolicy or Service is wrong.
+4. `GET /actuator/env` from the internet must return 404/403; the ingress has no actuator route.
+5. The AI layer exposes `/metrics` (job `awap-ai-layer`); it is internal-only by design.
 
 ## O3.1 — Node timeouts
 

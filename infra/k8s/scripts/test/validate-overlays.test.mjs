@@ -273,6 +273,17 @@ test("the AI layer must not be exposed through the ingress", () => {
   assert.ok(result.errors.some((error) => error.includes("exposes /ai")));
 });
 
+test("the ingress must not expose actuator metrics (#409)", () => {
+  const result = mutateDev((docs) => {
+    find(docs, "Ingress", "awap-ingress").spec.rules[0].http.paths.push({
+      path: "/actuator/prometheus",
+      pathType: "Prefix",
+      backend: { service: { name: "awap-backend", port: { number: 8080 } } },
+    });
+  });
+  assert.ok(result.errors.some((error) => error.includes("exposes /actuator")));
+});
+
 test("a deployment without a readiness probe is rejected", () => {
   const result = mutateDev((docs) => {
     delete find(docs, "Deployment", "awap-backend").spec.template.spec.containers[0]

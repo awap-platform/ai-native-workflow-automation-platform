@@ -32,6 +32,28 @@ and runs in the `Observability Proof` CI job on every pull request. Evidence is 
 - [x] A request produces a span in the OTel collector (span count increases).
 - [x] The JSON log line for that request carries the same trace ID as the span.
 
+## Production scrape decision (issue #409)
+
+`/actuator/prometheus` was exposed only when `awap.metrics.public=true`, which prod left at
+`false`; every production dashboard and alert therefore had no application data.
+
+**Decision: option B — network-scoped public endpoint.** The prod profile sets
+`awap.metrics.public=true`, and the endpoint is reachable only from the monitoring namespace
+(NetworkPolicy `awap-backend-ingress` allows `monitoring` on port 8080). The ingress has no
+`/actuator/**` route, so the endpoint is not internet-reachable. A dedicated bearer-token principal
+(option A) was rejected because it adds a second machine credential and a Prometheus secret mount
+for no additional isolation over the NetworkPolicy.
+
+- `infra/k8s/overlays/prod/prometheus.prod.yml` is rendered as the `awap-prometheus-config`
+  ConfigMap by the prod overlay and scrapes `job="awap-backend"`, `job="awap-ai-layer"` (`/metrics`)
+  and `job="awap-frontend-rum"`.
+- `AwapMetricsTargetMissing` (`absent_over_time(up{job="awap-backend"}[5m])`) covers the case where
+  the target disappears entirely, which `up == 0` cannot see.
+- Backend integration tests assert 200 with the public metrics flag and 401 without it (even with a
+  user JWT). The overlay validator rejects any ingress path starting with `/actuator`.
+- Grafana backend panels pin `job="awap-backend"`; the dashboard test fails when the filter is
+  missing.
+
 Each check fails with the missing metric, target, dashboard or trace ID; a collector outage fails
 the job instead of being skipped. Local run:
 
