@@ -75,7 +75,9 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(DataIntegrityViolationException.class)
   public ResponseEntity<ProblemDetails> handleIntegrityViolation(
       DataIntegrityViolationException ex, HttpServletRequest request) {
-    LOGGER.warn("Integrity violation on {}", request.getRequestURI());
+    Throwable cause = ex.getMostSpecificCause();
+    String causeMessage = cause == null ? null : cause.getMessage();
+    LOGGER.warn("Integrity violation on {}: {}", request.getRequestURI(), causeMessage, ex);
     ProblemDetails body =
         build(
             ErrorCode.RESOURCE_CONFLICT,

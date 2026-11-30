@@ -1116,7 +1116,11 @@ paths:
     post:
       operationId: startWorkflowInstance
       summary: Start a workflow instance
-      description: Starts a new instance from a published workflow version.
+      description: >-
+        Starts a new instance from a published workflow version. When an `idempotencyKey` is
+        supplied, a repeated or concurrent start with the same key does not create a second
+        instance: the existing instance is replayed with `200` when the workflow and context match,
+        and the request is rejected with `409` when the key is reused for a different payload.
       tags: [Workflow Instances]
       requestBody:
         required: true
@@ -1135,12 +1139,23 @@ paths:
                   type: string
                   nullable: true
       responses:
+        "200":
+          description: >-
+            Idempotent replay: the instance for this Idempotency-Key already exists and its stored
+            workflow and context match the request, so the existing instance is returned instead of
+            creating a new one.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowInstanceResponse"
         "201":
           description: Instance started.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/WorkflowInstanceResponse"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/workflow-instances/{id}:
     get:

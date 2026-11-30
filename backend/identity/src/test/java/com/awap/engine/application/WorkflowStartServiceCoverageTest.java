@@ -54,7 +54,6 @@ class WorkflowStartServiceCoverageTest {
         new NodeConfigReader(mapper),
         mapper,
         new WorkflowStartIdempotency(
-            new WorkflowStartInserter(instances),
             instances,
             new EngineMapperImpl(),
             new IdempotencyRaceMetrics(new SimpleMeterRegistry())));

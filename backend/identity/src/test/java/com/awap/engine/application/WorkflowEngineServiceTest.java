@@ -47,7 +47,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 
 @ExtendWith(MockitoExtension.class)
@@ -97,8 +96,8 @@ class WorkflowEngineServiceTest {
   }
 
   /**
-   * Stubs the idempotent insert and the caller's re-fetch of the committed row, returning the
-   * managed copy the start flow advances.
+   * Stubs the idempotent insert and the caller's re-fetch of the managed row, returning the copy
+   * the start flow advances.
    */
   private WorkflowInstance stubCreatedInstance(WorkflowDefinition definition) {
     WorkflowInstance managedCopy =
@@ -109,7 +108,9 @@ class WorkflowEngineServiceTest {
             WorkflowState.CREATED,
             null,
             "{}");
-    when(instanceRepository.saveAndFlush(any(WorkflowInstance.class))).thenReturn(managedCopy);
+    when(instanceRepository.insertIfAbsent(
+            any(), any(), any(), anyInt(), anyString(), any(), any()))
+        .thenReturn(1);
     when(instanceRepository.findByIdAndTenantIdAndDeletedFalse(any(), eq(tenantId)))
         .thenReturn(Optional.of(managedCopy));
     return managedCopy;
@@ -164,7 +165,7 @@ class WorkflowEngineServiceTest {
   }
 
   @Test
-  void startAdvancesTheManagedCopyReturnedBySave() {
+  void startAdvancesTheManagedCopyReFetchedAfterInsert() {
     WorkflowDefinition definition = new WorkflowDefinition(tenantId, "Approval flow", null);
     definition.publish(1);
     when(workflowDefinitionService.getPublished(tenantId, workflowDefinitionId))
@@ -189,11 +190,17 @@ class WorkflowEngineServiceTest {
 
     assertThat(response.id()).isEqualTo(managedCopy.getId());
     assertThat(managedCopy.getState()).isEqualTo(WorkflowState.RUNNING);
-    ArgumentCaptor<WorkflowInstance> inserted = ArgumentCaptor.forClass(WorkflowInstance.class);
-    verify(instanceRepository).saveAndFlush(inserted.capture());
-    // The candidate handed to the insert transaction stays in CREATED; the caller re-fetches the
-    // committed row and advances the managed copy.
-    assertThat(inserted.getValue().getState()).isEqualTo(WorkflowState.CREATED);
+    // The native insert participates in the caller's transaction and leaves the row in CREATED; the
+    // idempotency helper re-fetches the managed row, which the start flow advances to RUNNING.
+    verify(instanceRepository)
+        .insertIfAbsent(
+            any(),
+            eq(tenantId),
+            eq(definition.getId()),
+            eq(definition.getCurrentVersion()),
+            eq(WorkflowState.CREATED.name()),
+            any(),
+            any());
   }
 
   @Test
@@ -675,11 +682,13 @@ class WorkflowEngineServiceTest {
     when(workflowDefinitionService.getPublished(tenantId, definitionId)).thenReturn(definition);
     WorkflowInstance winner =
         new WorkflowInstance(tenantId, definitionId, 1, WorkflowState.RUNNING, "key-1", "{}");
-    // The initial lookup misses; the insert then collides and the re-read finds the winner.
+    // The initial lookup misses; the conditional insert then reports zero rows and the re-read
+    // finds the committed winner.
     when(instanceRepository.findByTenantIdAndIdempotencyKey(tenantId, "key-1"))
         .thenReturn(Optional.empty(), Optional.of(winner));
-    when(instanceRepository.saveAndFlush(any(WorkflowInstance.class)))
-        .thenThrow(new DataIntegrityViolationException("duplicate"));
+    when(instanceRepository.insertIfAbsent(
+            any(), any(), any(), anyInt(), anyString(), any(), any()))
+        .thenReturn(0);
 
     WorkflowInstanceResponse response =
         service.start(tenantId, new StartWorkflowRequest(definitionId, "key-1", "{}")).instance();
@@ -690,15 +699,14 @@ class WorkflowEngineServiceTest {
   }
 
   @Test
-  void startFailsWhenTheCommittedInstanceCannotBeRefetched() {
+  void startFailsWhenTheInsertedInstanceCannotBeRefetched() {
     WorkflowDefinition definition = new WorkflowDefinition(tenantId, "Approval flow", null);
     definition.publish(1);
     when(workflowDefinitionService.getPublished(tenantId, workflowDefinitionId))
         .thenReturn(definition);
-    when(instanceRepository.saveAndFlush(any(WorkflowInstance.class)))
-        .thenReturn(
-            new WorkflowInstance(
-                tenantId, definition.getId(), 1, WorkflowState.CREATED, null, "{}"));
+    when(instanceRepository.insertIfAbsent(
+            any(), any(), any(), anyInt(), anyString(), any(), any()))
+        .thenReturn(1);
     when(instanceRepository.findByIdAndTenantIdAndDeletedFalse(any(), eq(tenantId)))
         .thenReturn(Optional.empty());
 

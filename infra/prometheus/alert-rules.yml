@@ -565,7 +565,7 @@ groups:
       # A start collided on something other than the idempotency key (blank key or a different unique
       # index), so the replay logic could not resolve it. Zero is the expected steady state.
       - alert: AwapIdempotencyRaceErrors
-        expr: increase(awap_idempotency_races_total{outcome="error"}[10m]) > 0
+        expr: sum(increase(awap_idempotency_races_total{outcome="error"}[10m])) > 0
         for: 1m
         labels:
           severity: warning

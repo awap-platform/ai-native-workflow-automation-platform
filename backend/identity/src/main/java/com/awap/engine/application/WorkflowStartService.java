@@ -32,9 +32,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Starts workflow instances and sub-process children (issue #410).
  *
- * <p>The idempotent insert is delegated to {@link WorkflowStartIdempotency}, which resolves the
- * concurrent-start race in its own transaction; the rest of the start flow joins the facade's
- * transaction with {@code REQUIRED} semantics.
+ * <p>{@link WorkflowStartIdempotency} inserts the CREATED row in the caller's transaction and
+ * resolves the concurrent-start race there; the quota reservation, execution-context save,
+ * transition to STARTED and start-node execution all commit or roll back with that row.
  */
 @Service
 public class WorkflowStartService {
@@ -85,22 +85,15 @@ public class WorkflowStartService {
     WorkflowDefinition definition =
         workflowDefinitionService.getPublished(tenantId, request.workflowDefinitionId());
 
-    WorkflowStartResult result = idempotency.insertOrReplay(tenantId, request, definition);
-    if (result.replayed()) {
-      return result;
+    WorkflowStartIdempotency.StartAttempt attempt =
+        idempotency.insertOrReplay(tenantId, request, definition);
+    if (attempt.replayed()) {
+      return WorkflowStartResult.replayed(engineMapper.toResponse(attempt.instance()));
     }
 
-    // Re-fetch the committed row inside the caller's transaction so the managed entity, not the
-    // detached one returned by the insert transaction, is advanced to STARTED.
-    WorkflowInstance instance =
-        instanceRepository
-            .findByIdAndTenantIdAndDeletedFalse(result.instance().id(), tenantId)
-            .orElseThrow(
-                () ->
-                    new AwapException(
-                        ErrorCode.RESOURCE_NOT_FOUND,
-                        HttpStatus.NOT_FOUND,
-                        "Workflow instance not found."));
+    // The managed row was inserted and re-fetched in this transaction, so a later failure rolls it
+    // back with the rest of the start instead of leaving an orphan CREATED row.
+    WorkflowInstance instance = attempt.instance();
     usageMeteringService.reserve(
         tenantId,
         UsageMetric.WORKFLOW_EXECUTION,

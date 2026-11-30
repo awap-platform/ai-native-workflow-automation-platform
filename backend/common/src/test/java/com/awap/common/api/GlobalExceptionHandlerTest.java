@@ -4,8 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpInputMessage;
 import org.springframework.http.HttpStatus;
@@ -75,7 +80,7 @@ class GlobalExceptionHandlerTest {
   }
 
   @Test
-  void mapsIntegrityViolationToConflictWithoutLeakingTheSqlMessage() {
+  void mapsIntegrityViolationToConflictAndLogsTheConstraintWithoutLeakingIt() {
     HttpServletRequest request = mock(HttpServletRequest.class);
     when(request.getRequestURI()).thenReturn("/api/v1/workflow-instances");
 
@@ -83,13 +88,31 @@ class GlobalExceptionHandlerTest {
         new DataIntegrityViolationException(
             "could not execute statement; SQL [insert into workflow_instances (tenant_id,"
                 + " idempotency_key) values (?, ?)] constraint [uq_workflow_instances_idempotency]");
+    Logger logger = (Logger) LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    ListAppender<ILoggingEvent> appender = new ListAppender<>();
+    appender.start();
+    logger.addAppender(appender);
+    try {
+      ResponseEntity<ProblemDetails> response = handler.handleIntegrityViolation(ex, request);
 
-    ResponseEntity<ProblemDetails> response = handler.handleIntegrityViolation(ex, request);
+      assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+      assertThat(response.getBody().code()).isEqualTo(ErrorCode.RESOURCE_CONFLICT.code());
+      assertThat(response.getBody().detail())
+          .isEqualTo("The request conflicts with existing data.");
+      assertThat(response.getBody().detail()).doesNotContain("workflow_instances");
+      assertThat(response.getBody().detail()).doesNotContain("uq_workflow_instances_idempotency");
+    } finally {
+      logger.detachAppender(appender);
+    }
 
-    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-    assertThat(response.getBody().code()).isEqualTo(ErrorCode.RESOURCE_CONFLICT.code());
-    assertThat(response.getBody().detail()).isEqualTo("The request conflicts with existing data.");
-    assertThat(response.getBody().detail()).doesNotContain("workflow_instances");
+    assertThat(appender.list)
+        .anySatisfy(
+            event -> {
+              assertThat(event.getLevel()).isEqualTo(Level.WARN);
+              assertThat(event.getFormattedMessage())
+                  .contains("/api/v1/workflow-instances")
+                  .contains("uq_workflow_instances_idempotency");
+            });
   }
 
   @Test

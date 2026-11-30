@@ -70,10 +70,7 @@ final class EngineTestGraph {
     EngineMapper mapper = new EngineMapperImpl();
     WorkflowStartIdempotency idempotency =
         new WorkflowStartIdempotency(
-            new WorkflowStartInserter(instanceRepository),
-            instanceRepository,
-            mapper,
-            new IdempotencyRaceMetrics(new SimpleMeterRegistry()));
+            instanceRepository, mapper, new IdempotencyRaceMetrics(new SimpleMeterRegistry()));
     WorkflowStartService startService =
         new WorkflowStartService(
             instanceRepository,

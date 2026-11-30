@@ -52,6 +52,11 @@ double submission (two requests racing on the same key) resolves to one row:
   (`RESOURCE_CONFLICT`), never a silent replay of the wrong process.
 - A database integrity violation on any endpoint is a **409** with a generic message; SQL text is
   never returned.
+- The `CREATED` row is inserted with `INSERT ... ON CONFLICT (tenant_id, idempotency_key) DO
+  NOTHING` in the same transaction as the quota reservation, execution-context save and
+  `CREATED`→`STARTED` transition. A post-insert failure (for example a `429`/`503` quota response)
+  rolls the row back, so the key is not poisoned and a retry with the same `Idempotency-Key` starts
+  the workflow normally.
 
 Because 4xx responses are never retried and mutations never retry (see the retry policy above), a
 409 on a reused key surfaces once to the caller instead of looping.
