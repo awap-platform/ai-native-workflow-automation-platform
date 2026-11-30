@@ -41,6 +41,26 @@ holds one in-flight promise), retries each affected request once and redirects t
 refresh itself fails. Errors are `ApiError` instances carrying the HTTP status, which is what the
 retry policy and the forbidden state read.
 
+## Idempotent workflow-start semantics (issue #411)
+
+Starting a workflow with an `idempotencyKey` is exactly-once at the instance level. A concurrent
+double submission (two requests racing on the same key) resolves to one row:
+
+- A replayed start returns the existing instance with **200**, not a fresh 201, so the double-click
+  case is indistinguishable from the original success.
+- Reusing a key with a different workflow definition or context is a deterministic **409**
+  (`RESOURCE_CONFLICT`), never a silent replay of the wrong process.
+- A database integrity violation on any endpoint is a **409** with a generic message; SQL text is
+  never returned.
+- The `CREATED` row is inserted with `INSERT ... ON CONFLICT (tenant_id, idempotency_key) DO
+  NOTHING` in the same transaction as the quota reservation, execution-context save and
+  `CREATED`→`STARTED` transition. A post-insert failure (for example a `429`/`503` quota response)
+  rolls the row back, so the key is not poisoned and a retry with the same `Idempotency-Key` starts
+  the workflow normally.
+
+Because 4xx responses are never retried and mutations never retry (see the retry policy above), a
+409 on a reused key surfaces once to the caller instead of looping.
+
 ## Loading, error, empty
 
 [`frontend/components/ui/QueryState.tsx`](../frontend/components/ui/QueryState.tsx) provides

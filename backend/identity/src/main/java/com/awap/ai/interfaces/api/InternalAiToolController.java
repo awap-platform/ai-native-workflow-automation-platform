@@ -127,8 +127,11 @@ public class InternalAiToolController {
         caller,
         () -> {
           WorkflowInstanceResponse instance =
-              workflowEngineService.start(
-                  caller.tenantId(), new StartWorkflowRequest(workflowId, idempotencyKey, context));
+              workflowEngineService
+                  .start(
+                      caller.tenantId(),
+                      new StartWorkflowRequest(workflowId, idempotencyKey, context))
+                  .instance();
           Map<String, Object> result = new LinkedHashMap<>();
           result.put("id", instance.id());
           result.put("tenantId", instance.tenantId());

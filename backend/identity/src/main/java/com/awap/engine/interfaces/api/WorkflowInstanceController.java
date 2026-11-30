@@ -4,6 +4,7 @@ import com.awap.common.api.AwapException;
 import com.awap.common.api.ErrorCode;
 import com.awap.engine.application.ReplayService;
 import com.awap.engine.application.WorkflowEngineService;
+import com.awap.engine.application.WorkflowStartResult;
 import com.awap.engine.interfaces.dto.ExecutionLogResponse;
 import com.awap.engine.interfaces.dto.ReplayReport;
 import com.awap.engine.interfaces.dto.StartWorkflowRequest;
@@ -42,8 +43,9 @@ public class WorkflowInstanceController {
   @PreAuthorize("hasAuthority('INSTANCE_MANAGE')")
   public ResponseEntity<WorkflowInstanceResponse> start(
       @Valid @RequestBody StartWorkflowRequest request) {
-    return ResponseEntity.status(HttpStatus.CREATED)
-        .body(engineService.start(currentTenantId(), request));
+    WorkflowStartResult result = engineService.start(currentTenantId(), request);
+    return ResponseEntity.status(result.replayed() ? HttpStatus.OK : HttpStatus.CREATED)
+        .body(result.instance());
   }
 
   /**

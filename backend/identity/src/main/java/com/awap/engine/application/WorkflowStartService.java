@@ -10,7 +10,6 @@ import com.awap.engine.infrastructure.ExecutionContextRepository;
 import com.awap.engine.infrastructure.WorkflowInstanceRepository;
 import com.awap.engine.interfaces.dto.EngineMapper;
 import com.awap.engine.interfaces.dto.StartWorkflowRequest;
-import com.awap.engine.interfaces.dto.WorkflowInstanceResponse;
 import com.awap.usage.application.UsageMeteringService;
 import com.awap.usage.domain.UsageEventKeys;
 import com.awap.usage.domain.UsageMetric;
@@ -33,8 +32,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Starts workflow instances and sub-process children (issue #410).
  *
- * <p>All mutations happen inside the caller's transaction; the facade keeps the transaction
- * boundary, this service joins it with {@code REQUIRED} semantics.
+ * <p>{@link WorkflowStartIdempotency} inserts the CREATED row in the caller's transaction and
+ * resolves the concurrent-start race there; the quota reservation, execution-context save,
+ * transition to STARTED and start-node execution all commit or roll back with that row.
  */
 @Service
 public class WorkflowStartService {
@@ -46,6 +46,7 @@ public class WorkflowStartService {
   private final EngineMapper engineMapper;
   private final NodeConfigReader configReader;
   private final ObjectMapper objectMapper;
+  private final WorkflowStartIdempotency idempotency;
 
   @Autowired
   public WorkflowStartService(
@@ -55,7 +56,8 @@ public class WorkflowStartService {
       UsageMeteringService usageMeteringService,
       EngineMapper engineMapper,
       NodeConfigReader configReader,
-      ObjectMapper objectMapper) {
+      ObjectMapper objectMapper,
+      WorkflowStartIdempotency idempotency) {
     this.instanceRepository = instanceRepository;
     this.executionContextRepository = executionContextRepository;
     this.workflowDefinitionService = workflowDefinitionService;
@@ -63,10 +65,11 @@ public class WorkflowStartService {
     this.engineMapper = engineMapper;
     this.configReader = configReader;
     this.objectMapper = objectMapper;
+    this.idempotency = idempotency;
   }
 
   @Transactional
-  public WorkflowInstanceResponse start(
+  public WorkflowStartResult start(
       WorkflowEnginePort port,
       NodeExecutor nodeExecutor,
       UUID tenantId,
@@ -75,25 +78,22 @@ public class WorkflowStartService {
       var existing =
           instanceRepository.findByTenantIdAndIdempotencyKey(tenantId, request.idempotencyKey());
       if (existing.isPresent()) {
-        return replayExisting(existing.get(), request);
+        return idempotency.replayExisting(existing.get(), request);
       }
     }
 
     WorkflowDefinition definition =
         workflowDefinitionService.getPublished(tenantId, request.workflowDefinitionId());
 
-    // Reuse the managed entity returned by save(). WorkflowInstance has an assigned UUID, so
-    // Spring Data calls merge() and returns a managed copy; mutating the detached original would
-    // leave the database row in CREATED while the API response reported the advanced state.
-    WorkflowInstance instance =
-        instanceRepository.save(
-            new WorkflowInstance(
-                tenantId,
-                definition.getId(),
-                definition.getCurrentVersion(),
-                WorkflowState.CREATED,
-                request.idempotencyKey(),
-                request.contextJson()));
+    WorkflowStartIdempotency.StartAttempt attempt =
+        idempotency.insertOrReplay(tenantId, request, definition);
+    if (attempt.replayed()) {
+      return WorkflowStartResult.replayed(engineMapper.toResponse(attempt.instance()));
+    }
+
+    // The managed row was inserted and re-fetched in this transaction, so a later failure rolls it
+    // back with the rest of the start instead of leaving an orphan CREATED row.
+    WorkflowInstance instance = attempt.instance();
     usageMeteringService.reserve(
         tenantId,
         UsageMetric.WORKFLOW_EXECUTION,
@@ -108,7 +108,7 @@ public class WorkflowStartService {
     port.publishLifecycle(instance, "WORKFLOW_STARTED");
 
     nodeExecutor.executeStartNode(instance);
-    return engineMapper.toResponse(instance);
+    return WorkflowStartResult.created(engineMapper.toResponse(instance));
   }
 
   @Transactional
@@ -159,30 +159,6 @@ public class WorkflowStartService {
     port.log(child, null, null, "INSTANCE_STARTED", "Sub-process instance started.");
     port.publishAnalytics(child, "WORKFLOW_STARTED", null, 0L);
     nodeExecutor.executeStartNode(child);
-  }
-
-  /**
-   * Replays an idempotent start only when the payload is identical. Reusing a key for a different
-   * workflow or context is a deterministic conflict, so a double click can never silently return
-   * the wrong process (issue #283).
-   */
-  private WorkflowInstanceResponse replayExisting(
-      WorkflowInstance instance, StartWorkflowRequest request) {
-    boolean sameDefinition =
-        instance.getWorkflowDefinitionId().equals(request.workflowDefinitionId());
-    boolean sameContext =
-        normalizeContext(instance.getContextJson()).equals(normalizeContext(request.contextJson()));
-    if (!sameDefinition || !sameContext) {
-      throw new AwapException(
-          ErrorCode.RESOURCE_CONFLICT,
-          HttpStatus.CONFLICT,
-          "Idempotency-Key was reused with a different workflow start payload.");
-    }
-    return engineMapper.toResponse(instance);
-  }
-
-  private static String normalizeContext(String context) {
-    return context == null || context.isBlank() ? "{}" : context.trim();
   }
 
   /**

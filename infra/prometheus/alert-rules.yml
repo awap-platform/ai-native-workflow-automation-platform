@@ -560,6 +560,20 @@ groups:
           description: "{{ $value }} compensation attempts were rescheduled in 15 minutes; a downstream ERP/CRM rollback endpoint is likely degraded."
           runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o18--saga-compensation-issue-133"
 
+  - name: awap-idempotency
+    rules:
+      # A start collided on something other than the idempotency key (blank key or a different unique
+      # index), so the replay logic could not resolve it. Zero is the expected steady state.
+      - alert: AwapIdempotencyRaceErrors
+        expr: sum(increase(awap_idempotency_races_total{outcome="error"}[10m])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Workflow start collided on a non-idempotency constraint"
+          description: "{{ $value }} workflow start(s) hit an integrity violation the idempotency replay could not resolve in 10 minutes; check the workflow_instances unique constraints and client idempotency keys."
+          runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o38--idempotent-workflow-start-race-issue-411"
+
   - name: awap-workflow-expression
     rules:
       # A sustained invalid-validation rate points at a builder/autocomplete or contract regression,

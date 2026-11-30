@@ -26,6 +26,7 @@ import com.awap.workflow.domain.WorkflowStatus;
 import com.awap.workflow.domain.WorkflowVersion;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -51,7 +52,11 @@ class WorkflowStartServiceCoverageTest {
         usage,
         new EngineMapperImpl(),
         new NodeConfigReader(mapper),
-        mapper);
+        mapper,
+        new WorkflowStartIdempotency(
+            instances,
+            new EngineMapperImpl(),
+            new IdempotencyRaceMetrics(new SimpleMeterRegistry())));
   }
 
   private WorkflowInstance parent(String contextJson) {

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
@@ -94,6 +95,27 @@ class WorkflowEngineServiceTest {
         .thenReturn(Optional.of(instance));
   }
 
+  /**
+   * Stubs the idempotent insert and the caller's re-fetch of the managed row, returning the copy
+   * the start flow advances.
+   */
+  private WorkflowInstance stubCreatedInstance(WorkflowDefinition definition) {
+    WorkflowInstance managedCopy =
+        new WorkflowInstance(
+            tenantId,
+            definition.getId(),
+            definition.getCurrentVersion(),
+            WorkflowState.CREATED,
+            null,
+            "{}");
+    when(instanceRepository.insertIfAbsent(
+            any(), any(), any(), anyInt(), anyString(), any(), any()))
+        .thenReturn(1);
+    when(instanceRepository.findByIdAndTenantIdAndDeletedFalse(any(), eq(tenantId)))
+        .thenReturn(Optional.of(managedCopy));
+    return managedCopy;
+  }
+
   @Test
   void startRejectsUnpublishedDefinition() {
     UUID definitionId = UUID.randomUUID();
@@ -115,8 +137,7 @@ class WorkflowEngineServiceTest {
     definition.publish(1);
     when(workflowDefinitionService.getPublished(tenantId, workflowDefinitionId))
         .thenReturn(definition);
-    when(instanceRepository.save(any(WorkflowInstance.class)))
-        .thenAnswer(inv -> inv.getArgument(0));
+    stubCreatedInstance(definition);
     when(executionContextRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
     when(workflowDefinitionService.nodesOf(definition.getId(), 1))
         .thenReturn(
@@ -130,7 +151,9 @@ class WorkflowEngineServiceTest {
         .thenAnswer(inv -> inv.getArgument(0));
 
     WorkflowInstanceResponse response =
-        service.start(tenantId, new StartWorkflowRequest(workflowDefinitionId, null, "{}"));
+        service
+            .start(tenantId, new StartWorkflowRequest(workflowDefinitionId, null, "{}"))
+            .instance();
 
     assertThat(response.state()).isEqualTo("RUNNING");
     verify(usageMeteringService)
@@ -142,14 +165,12 @@ class WorkflowEngineServiceTest {
   }
 
   @Test
-  void startAdvancesTheManagedCopyReturnedBySave() {
+  void startAdvancesTheManagedCopyReFetchedAfterInsert() {
     WorkflowDefinition definition = new WorkflowDefinition(tenantId, "Approval flow", null);
     definition.publish(1);
     when(workflowDefinitionService.getPublished(tenantId, workflowDefinitionId))
         .thenReturn(definition);
-    WorkflowInstance managedCopy =
-        new WorkflowInstance(tenantId, definition.getId(), 1, WorkflowState.CREATED, null, "{}");
-    when(instanceRepository.save(any(WorkflowInstance.class))).thenReturn(managedCopy);
+    WorkflowInstance managedCopy = stubCreatedInstance(definition);
     when(executionContextRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
     when(workflowDefinitionService.nodesOf(definition.getId(), 1))
         .thenReturn(
@@ -163,15 +184,23 @@ class WorkflowEngineServiceTest {
         .thenAnswer(inv -> inv.getArgument(0));
 
     WorkflowInstanceResponse response =
-        service.start(tenantId, new StartWorkflowRequest(workflowDefinitionId, null, "{}"));
+        service
+            .start(tenantId, new StartWorkflowRequest(workflowDefinitionId, null, "{}"))
+            .instance();
 
     assertThat(response.id()).isEqualTo(managedCopy.getId());
     assertThat(managedCopy.getState()).isEqualTo(WorkflowState.RUNNING);
-    ArgumentCaptor<WorkflowInstance> saved = ArgumentCaptor.forClass(WorkflowInstance.class);
-    verify(instanceRepository).save(saved.capture());
-    // The object passed to save() is the detached original; only the returned managed copy is
-    // advanced and persisted.
-    assertThat(saved.getValue().getState()).isEqualTo(WorkflowState.CREATED);
+    // The native insert participates in the caller's transaction and leaves the row in CREATED; the
+    // idempotency helper re-fetches the managed row, which the start flow advances to RUNNING.
+    verify(instanceRepository)
+        .insertIfAbsent(
+            any(),
+            eq(tenantId),
+            eq(definition.getId()),
+            eq(definition.getCurrentVersion()),
+            eq(WorkflowState.CREATED.name()),
+            any(),
+            any());
   }
 
   @Test
@@ -180,8 +209,7 @@ class WorkflowEngineServiceTest {
     definition.publish(1);
     when(workflowDefinitionService.getPublished(tenantId, workflowDefinitionId))
         .thenReturn(definition);
-    when(instanceRepository.save(any(WorkflowInstance.class)))
-        .thenAnswer(inv -> inv.getArgument(0));
+    stubCreatedInstance(definition);
     org.mockito.Mockito.doThrow(
             new AwapException(
                 ErrorCode.QUOTA_EXCEEDED,
@@ -586,7 +614,9 @@ class WorkflowEngineServiceTest {
         .thenReturn(Optional.of(existing));
 
     WorkflowInstanceResponse response =
-        service.start(tenantId, new StartWorkflowRequest(workflowDefinitionId, "key-1", "{}"));
+        service
+            .start(tenantId, new StartWorkflowRequest(workflowDefinitionId, "key-1", "{}"))
+            .instance();
 
     assertThat(response.state()).isEqualTo("RUNNING");
     verify(instanceRepository).findByTenantIdAndIdempotencyKey(tenantId, "key-1");
@@ -601,7 +631,9 @@ class WorkflowEngineServiceTest {
         .thenReturn(Optional.of(existing));
 
     WorkflowInstanceResponse response =
-        service.start(tenantId, new StartWorkflowRequest(workflowDefinitionId, "key-1", null));
+        service
+            .start(tenantId, new StartWorkflowRequest(workflowDefinitionId, "key-1", null))
+            .instance();
 
     assertThat(response.state()).isEqualTo("RUNNING");
   }
@@ -640,5 +672,49 @@ class WorkflowEngineServiceTest {
                     tenantId, new StartWorkflowRequest(workflowDefinitionId, "key-1", "{\"b\":2}")))
         .isInstanceOf(AwapException.class)
         .satisfies(ex -> assertThat(((AwapException) ex).status()).isEqualTo(HttpStatus.CONFLICT));
+  }
+
+  @Test
+  void startReplaysTheWinnerWhenTheInsertCollides() {
+    WorkflowDefinition definition = new WorkflowDefinition(tenantId, "Approval flow", null);
+    definition.publish(1);
+    UUID definitionId = definition.getId();
+    when(workflowDefinitionService.getPublished(tenantId, definitionId)).thenReturn(definition);
+    WorkflowInstance winner =
+        new WorkflowInstance(tenantId, definitionId, 1, WorkflowState.RUNNING, "key-1", "{}");
+    // The initial lookup misses; the conditional insert then reports zero rows and the re-read
+    // finds the committed winner.
+    when(instanceRepository.findByTenantIdAndIdempotencyKey(tenantId, "key-1"))
+        .thenReturn(Optional.empty(), Optional.of(winner));
+    when(instanceRepository.insertIfAbsent(
+            any(), any(), any(), anyInt(), anyString(), any(), any()))
+        .thenReturn(0);
+
+    WorkflowInstanceResponse response =
+        service.start(tenantId, new StartWorkflowRequest(definitionId, "key-1", "{}")).instance();
+
+    assertThat(response.id()).isEqualTo(winner.getId());
+    assertThat(response.state()).isEqualTo("RUNNING");
+    verify(usageMeteringService, never()).reserve(any(), any(), anyLong(), anyString());
+  }
+
+  @Test
+  void startFailsWhenTheInsertedInstanceCannotBeRefetched() {
+    WorkflowDefinition definition = new WorkflowDefinition(tenantId, "Approval flow", null);
+    definition.publish(1);
+    when(workflowDefinitionService.getPublished(tenantId, workflowDefinitionId))
+        .thenReturn(definition);
+    when(instanceRepository.insertIfAbsent(
+            any(), any(), any(), anyInt(), anyString(), any(), any()))
+        .thenReturn(1);
+    when(instanceRepository.findByIdAndTenantIdAndDeletedFalse(any(), eq(tenantId)))
+        .thenReturn(Optional.empty());
+
+    assertThatThrownBy(
+            () ->
+                service.start(tenantId, new StartWorkflowRequest(workflowDefinitionId, null, "{}")))
+        .isInstanceOfSatisfying(
+            AwapException.class,
+            ex -> assertThat(ex.errorCode()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND));
   }
 }

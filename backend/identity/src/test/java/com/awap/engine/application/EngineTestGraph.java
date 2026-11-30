@@ -12,6 +12,7 @@ import com.awap.usage.application.UsageMeteringService;
 import com.awap.workflow.application.SpelExpressionService;
 import com.awap.workflow.application.WorkflowDefinitionService;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 /**
  * Builds the real engine object graph for unit tests, mirroring the Spring wiring without starting
@@ -67,6 +68,9 @@ final class EngineTestGraph {
             nodeExecutionRepository, configReader, runtime, NodeHandlerRegistry.standard());
     callbacks.setNodeExecutor(nodeExecutor);
     EngineMapper mapper = new EngineMapperImpl();
+    WorkflowStartIdempotency idempotency =
+        new WorkflowStartIdempotency(
+            instanceRepository, mapper, new IdempotencyRaceMetrics(new SimpleMeterRegistry()));
     WorkflowStartService startService =
         new WorkflowStartService(
             instanceRepository,
@@ -75,7 +79,8 @@ final class EngineTestGraph {
             usageMeteringService,
             mapper,
             configReader,
-            objectMapper);
+            objectMapper,
+            idempotency);
     callbacks.setStartService(startService);
     WorkflowTransitionService transitionService =
         new WorkflowTransitionService(
