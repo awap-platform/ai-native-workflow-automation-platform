@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpInputMessage;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -71,5 +72,37 @@ class GlobalExceptionHandlerTest {
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
     assertThat(response.getBody().code()).isEqualTo(ErrorCode.GENERIC_INTERNAL_ERROR.code());
+  }
+
+  @Test
+  void mapsIntegrityViolationToConflictWithoutLeakingTheSqlMessage() {
+    HttpServletRequest request = mock(HttpServletRequest.class);
+    when(request.getRequestURI()).thenReturn("/api/v1/workflow-instances");
+
+    DataIntegrityViolationException ex =
+        new DataIntegrityViolationException(
+            "could not execute statement; SQL [insert into workflow_instances (tenant_id,"
+                + " idempotency_key) values (?, ?)] constraint [uq_workflow_instances_idempotency]");
+
+    ResponseEntity<ProblemDetails> response = handler.handleIntegrityViolation(ex, request);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    assertThat(response.getBody().code()).isEqualTo(ErrorCode.RESOURCE_CONFLICT.code());
+    assertThat(response.getBody().detail()).isEqualTo("The request conflicts with existing data.");
+    assertThat(response.getBody().detail()).doesNotContain("workflow_instances");
+  }
+
+  @Test
+  void mapsIntegrityViolationWithNullCauseWithoutNpe() {
+    HttpServletRequest request = mock(HttpServletRequest.class);
+    when(request.getRequestURI()).thenReturn("/api/v1/anything");
+
+    DataIntegrityViolationException ex = new DataIntegrityViolationException("boom", null);
+
+    ResponseEntity<ProblemDetails> response = handler.handleIntegrityViolation(ex, request);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    assertThat(response.getBody().code()).isEqualTo(ErrorCode.RESOURCE_CONFLICT.code());
+    assertThat(response.getBody().detail()).isEqualTo("The request conflicts with existing data.");
   }
 }

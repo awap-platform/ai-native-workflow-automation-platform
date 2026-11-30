@@ -242,6 +242,10 @@
       "source": "SagaMetrics (awap.saga.duration timer, tagged by terminal status)"
     },
     {
+      "name": "awap_idempotency_races_total",
+      "source": "IdempotencyRaceMetrics (awap.idempotency.races counter, tagged by outcome)"
+    },
+    {
       "name": "awap_ai_request_duration_seconds",
       "source": "AiLatencyMetrics (awap.ai.request.duration timer, tagged tier/action/outcome/cache/tenant)"
     },

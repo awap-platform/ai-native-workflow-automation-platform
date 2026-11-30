@@ -2,12 +2,17 @@ package com.awap.engine.interfaces.api;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.awap.engine.application.WorkflowEngineService;
+import com.awap.engine.application.WorkflowStartResult;
+import com.awap.engine.interfaces.dto.StartWorkflowRequest;
+import com.awap.engine.interfaces.dto.WorkflowInstanceResponse;
 import com.awap.identity.IdentityApplication;
 import com.awap.identity.infrastructure.security.TenantContext;
 import java.util.List;
@@ -17,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -55,5 +61,62 @@ class WorkflowInstanceControllerWebMvcTest {
   @Test
   void listUnauthenticatedReturns401() throws Exception {
     mockMvc.perform(get("/api/v1/workflow-instances")).andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void startReturnsCreatedForANewInstance() throws Exception {
+    UUID definitionId = UUID.randomUUID();
+    when(engineService.start(any(UUID.class), any(StartWorkflowRequest.class)))
+        .thenReturn(
+            WorkflowStartResult.created(
+                new WorkflowInstanceResponse(
+                    UUID.randomUUID(),
+                    UUID.randomUUID(),
+                    definitionId,
+                    1,
+                    "STARTED",
+                    "{}",
+                    null,
+                    null,
+                    null,
+                    null)));
+    mockMvc
+        .perform(
+            post("/api/v1/workflow-instances")
+                .with(user("u").authorities(new SimpleGrantedAuthority("INSTANCE_MANAGE")))
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"workflowDefinitionId\":\"" + definitionId + "\"}"))
+        .andExpect(status().isCreated());
+  }
+
+  @Test
+  void startReturnsOkForAReplayedInstance() throws Exception {
+    UUID definitionId = UUID.randomUUID();
+    when(engineService.start(any(UUID.class), any(StartWorkflowRequest.class)))
+        .thenReturn(
+            WorkflowStartResult.replayed(
+                new WorkflowInstanceResponse(
+                    UUID.randomUUID(),
+                    UUID.randomUUID(),
+                    definitionId,
+                    1,
+                    "RUNNING",
+                    "{}",
+                    "key-1",
+                    null,
+                    null,
+                    null)));
+    mockMvc
+        .perform(
+            post("/api/v1/workflow-instances")
+                .with(user("u").authorities(new SimpleGrantedAuthority("INSTANCE_MANAGE")))
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"workflowDefinitionId\":\""
+                        + definitionId
+                        + "\",\"idempotencyKey\":\"key-1\",\"contextJson\":\"{}\"}"))
+        .andExpect(status().isOk());
   }
 }

@@ -5,6 +5,7 @@ import java.net.URI;
 import java.time.Instant;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -64,6 +65,24 @@ public class GlobalExceptionHandler {
             "An unexpected error occurred.",
             request.getRequestURI());
     return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(body);
+  }
+
+  /**
+   * Maps a database integrity violation (for example the loser of a concurrent unique-constraint
+   * race) to a {@code 409} with a generic message. The database message is never exposed: it can
+   * contain column names and values (issue #411).
+   */
+  @ExceptionHandler(DataIntegrityViolationException.class)
+  public ResponseEntity<ProblemDetails> handleIntegrityViolation(
+      DataIntegrityViolationException ex, HttpServletRequest request) {
+    LOGGER.warn("Integrity violation on {}", request.getRequestURI());
+    ProblemDetails body =
+        build(
+            ErrorCode.RESOURCE_CONFLICT,
+            HttpStatus.CONFLICT,
+            "The request conflicts with existing data.",
+            request.getRequestURI());
+    return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
   }
 
   private ProblemDetails build(ErrorCode code, HttpStatus status, String detail, String instance) {

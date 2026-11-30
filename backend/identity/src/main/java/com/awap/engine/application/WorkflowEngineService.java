@@ -61,7 +61,7 @@ public class WorkflowEngineService {
   }
 
   @Transactional
-  public WorkflowInstanceResponse start(UUID tenantId, StartWorkflowRequest request) {
+  public WorkflowStartResult start(UUID tenantId, StartWorkflowRequest request) {
     return startService.start(callbacks, nodeExecutor, tenantId, request);
   }
 

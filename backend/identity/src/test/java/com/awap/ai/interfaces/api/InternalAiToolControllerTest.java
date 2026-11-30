@@ -18,6 +18,7 @@ import com.awap.common.api.AwapException;
 import com.awap.common.knowledge.KnowledgeSearchService;
 import com.awap.engine.application.OutboxEventPublisher;
 import com.awap.engine.application.WorkflowEngineService;
+import com.awap.engine.application.WorkflowStartResult;
 import com.awap.engine.interfaces.dto.StartWorkflowRequest;
 import com.awap.engine.interfaces.dto.WorkflowInstanceResponse;
 import com.awap.identity.domain.Role;
@@ -125,8 +126,18 @@ class InternalAiToolControllerTest {
     UUID instanceId = UUID.randomUUID();
     when(engine.start(eq(tenantId), any(StartWorkflowRequest.class)))
         .thenReturn(
-            new WorkflowInstanceResponse(
-                instanceId, tenantId, workflowId, 3, "RUNNING", "{}", "key-1", null, null, null));
+            WorkflowStartResult.created(
+                new WorkflowInstanceResponse(
+                    instanceId,
+                    tenantId,
+                    workflowId,
+                    3,
+                    "RUNNING",
+                    "{}",
+                    "key-1",
+                    null,
+                    null,
+                    null)));
 
     Map<String, Object> result =
         controller.createWorkflowInstance(
@@ -456,17 +467,18 @@ class InternalAiToolControllerTest {
     when(definitions.list(tenantId)).thenReturn(List.of());
     when(engine.start(eq(tenantId), any(StartWorkflowRequest.class)))
         .thenReturn(
-            new WorkflowInstanceResponse(
-                instanceId,
-                tenantId,
-                UUID.randomUUID(),
-                1,
-                "RUNNING",
-                "{}",
-                null,
-                null,
-                null,
-                null));
+            WorkflowStartResult.created(
+                new WorkflowInstanceResponse(
+                    instanceId,
+                    tenantId,
+                    UUID.randomUUID(),
+                    1,
+                    "RUNNING",
+                    "{}",
+                    null,
+                    null,
+                    null,
+                    null)));
     when(tasks.listMine(tenantId, userId)).thenReturn(List.of());
     when(tasks.complete(tenantId, taskId, userId, Role.TENANT_ADMIN.name())).thenReturn(task());
     when(tasks.assign(

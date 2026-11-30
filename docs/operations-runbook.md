@@ -1467,6 +1467,27 @@ When readiness flaps:
 Do not "fix" a readiness flap by pointing liveness at the aggregate health endpoint or by removing
 the dependency from the group; scale/repair the dependency instead.
 
+## O38 — Idempotent workflow-start race (issue #411)
+
+Trigger: `AwapIdempotencyRaceErrors`.
+
+`awap_idempotency_races_total` counts workflow starts that collided on the `(tenant_id,
+idempotency_key)` unique constraint, tagged by `outcome`:
+
+- `replayed` — the losing start replayed the committed winner because the payload matched.
+- `conflict` — the losing start reused the key with a different workflow or context and was
+  rejected with a 409.
+- `error` — the collision was not an idempotency reuse (blank key or a different unique index), so
+  the request was rejected. A non-zero count is unexpected.
+
+When `AwapIdempotencyRaceErrors` fires:
+
+1. Confirm the unexpected outcome with `sum(awap_idempotency_races_total{outcome="error"})`.
+2. Search the backend logs for "A workflow start collided on a non-idempotency constraint."
+3. Check the `workflow_instances` unique constraints for a new index the idempotency resolver does
+   not account for, and confirm clients are not sending blank `Idempotency-Key`s on starts that
+   collide on another index.
+
 ## RUM vitals alerts
 
 Trigger: `AwapRumLcpP75Slow`, `AwapRumLcpP75Critical`, `AwapRumInpP75Slow`, `AwapRumClsP75High`,

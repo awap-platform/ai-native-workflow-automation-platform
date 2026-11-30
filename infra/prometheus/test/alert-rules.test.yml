@@ -275,6 +275,33 @@ tests:
               description: "Long-running Copilot jobs wait above the 5s queue budget; check runner saturation and provider capacity."
               runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o34--ai-latency-and-async-jobs-issue-290"
 
+  # ---------------------------------------------------------------- idempotency race errors (#411)
+  # A start collided on a non-idempotency constraint, so the error outcome is non-zero.
+  - interval: 1m
+    input_series:
+      - series: 'awap_idempotency_races_total{outcome="error"}'
+        values: '0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AwapIdempotencyRaceErrors
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "Workflow start collided on a non-idempotency constraint"
+              description: "1 workflow start(s) hit an integrity violation the idempotency replay could not resolve in 10 minutes; check the workflow_instances unique constraints and client idempotency keys."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o38--idempotent-workflow-start-race-issue-411"
+
+  # A flat error counter stays below the threshold -> no alert.
+  - interval: 1m
+    input_series:
+      - series: 'awap_idempotency_races_total{outcome="error"}'
+        values: '0+0x25'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AwapIdempotencyRaceErrors
+        exp_alerts: []
+
   # ---------------------------------------------------------------- missing scrape series (#409)
   # The target disappeared entirely, so `up` has no series; absent_over_time must still fire.
   - interval: 1m
