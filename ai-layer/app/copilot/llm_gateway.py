@@ -13,6 +13,7 @@ fail-closed: the caller receives `LlmUnavailable` rather than an unaudited answe
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import threading
 import time
@@ -23,6 +24,8 @@ from datetime import UTC, datetime
 from typing import Protocol
 
 from app.copilot.metrics import CopilotMetrics
+from app.copilot.shared_state import SharedState, StateStoreUnavailable
+from app.copilot.usage import LlmUsage
 
 
 class LlmError(RuntimeError):
@@ -47,19 +50,6 @@ class LlmUnavailable(LlmError):
 
 class LlmClientProtocol(Protocol):
     async def complete(self, prompt: str, user_message: str, model: str) -> str | None: ...
-
-
-@dataclass(frozen=True)
-class LlmUsage:
-    tenant_id: str
-    request_key: str
-    prompt_hash: str
-    model: str
-    prompt_tokens: int
-    completion_tokens: int
-    cost_micros: int
-    cached: bool
-    fallback_reason: str | None
 
 
 @dataclass(frozen=True)
@@ -188,6 +178,7 @@ class LlmGateway:
         max_output_tokens: int = 1_024,
         store: UsageStore | None = None,
         clock: Callable[[], datetime] | None = None,
+        shared: SharedState | None = None,
     ) -> None:
         self.primary = primary
         self.fallback = fallback
@@ -196,10 +187,23 @@ class LlmGateway:
         self.per_minute_limit = per_minute_limit if per_minute_limit > 0 else None
         self.cost_micros_per_token = max(0, cost_micros_per_token)
         self.max_output_tokens = max(1, max_output_tokens)
-        self.cache = (
-            TenantLlmCache(cache_ttl_seconds, cache_max_entries) if cache_ttl_seconds > 0 else None
-        )
-        self.store = store or InMemoryUsageStore()
+        self.shared = shared
+        self._budget = shared.budget if shared is not None else None
+        self._rate = shared.rate if shared is not None else None
+        if shared is not None and shared.cache is not None:
+            self.cache = shared.cache
+        else:
+            self.cache = (
+                TenantLlmCache(cache_ttl_seconds, cache_max_entries)
+                if cache_ttl_seconds > 0
+                else None
+            )
+        if store is not None:
+            self.store = store
+        elif shared is not None and shared.usage is not None:
+            self.store = shared.usage
+        else:
+            self.store = InMemoryUsageStore()
         self._clock = clock or (lambda: datetime.now(UTC))
         self._lock = threading.Lock()
         self._states: dict[str, _TenantState] = {}
@@ -224,10 +228,18 @@ class LlmGateway:
             if existing is not None:
                 self.metrics.increment("copilot.llm.idempotent.hit")
                 return replace(existing, cached=True)
+            if self.shared is not None:
+                replayed = self._claim_or_replay(tenant_id, request_key)
+                if replayed is not None:
+                    self.metrics.increment("copilot.llm.idempotent.hit")
+                    return replayed
 
         cache_key = self._cache_key(tenant_id, prompt_hash, effective_model, user_message)
         if self.cache is not None:
-            cached_text = self.cache.get(cache_key)
+            try:
+                cached_text = self.cache.get(cache_key)
+            except StateStoreUnavailable:
+                cached_text = None
             if cached_text is not None:
                 usage = self._usage(
                     tenant_id, request_key, prompt_hash, effective_model, 0, 0, 0, True, None
@@ -237,21 +249,35 @@ class LlmGateway:
 
         estimated = prompt_tokens + self.max_output_tokens
         now = self._clock()
-        with self._lock:
-            self._admit(tenant_id, estimated, now)
+        try:
+            with self._lock:
+                self._admit(tenant_id, estimated, now)
+        except StateStoreUnavailable as ex:
+            self._state_unavailable()
+            raise LlmUnavailable("LLM state store is unavailable.", 30) from ex
 
         try:
             text, provider, reason = await self._invoke(prompt, user_message, effective_model)
         except LlmUnavailable:
-            with self._lock:
-                self._release(tenant_id, estimated, now)
+            if request_key and self.shared is not None:
+                self._release_claim(tenant_id, request_key)
+            try:
+                with self._lock:
+                    self._release(tenant_id, estimated, now)
+            except StateStoreUnavailable as ex:
+                self._state_unavailable()
+                raise LlmUnavailable("LLM state store is unavailable.", 30) from ex
             self.metrics.increment("copilot.llm.calls", 1)
             self.metrics.increment("copilot.llm.failures")
             raise
 
         completion_tokens = estimate_tokens(text or "")
-        with self._lock:
-            self._settle(tenant_id, estimated, completion_tokens, now)
+        try:
+            with self._lock:
+                self._settle(tenant_id, estimated, completion_tokens, now)
+        except StateStoreUnavailable as ex:
+            self._state_unavailable()
+            raise LlmUnavailable("LLM state store is unavailable.", 30) from ex
         cost_micros = (prompt_tokens + completion_tokens) * self.cost_micros_per_token
         usage = self._usage(
             tenant_id,
@@ -279,11 +305,16 @@ class LlmGateway:
         if reason is not None:
             self.metrics.increment(f"copilot.llm.fallback.{reason}")
         if text and self.cache is not None:
-            self.cache.put(cache_key, text)
+            try:
+                self.cache.put(cache_key, text)
+            except StateStoreUnavailable:
+                pass
         result = LlmResult(text, provider, effective_model, False, reason, usage)
         if request_key:
             with self._lock:
                 self._completed[usage_key] = result
+            if self.shared is not None:
+                self._store_replay(tenant_id, request_key, result)
         return result
 
     async def _invoke(
@@ -317,6 +348,24 @@ class LlmGateway:
         return fallback_text, fallback_id, reason or "empty"
 
     def _admit(self, tenant_id: str, tokens: int, now: datetime) -> None:
+        if self._rate is not None:
+            allowed, retry_after = self._rate.acquire(tenant_id, self.per_minute_limit, now)
+            if not allowed:
+                self.metrics.increment("copilot.llm.rate.rejected")
+                raise LlmRateLimited(
+                    "The tenant exceeded the Copilot request rate limit.", retry_after
+                )
+        if self._budget is not None:
+            if self.monthly_budget_tokens is None:
+                return
+            _, admitted = self._budget.reserve(tenant_id, tokens, self.monthly_budget_tokens, now)
+            if not admitted:
+                self.metrics.increment("copilot.llm.budget.rejected")
+                raise LlmBudgetExceeded(
+                    "The tenant's monthly AI token budget is exhausted.",
+                    self._seconds_to_next_month(now),
+                )
+            return
         state = self._state(tenant_id, now)
         self._rate_limit(state, now)
         if self.monthly_budget_tokens is not None:
@@ -351,11 +400,17 @@ class LlmGateway:
     def _settle(self, tenant_id: str, estimated: int, actual: int, now: datetime) -> None:
         if self.monthly_budget_tokens is None:
             return
+        if self._budget is not None:
+            self._budget.settle(tenant_id, estimated, actual, now)
+            return
         state = self._state(tenant_id, now)
         state.used_tokens = max(0, state.used_tokens - estimated + actual)
 
     def _release(self, tenant_id: str, estimated: int, now: datetime) -> None:
         if self.monthly_budget_tokens is None:
+            return
+        if self._budget is not None:
+            self._budget.release(tenant_id, estimated, now)
             return
         state = self._state(tenant_id, now)
         state.used_tokens = max(0, state.used_tokens - estimated)
@@ -368,9 +423,12 @@ class LlmGateway:
         an unlimited value.
         """
         now = self._clock()
-        with self._lock:
-            state = self._state(tenant_id, now)
-            used = state.used_tokens
+        if self._budget is not None:
+            used = self._budget.used(tenant_id, now)
+        else:
+            with self._lock:
+                state = self._state(tenant_id, now)
+                used = state.used_tokens
         if self.monthly_budget_tokens is None:
             return {
                 "monthly_budget_tokens": None,
@@ -382,6 +440,90 @@ class LlmGateway:
             "used_tokens": used,
             "remaining_tokens": max(0, self.monthly_budget_tokens - used),
         }
+
+    def _claim_key(self, tenant_id: str, request_key: str) -> str:
+        digest = hashlib.sha256(request_key.encode("utf-8")).hexdigest()
+        return f"awap:llm:result:{tenant_id}:{digest}"
+
+    def _claim_or_replay(self, tenant_id: str, request_key: str) -> LlmResult | None:
+        assert self.shared is not None
+        key = self._claim_key(tenant_id, request_key)
+        claimed = self.shared.state.execute(
+            lambda client: client.set(key, "pending", nx=True, ex=900)
+        )
+        if claimed:
+            return None
+        raw = self.shared.state.execute(lambda client: client.get(key))
+        if raw is not None and raw != "pending":
+            return self._replay_result(str(raw))
+        raise LlmUnavailable("A duplicate request is already in progress.", 1)
+
+    def _release_claim(self, tenant_id: str, request_key: str) -> None:
+        if self.shared is None:
+            return
+        try:
+            self.shared.state.execute(
+                lambda client: client.delete(self._claim_key(tenant_id, request_key))
+            )
+        except StateStoreUnavailable:
+            pass
+
+    def _store_replay(self, tenant_id: str, request_key: str, result: LlmResult) -> None:
+        if self.shared is None:
+            return
+        usage = result.usage
+        payload = json.dumps(
+            {
+                "text": result.text,
+                "provider": result.provider,
+                "model": result.model,
+                "fallback_reason": result.fallback_reason,
+                "usage": {
+                    "tenant_id": usage.tenant_id,
+                    "request_key": usage.request_key,
+                    "prompt_hash": usage.prompt_hash,
+                    "model": usage.model,
+                    "prompt_tokens": usage.prompt_tokens,
+                    "completion_tokens": usage.completion_tokens,
+                    "cost_micros": usage.cost_micros,
+                    "cached": usage.cached,
+                    "fallback_reason": usage.fallback_reason,
+                    "occurred_at": usage.occurred_at.isoformat(),
+                },
+            },
+            sort_keys=True,
+        )
+        self.shared.state.execute(
+            lambda client: client.set(self._claim_key(tenant_id, request_key), payload, ex=900)
+        )
+
+    @staticmethod
+    def _replay_result(raw: str) -> LlmResult:
+        payload = json.loads(raw)
+        data = payload["usage"]
+        usage = LlmUsage(
+            tenant_id=data["tenant_id"],
+            request_key=data["request_key"],
+            prompt_hash=data["prompt_hash"],
+            model=data["model"],
+            prompt_tokens=int(data["prompt_tokens"]),
+            completion_tokens=int(data["completion_tokens"]),
+            cost_micros=int(data["cost_micros"]),
+            cached=True,
+            fallback_reason=data.get("fallback_reason"),
+            occurred_at=datetime.fromisoformat(data["occurred_at"]),
+        )
+        return LlmResult(
+            payload.get("text"),
+            payload["provider"],
+            payload["model"],
+            True,
+            payload.get("fallback_reason"),
+            usage,
+        )
+
+    def _state_unavailable(self) -> None:
+        self.metrics.increment("copilot.llm.store.unavailable")
 
     @staticmethod
     def _seconds_to_next_month(now: datetime) -> int:

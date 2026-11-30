@@ -1,9 +1,9 @@
-"""Small dependency-free metrics registry for the copilot.
+"""Copilot metrics: the JSON projection plus Prometheus counters (issue #290/#408).
 
-Counters are exposed on ``/api/v1/copilot/metrics`` for local debugging. Latency observations are
-kept in a bounded per-metric reservoir so the async job path and the synchronous API can report
-p50/p95/p99 without adding a Prometheus client dependency (issue #290). Platform Prometheus remains
-the production source of truth.
+Counters are exposed on ``/api/v1/copilot/metrics`` for local debugging and mirrored into
+``prometheus_client`` metrics served from ``/metrics``. Latency observations keep a bounded
+per-metric reservoir for the JSON projection; Prometheus aggregates the same observations across
+replicas, so percentile samples are no longer process-local in production.
 """
 
 from __future__ import annotations
@@ -11,6 +11,8 @@ from __future__ import annotations
 import math
 import threading
 from collections import Counter
+
+from app.copilot import prometheus_metrics
 
 
 def _percentile(sorted_values: list[float], percentile: float) -> float:
@@ -32,8 +34,10 @@ class CopilotMetrics:
     def increment(self, name: str, amount: int = 1) -> None:
         with self._lock:
             self._counters[name] += amount
+        prometheus_metrics.record_increment(name, amount)
 
     def observe(self, name: str, value_ms: float, **tags: str) -> None:
+        prometheus_metrics.record_observation(name, value_ms)
         key = name
         if tags:
             suffix = ",".join(f"{tag}={tags[tag]}" for tag in sorted(tags))

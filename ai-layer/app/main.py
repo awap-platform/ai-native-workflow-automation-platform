@@ -4,12 +4,17 @@ import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from app.api.copilot import router as copilot_router
 from app.api.health import router as health_router
-from app.config import SERVICE_VERSION, validate_security_configuration
+from app.config import (
+    SERVICE_VERSION,
+    validate_security_configuration,
+    validate_state_configuration,
+)
 from app.copilot.agent import build_default_agent
 from app.copilot.llm_gateway import LlmBudgetExceeded, LlmRateLimited, LlmUnavailable
 from app.grpc_server import build_server
@@ -22,6 +27,8 @@ configure_logging()
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     """Start the gRPC transport when `AI_GRPC_PORT` is configured (issue #291)."""
     validate_security_configuration()
+    # Issue #408: refuse per-replica budgets/caches/jobs behind a load balancer.
+    validate_state_configuration()
     grpc_server = None
     port = os.getenv("AI_GRPC_PORT", "").strip()
     if port:
@@ -54,6 +61,12 @@ app.state.copilot_agent = build_default_agent()
 app.add_middleware(CorrelationIdMiddleware)
 app.include_router(health_router, prefix="/api/v1")
 app.include_router(copilot_router, prefix="/api/v1")
+
+
+@app.get("/metrics", include_in_schema=False)
+def prometheus_metrics() -> Response:
+    """Prometheus scrape endpoint (issue #408); the AI layer is network-isolated (#401)."""
+    return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 def _remaining_tokens(request: Request) -> int | None:

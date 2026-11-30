@@ -14,6 +14,7 @@ from typing import Any, TypedDict
 
 import httpx
 
+from app.config import cache_backend
 from app.copilot.guardrails import (
     GuardrailViolation,
     estimate_confidence,
@@ -60,6 +61,7 @@ from app.copilot.proposals import (
 from app.copilot.response_cache import ResponseCache
 from app.copilot.routing import ModelRouter
 from app.copilot.semantic_guardrails import SemanticGuardrailLayer
+from app.copilot.shared_state import RedisResponseCache, build_shared_state
 from app.copilot.tools import ToolRegistry
 
 try:  # pragma: no cover - exercised only when the pinned dependency is installed
@@ -202,6 +204,8 @@ class CopilotAgent:
                 max_entries=int(os.getenv("AI_APPROVAL_PROPOSAL_MAX_ENTRIES", "1000")),
             )
         )
+        shared = build_shared_state()
+        self.shared_state = shared
         self.llm_gateway = llm_gateway or LlmGateway(
             primary=self.llm,
             metrics=self.metrics,
@@ -211,10 +215,15 @@ class CopilotAgent:
             cache_max_entries=int(os.getenv("AI_LLM_CACHE_MAX_ENTRIES", "256")),
             cost_micros_per_token=int(os.getenv("AI_LLM_COST_MICROS_PER_TOKEN", "2")),
             max_output_tokens=int(os.getenv("AI_LLM_MAX_OUTPUT_TOKENS", "1024")),
+            shared=shared,
         )
-        self.cache = response_cache or ResponseCache(
-            ttl_seconds=float(os.getenv("AI_RESPONSE_CACHE_TTL_SECONDS", "30"))
-        )
+        response_cache_ttl = float(os.getenv("AI_RESPONSE_CACHE_TTL_SECONDS", "30"))
+        if response_cache is not None:
+            self.cache = response_cache
+        elif shared is not None and cache_backend() == "redis":
+            self.cache = RedisResponseCache(shared.state, response_cache_ttl)
+        else:
+            self.cache = ResponseCache(ttl_seconds=response_cache_ttl)
         self.confidence_threshold = (
             confidence_threshold
             if confidence_threshold is not None

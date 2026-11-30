@@ -228,6 +228,12 @@ services:
       AI_CONFIDENCE_THRESHOLD: ${AI_CONFIDENCE_THRESHOLD:-0.7}
       AI_COPILOT_LLM_BASE_URL: ${AI_COPILOT_LLM_BASE_URL:-}
       AI_COPILOT_LLM_API_KEY: ${AI_COPILOT_LLM_API_KEY:-}
+      # Issue #408: one shared Redis ledger/cache/job registry for every replica.
+      ENVIRONMENT: ${ENVIRONMENT:-dev}
+      REDIS_URL: redis://redis:6379/0
+      AI_USAGE_STORE: ${AI_USAGE_STORE:-redis}
+      AI_CACHE_BACKEND: ${AI_CACHE_BACKEND:-redis}
+      AI_JOB_STORE: ${AI_JOB_STORE:-redis}
     # Issue #401: the AI layer is only reachable from the backend on the Compose network.
     expose:
       - "8000"
