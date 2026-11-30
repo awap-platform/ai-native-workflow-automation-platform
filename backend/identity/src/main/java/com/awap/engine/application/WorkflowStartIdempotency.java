@@ -10,6 +10,7 @@ import com.awap.engine.interfaces.dto.StartWorkflowRequest;
 import com.awap.workflow.domain.WorkflowDefinition;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -55,15 +56,21 @@ public class WorkflowStartIdempotency {
       UUID tenantId, StartWorkflowRequest request, WorkflowDefinition definition) {
     String idempotencyKey = normalizeIdempotencyKey(request.idempotencyKey());
     UUID id = UUID.randomUUID();
-    int inserted =
-        instanceRepository.insertIfAbsent(
-            id,
-            tenantId,
-            definition.getId(),
-            definition.getCurrentVersion(),
-            WorkflowState.CREATED.name(),
-            request.contextJson(),
-            idempotencyKey);
+    int inserted;
+    try {
+      inserted =
+          instanceRepository.insertIfAbsent(
+              id,
+              tenantId,
+              definition.getId(),
+              definition.getCurrentVersion(),
+              WorkflowState.CREATED.name(),
+              request.contextJson(),
+              idempotencyKey);
+    } catch (DataIntegrityViolationException ex) {
+      metrics.recordError();
+      throw ex;
+    }
     if (inserted == 1) {
       return new StartAttempt(reFetch(tenantId, id), false);
     }

@@ -23,6 +23,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 
 /** Unit coverage for the idempotent-start insert and its collision outcomes (issue #411). */
@@ -170,6 +171,22 @@ class WorkflowStartIdempotencyTest {
             () -> idempotency.insertOrReplay(tenantId, request(definition, null, "{}"), definition))
         .isInstanceOfSatisfying(
             AwapException.class, ex -> assertThat(ex.status()).isEqualTo(HttpStatus.CONFLICT));
+    assertThat(registry.counter("awap.idempotency.races", "outcome", "error").count())
+        .isEqualTo(1.0);
+  }
+
+  @Test
+  void integrityViolationOnTheInsertIsRecordedAndRethrown() {
+    WorkflowDefinition definition = definition();
+    DataIntegrityViolationException failure = new DataIntegrityViolationException("boom");
+    when(instances.insertIfAbsent(any(), any(), any(), anyInt(), anyString(), any(), any()))
+        .thenThrow(failure);
+
+    assertThatThrownBy(
+            () ->
+                idempotency.insertOrReplay(
+                    tenantId, request(definition, "key-1", "{}"), definition))
+        .isSameAs(failure);
     assertThat(registry.counter("awap.idempotency.races", "outcome", "error").count())
         .isEqualTo(1.0);
   }
