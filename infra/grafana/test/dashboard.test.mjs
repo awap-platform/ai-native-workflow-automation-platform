@@ -72,6 +72,22 @@ test("every panel query references a catalogued metric", async () => {
   assert.deepEqual(missing, [], `uncatalogued metrics: ${missing.join(", ")}`);
 });
 
+test("backend panels pin the awap-backend scrape job (issue #409)", async () => {
+  const dashboard = await loadJson(DASHBOARD);
+  const expressions = dashboard.panels
+    .flatMap((panel) => panel.targets)
+    .map((target) => String(target.expr));
+  const backend = expressions.filter(
+    (expression) =>
+      /awap_(?!rum_)/.test(expression) || expression.includes("http_server_requests"),
+  );
+  assert.ok(backend.length > 0, "the dashboard must query backend metrics");
+  const missing = backend.filter(
+    (expression) => !expression.includes('job="awap-backend"'),
+  );
+  assert.deepEqual(missing, [], `panels without the scrape job filter: ${missing.join(" | ")}`);
+});
+
 test("every panel uses the provisioned Prometheus datasource", async () => {
   const dashboard = await loadJson(DASHBOARD);
   for (const panel of dashboard.panels) {

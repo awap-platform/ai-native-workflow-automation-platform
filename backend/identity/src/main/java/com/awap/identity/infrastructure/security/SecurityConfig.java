@@ -103,8 +103,12 @@ public class SecurityConfig {
                   .permitAll();
               // Prometheus cannot present a user token. The endpoint is public only when the
               // operator enables awap.metrics.public (local full stack / in-cluster scrape).
+              // Otherwise even an authenticated user JWT is denied (issue #409): metrics are a
+              // machine surface, never a user-permission surface.
               if (publicMetrics) {
                 auth.requestMatchers("/actuator/prometheus").permitAll();
+              } else {
+                auth.requestMatchers("/actuator/prometheus").denyAll();
               }
               auth.anyRequest().authenticated();
             })

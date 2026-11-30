@@ -1,0 +1,28 @@
+# Production scrape configuration (issue #409). Rendered by the prod overlay as the
+# `awap-prometheus-config` ConfigMap and mounted by the central Prometheus.
+global:
+  scrape_interval: 15s
+  external_labels:
+    env: prod
+
+rule_files:
+  - alert-rules.yml
+  - cdc-alert-rules.yml
+  - rum-alert-rules.yml
+
+scrape_configs:
+  - job_name: awap-backend
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["awap-backend.awap-prod.svc.cluster.local:8080"]
+
+  # Issue #408 exposes these Prometheus counters from the internal-only AI layer.
+  - job_name: awap-ai-layer
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["awap-ai-layer.awap-prod.svc.cluster.local:8000"]
+
+  - job_name: awap-frontend-rum
+    metrics_path: /api/rum/metrics
+    static_configs:
+      - targets: ["awap-frontend.awap-prod.svc.cluster.local:3000"]

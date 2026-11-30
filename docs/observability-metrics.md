@@ -33,7 +33,15 @@ by the dashboard/alert tests in CI.
 | `awap.knowledge.search` | `awap_knowledge_search_total` | `KnowledgeSearchService` | Knowledge search backend (OpenSearch/metadata) | – |
 | `awap.knowledge.index.chunks` | `awap_knowledge_index_chunks_total` | `KnowledgeSearchService` | Indexed knowledge chunks | – |
 | `awap.knowledge.index.failures` | `awap_knowledge_index_failures_total` | `KnowledgeSearchService` | Knowledge indexing failures | – |
+| `awap.ai.llm.calls` | `awap_ai_llm_calls_total` | AI layer `prometheus_metrics` (job `awap-ai-layer`) | – | `AwapAiErrorRateHigh` |
+| `awap.ai.llm.tokens` | `awap_ai_llm_tokens_total` | AI layer `prometheus_metrics` | – | – |
+| `awap.ai.llm.store.unavailable` | `awap_ai_llm_store_unavailable_total` | AI layer `prometheus_metrics` | – | `AwapAiErrorRateHigh` |
 | HTTP observations | `http_server_requests_seconds_count` | Spring Boot | Outbox backlog, relay rate and DLQ (5xx) | `AwapHighErrorRate`, `AwapHighLatency` |
+
+Scrape jobs (issue #409): local Compose uses `job="awap-backend"` (`backend:8080`),
+`job="awap-ai-layer"` (`ai-layer:8000/metrics`) and `job="awap-frontend-rum"`. Production renders
+`infra/k8s/overlays/prod/prometheus.prod.yml` as the `awap-prometheus-config` ConfigMap, with the
+same job names pointing at the `awap-prod` Services and `external_labels: {env: prod}`.
 
 ## Live validation (issue #160)
 

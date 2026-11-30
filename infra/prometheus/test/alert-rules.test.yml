@@ -274,3 +274,28 @@ tests:
               summary: "Async Copilot job queue wait p95 above 5s"
               description: "Long-running Copilot jobs wait above the 5s queue budget; check runner saturation and provider capacity."
               runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o34--ai-latency-and-async-jobs-issue-290"
+
+  # ---------------------------------------------------------------- missing scrape series (#409)
+  # The target disappeared entirely, so `up` has no series; absent_over_time must still fire.
+  - interval: 1m
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: AwapMetricsTargetMissing
+        exp_alerts:
+          - exp_labels:
+              job: awap-backend
+              severity: critical
+            exp_annotations:
+              summary: "AWAP backend metrics target disappeared"
+              description: "No awap-backend scrape series for 5 minutes; dashboards and alerts are blind."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o3--slo-alerts"
+
+  # A healthy target keeps the series present, so the absence alert must stay quiet.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="awap-backend"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: AwapMetricsTargetMissing
+        exp_alerts: []

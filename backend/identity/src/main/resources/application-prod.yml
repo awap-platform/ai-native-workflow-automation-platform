@@ -15,6 +15,11 @@ spring:
     open-in-view: false
 
 awap:
+  metrics:
+    # Issue #409: option B — the Prometheus endpoint stays authenticated for browsers, but is
+    # reachable from the monitoring namespace through NetworkPolicy. The ingress never routes
+    # /actuator/**, so this is never internet-exposed.
+    public: ${AWAP_METRICS_PUBLIC:true}
   kafka:
     enabled: true
   rate-limit:

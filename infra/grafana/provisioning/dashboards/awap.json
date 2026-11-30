@@ -43,12 +43,12 @@
       },
       "targets": [
         {
-          "expr": "sum by (tenant) (rate(awap_workflow_success_total{tenant=~\"$tenant\"}[5m]))",
+          "expr": "sum by (tenant) (rate(awap_workflow_success_total{job=\"awap-backend\",tenant=~\"$tenant\"}[5m]))",
           "legendFormat": "success {{tenant}}",
           "refId": "A"
         },
         {
-          "expr": "sum by (tenant) (rate(awap_workflow_failure_total{tenant=~\"$tenant\"}[5m]))",
+          "expr": "sum by (tenant) (rate(awap_workflow_failure_total{job=\"awap-backend\",tenant=~\"$tenant\"}[5m]))",
           "legendFormat": "failure {{tenant}}",
           "refId": "B"
         }
@@ -87,7 +87,7 @@
       },
       "targets": [
         {
-          "expr": "sum(rate(awap_workflow_failure_total{tenant=~\"$tenant\"}[5m])) / clamp_min(sum(rate(awap_workflow_success_total{tenant=~\"$tenant\"}[5m])) + sum(rate(awap_workflow_failure_total{tenant=~\"$tenant\"}[5m])), 0.001)",
+          "expr": "sum(rate(awap_workflow_failure_total{job=\"awap-backend\",tenant=~\"$tenant\"}[5m])) / clamp_min(sum(rate(awap_workflow_success_total{job=\"awap-backend\",tenant=~\"$tenant\"}[5m])) + sum(rate(awap_workflow_failure_total{job=\"awap-backend\",tenant=~\"$tenant\"}[5m])), 0.001)",
           "legendFormat": "failure ratio",
           "refId": "A"
         }
@@ -124,7 +124,7 @@
       },
       "targets": [
         {
-          "expr": "sum by (tenant) (rate(awap_task_completed_total{tenant=~\"$tenant\"}[5m]))",
+          "expr": "sum by (tenant) (rate(awap_task_completed_total{job=\"awap-backend\",tenant=~\"$tenant\"}[5m]))",
           "legendFormat": "completed {{tenant}}",
           "refId": "A"
         }
@@ -161,7 +161,7 @@
       },
       "targets": [
         {
-          "expr": "sum by (decision) (increase(awap_task_decisions_total[5m]))",
+          "expr": "sum by (decision) (increase(awap_task_decisions_total{job=\"awap-backend\"}[5m]))",
           "legendFormat": "{{decision}}",
           "refId": "A"
         }
@@ -198,7 +198,7 @@
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, sum by (le, tenant) (rate(awap_process_duration_seconds_bucket{tenant=~\"$tenant\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le, tenant) (rate(awap_process_duration_seconds_bucket{job=\"awap-backend\",tenant=~\"$tenant\"}[5m])))",
           "legendFormat": "p95 {{tenant}}",
           "refId": "A"
         }
@@ -235,7 +235,7 @@
       },
       "targets": [
         {
-          "expr": "sum by (tenant) (increase(awap_sla_breaches_total{tenant=~\"$tenant\"}[1h]))",
+          "expr": "sum by (tenant) (increase(awap_sla_breaches_total{job=\"awap-backend\",tenant=~\"$tenant\"}[1h]))",
           "legendFormat": "breaches {{tenant}}",
           "refId": "A"
         }
@@ -272,12 +272,12 @@
       },
       "targets": [
         {
-          "expr": "sum by (result) (rate(awap_notification_deliveries_total{channel=~\"$channel\"}[5m]))",
+          "expr": "sum by (result) (rate(awap_notification_deliveries_total{job=\"awap-backend\",channel=~\"$channel\"}[5m]))",
           "legendFormat": "deliveries {{result}}",
           "refId": "A"
         },
         {
-          "expr": "sum by (channel) (rate(awap_notification_attempts_total{channel=~\"$channel\",result=\"failed\"}[5m]))",
+          "expr": "sum by (channel) (rate(awap_notification_attempts_total{job=\"awap-backend\",channel=~\"$channel\",result=\"failed\"}[5m]))",
           "legendFormat": "failed attempts {{channel}}",
           "refId": "B"
         }
@@ -314,12 +314,12 @@
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, sum by (le, channel) (rate(awap_notification_retry_lag_seconds_bucket{channel=~\"$channel\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le, channel) (rate(awap_notification_retry_lag_seconds_bucket{job=\"awap-backend\",channel=~\"$channel\"}[5m])))",
           "legendFormat": "retry lag p95 {{channel}}",
           "refId": "A"
         },
         {
-          "expr": "histogram_quantile(0.95, sum by (le, channel) (rate(awap_notification_dispatch_latency_seconds_bucket{channel=~\"$channel\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le, channel) (rate(awap_notification_dispatch_latency_seconds_bucket{job=\"awap-backend\",channel=~\"$channel\"}[5m])))",
           "legendFormat": "dispatch p95 {{channel}}",
           "refId": "B"
         }
@@ -356,22 +356,22 @@
       },
       "targets": [
         {
-          "expr": "awap_outbox_pending",
+          "expr": "awap_outbox_pending{job=\"awap-backend\"}",
           "legendFormat": "pending rows",
           "refId": "A"
         },
         {
-          "expr": "sum by (result) (rate(awap_outbox_events_total[5m]))",
+          "expr": "sum by (result) (rate(awap_outbox_events_total{job=\"awap-backend\"}[5m]))",
           "legendFormat": "relay {{result}}",
           "refId": "B"
         },
         {
-          "expr": "sum(rate(http_server_requests_seconds_count{status=~\"5..\"}[5m]))",
+          "expr": "sum(rate(http_server_requests_seconds_count{job=\"awap-backend\",status=~\"5..\"}[5m]))",
           "legendFormat": "http 5xx",
           "refId": "C"
         },
         {
-          "expr": "increase(awap_dlq_messages_total[5m])",
+          "expr": "increase(awap_dlq_messages_total{job=\"awap-backend\"}[5m])",
           "legendFormat": "dlq messages",
           "refId": "D"
         }
@@ -408,17 +408,17 @@
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.50, sum by (le) (rate(awap_ai_request_duration_seconds_bucket{outcome=\"SUCCESS\"}[5m])))",
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(awap_ai_request_duration_seconds_bucket{job=\"awap-backend\",outcome=\"SUCCESS\"}[5m])))",
           "legendFormat": "p50",
           "refId": "A"
         },
         {
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(awap_ai_request_duration_seconds_bucket{outcome=\"SUCCESS\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(awap_ai_request_duration_seconds_bucket{job=\"awap-backend\",outcome=\"SUCCESS\"}[5m])))",
           "legendFormat": "p95",
           "refId": "B"
         },
         {
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(awap_ai_request_duration_seconds_bucket{outcome=\"SUCCESS\"}[5m])))",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(awap_ai_request_duration_seconds_bucket{job=\"awap-backend\",outcome=\"SUCCESS\"}[5m])))",
           "legendFormat": "p99",
           "refId": "C"
         }
@@ -455,7 +455,7 @@
       },
       "targets": [
         {
-          "expr": "sum(rate(awap_ai_request_duration_seconds_count{outcome=~\"ERROR|TIMEOUT\"}[5m])) / clamp_min(sum(rate(awap_ai_request_duration_seconds_count[5m])), 0.001)",
+          "expr": "sum(rate(awap_ai_request_duration_seconds_count{job=\"awap-backend\",outcome=~\"ERROR|TIMEOUT\"}[5m])) / clamp_min(sum(rate(awap_ai_request_duration_seconds_count{job=\"awap-backend\"}[5m])), 0.001)",
           "legendFormat": "AI error ratio",
           "refId": "A"
         }
@@ -492,7 +492,7 @@
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(awap_ai_job_queue_wait_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(awap_ai_job_queue_wait_seconds_bucket{job=\"awap-backend\"}[5m])))",
           "legendFormat": "queue wait p95",
           "refId": "A"
         }

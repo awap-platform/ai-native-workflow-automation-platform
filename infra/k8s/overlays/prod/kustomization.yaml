@@ -12,6 +12,14 @@ images:
   - name: ghcr.io/awap-platform/awap-ai-layer
     newTag: prod
 configMapGenerator:
+  # Issue #409: production scrape config for the central Prometheus. It is rendered as a
+  # ConfigMap so the monitoring stack mounts the same targets/job labels the alerts use.
+  - name: awap-prometheus-config
+    files:
+      - prometheus.prod.yml
+    options:
+      labels:
+        app: prometheus
   - name: awap-feature-flags
     literals:
       - ENVIRONMENT=prod

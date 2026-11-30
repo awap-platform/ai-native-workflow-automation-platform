@@ -161,9 +161,15 @@ export function validateOverlay(env, text, options = {}) {
     ingress?.spec?.tls?.[0]?.secretName === expectation.tlsSecret,
     `ingress TLS secret is ${ingress?.spec?.tls?.[0]?.secretName}, expected ${expectation.tlsSecret}`,
   );
+  const ingressPaths = ingress?.spec?.rules?.[0]?.http?.paths ?? [];
   check(
-    !(ingress?.spec?.rules?.[0]?.http?.paths ?? []).some((path) => path.path === "/ai"),
+    !ingressPaths.some((path) => path.path === "/ai"),
     "ingress exposes /ai; the AI layer must stay internal (issue #401/#406)",
+  );
+  // Issue #409: metrics are scraped in-cluster; /actuator must never be internet-reachable.
+  check(
+    !ingressPaths.some((path) => String(path.path).startsWith("/actuator")),
+    "ingress exposes /actuator; metrics must stay internal (issue #409)",
   );
 
   for (const [name, workload] of Object.entries(WORKLOAD_EXPECTATIONS)) {

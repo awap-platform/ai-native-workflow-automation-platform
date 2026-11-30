@@ -3,6 +3,10 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 
 const CONFIG = new URL("../prometheus.yml", import.meta.url);
+const PROD_CONFIG = new URL(
+  "../../k8s/overlays/prod/prometheus.prod.yml",
+  import.meta.url,
+);
 const ALERT_RULES = new URL("../alert-rules.yml", import.meta.url);
 const COMPOSE = new URL("../../docker-compose.yml", import.meta.url);
 
@@ -15,6 +19,27 @@ test("Prometheus scrapes the backend and the CDC exporter (issue #160)", async (
   assert.match(config, /targets: \["postgres-exporter:9187"\]/);
   assert.match(config, /alert-rules\.yml/);
   assert.match(config, /cdc-alert-rules\.yml/);
+  // Issue #408/#409: the AI layer exposes Prometheus counters at /metrics.
+  assert.match(config, /job_name: awap-ai-layer/);
+  assert.match(config, /metrics_path: \/metrics/);
+  assert.match(config, /targets: \["ai-layer:8000"\]/);
+});
+
+test("the prod overlay renders a scrape config for the central Prometheus (#409)", async () => {
+  const config = await readFile(PROD_CONFIG, "utf8");
+  assert.match(config, /job_name: awap-backend/);
+  assert.match(
+    config,
+    /targets: \["awap-backend\.awap-prod\.svc\.cluster\.local:8080"\]/,
+  );
+  assert.match(config, /job_name: awap-ai-layer/);
+  assert.match(
+    config,
+    /targets: \["awap-ai-layer\.awap-prod\.svc\.cluster\.local:8000"\]/,
+  );
+  assert.match(config, /job_name: awap-frontend-rum/);
+  assert.match(config, /external_labels:/);
+  assert.match(config, /env: prod/);
 });
 
 test("the instance-down alert targets the job Prometheus actually scrapes", async () => {
