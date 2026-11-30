@@ -286,6 +286,7 @@ tests:
         alertname: AwapIdempotencyRaceErrors
         exp_alerts:
           - exp_labels:
+              outcome: error
               severity: warning
             exp_annotations:
               summary: "Workflow start collided on a non-idempotency constraint"
