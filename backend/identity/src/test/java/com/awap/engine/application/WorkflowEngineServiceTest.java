@@ -22,7 +22,6 @@ import com.awap.engine.infrastructure.ExecutionContextRepository;
 import com.awap.engine.infrastructure.ExecutionLogRepository;
 import com.awap.engine.infrastructure.NodeExecutionRepository;
 import com.awap.engine.infrastructure.WorkflowInstanceRepository;
-import com.awap.engine.interfaces.dto.EngineMapperImpl;
 import com.awap.engine.interfaces.dto.StartWorkflowRequest;
 import com.awap.engine.interfaces.dto.WorkflowInstanceResponse;
 import com.awap.identity.infrastructure.UserRepository;
@@ -70,19 +69,20 @@ class WorkflowEngineServiceTest {
   @BeforeEach
   void setUp() {
     service =
-        new WorkflowEngineService(
-            instanceRepository,
-            executionLogRepository,
-            workflowDefinitionService,
-            nodeExecutionRepository,
-            executionContextRepository,
-            taskService,
-            spelExpressionService,
-            new ObjectMapper(),
-            userRepository,
-            outboxEventPublisher,
-            new EngineMapperImpl(),
-            usageMeteringService);
+        EngineTestGraph.build(
+                instanceRepository,
+                executionLogRepository,
+                workflowDefinitionService,
+                nodeExecutionRepository,
+                executionContextRepository,
+                taskService,
+                spelExpressionService,
+                userRepository,
+                outboxEventPublisher,
+                usageMeteringService,
+                null,
+                new ObjectMapper())
+            .facade;
   }
 
   private WorkflowInstance instance(WorkflowState state) {

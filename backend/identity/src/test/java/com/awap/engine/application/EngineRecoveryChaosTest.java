@@ -48,15 +48,11 @@ class EngineRecoveryChaosTest {
   @BeforeEach
   void setUp() {
     instance = new WorkflowInstance(tenantId, definitionId, 1, WorkflowState.RUNNING, null, "{}");
-    executor =
-        new NodeExecutor(
-            executions,
-            definitions,
-            new NodeConfigReader(new ObjectMapper().findAndRegisterModules()),
-            tasks,
-            users,
-            port,
-            webhooks);
+    NodeConfigReader configReader =
+        new NodeConfigReader(new ObjectMapper().findAndRegisterModules());
+    NodeRuntime runtime =
+        new NodeRuntime(definitions, tasks, users, webhooks, null, null, null, null, null, port);
+    executor = new NodeExecutor(executions, configReader, runtime, NodeHandlerRegistry.standard());
     when(executions.save(any(NodeExecution.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
   }

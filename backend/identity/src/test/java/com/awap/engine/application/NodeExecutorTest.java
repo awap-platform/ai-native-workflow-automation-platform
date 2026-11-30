@@ -56,15 +56,23 @@ class NodeExecutorTest {
 
   @BeforeEach
   void setUp() {
-    executor =
-        new NodeExecutor(
-            nodeExecutionRepository,
+    NodeConfigReader configReader =
+        new NodeConfigReader(new ObjectMapper().findAndRegisterModules());
+    NodeRuntime runtime =
+        new NodeRuntime(
             workflowDefinitionService,
-            new NodeConfigReader(new ObjectMapper().findAndRegisterModules()),
             taskService,
             userRepository,
-            port,
-            webhookInvoker);
+            webhookInvoker,
+            null,
+            null,
+            null,
+            null,
+            null,
+            port);
+    executor =
+        new NodeExecutor(
+            nodeExecutionRepository, configReader, runtime, NodeHandlerRegistry.standard());
   }
 
   private WorkflowInstance instance(WorkflowState state) {

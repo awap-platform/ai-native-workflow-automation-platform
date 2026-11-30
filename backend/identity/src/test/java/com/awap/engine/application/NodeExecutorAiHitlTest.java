@@ -48,20 +48,23 @@ class NodeExecutorAiHitlTest {
 
   @BeforeEach
   void setUp() {
-    executor =
-        new NodeExecutor(
-            nodeExecutionRepository,
+    NodeConfigReader configReader =
+        new NodeConfigReader(new ObjectMapper().findAndRegisterModules());
+    NodeRuntime runtime =
+        new NodeRuntime(
             workflowDefinitionService,
-            new NodeConfigReader(new ObjectMapper().findAndRegisterModules()),
             taskService,
             userRepository,
-            port,
             null,
             null,
             null,
             aiNodeService,
             null,
-            outbox);
+            outbox,
+            port);
+    executor =
+        new NodeExecutor(
+            nodeExecutionRepository, configReader, runtime, NodeHandlerRegistry.standard());
   }
 
   @Test

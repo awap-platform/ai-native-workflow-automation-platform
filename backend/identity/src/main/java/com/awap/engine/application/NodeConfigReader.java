@@ -11,11 +11,13 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
 
 /**
  * Pure parser for a workflow node's {@code config_json}. Malformed or missing configuration falls
  * back to safe defaults instead of failing the workflow.
  */
+@Component
 final class NodeConfigReader {
 
   private final ObjectMapper objectMapper;

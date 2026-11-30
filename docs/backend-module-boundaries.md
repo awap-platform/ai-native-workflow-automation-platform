@@ -79,11 +79,27 @@ Issue #371 added `com.awap.task.domain.TaskComment` and
 `com.awap.task.domain.TaskAttachment`, the durable collaboration records behind
 the task activity stream and scan-gated attachment list.
 
+## Engine decomposition (issue #410)
+
+The workflow engine keeps the same package but is split by responsibility:
+[ADR-0016](adr/0016-workflow-engine-decomposition.md) is the decision record.
+
+- `WorkflowEngineService` is a facade with at most eight dependencies and no node-type logic.
+- `WorkflowStartService`, `WorkflowTransitionService` and `WorkflowRecoveryService` own the use
+  cases; they join the facade transaction with `REQUIRED` propagation.
+- `NodeHandler` strategies are resolved by `NodeHandlerRegistry`; every `NodeType` maps to exactly
+  one handler, duplicates fail startup and an unknown type fails closed with
+  `WORKFLOW_INVALID_DEFINITION`.
+- `WorkflowEngineCallbacks` implements `WorkflowEnginePort` (transitions, audit, outbox, saga), so
+  the handlers and `TransitionResolver` never depend on the facade.
+
 ## Enforcement
 
 | Gate | Location | Fails when |
 |---|---|---|
 | Domain has no Spring/JPA machinery | [`ModularArchitectureTest`](../backend/identity/src/test/java/com/awap/architecture/ModularArchitectureTest.java) | A domain class imports a forbidden framework package |
+| Engine constructors stay small | [`EngineDecompositionArchitectureTest`](../backend/identity/src/test/java/com/awap/architecture/EngineDecompositionArchitectureTest.java) | A constructor in `engine.application` declares more than 12 parameters |
+| Engine services are injected, not created | [`EngineDecompositionArchitectureTest`](../backend/identity/src/test/java/com/awap/architecture/EngineDecompositionArchitectureTest.java) | An engine `*Service` calls `new` on another engine `*Service` |
 | JPA exception is narrow and current | [`JpaDomainExceptionTest`](../backend/identity/src/test/java/com/awap/architecture/JpaDomainExceptionTest.java) | An annotated domain class is not named in the exception, an entry is stale, or the review date has passed |
 | Domain does not see outer layers | [`ModularArchitectureTest`](../backend/identity/src/test/java/com/awap/architecture/ModularArchitectureTest.java) | A domain class imports `application`, `infrastructure` or `interfaces` |
 | Rules are not a no-op | [`ArchitectureRuleNegativeTest`](../backend/identity/src/test/java/com/awap/architecture/ArchitectureRuleNegativeTest.java) | A deliberately leaky fixture stops failing the rule |
