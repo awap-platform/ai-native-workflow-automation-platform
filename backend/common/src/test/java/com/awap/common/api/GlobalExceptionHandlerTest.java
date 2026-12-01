@@ -10,6 +10,8 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import jakarta.servlet.http.HttpServletRequest;
+import java.net.URI;
+import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -40,6 +42,21 @@ class GlobalExceptionHandlerTest {
     assertThat(response.getBody().code()).isEqualTo(ErrorCode.TASK_ACCESS_DENIED.code());
     assertThat(response.getBody().detail()).isEqualTo("Not your task.");
     assertThat(response.getBody().errors()).isNull();
+  }
+
+  @Test
+  void convenienceConstructorOmitsFieldErrors() {
+    ProblemDetails details =
+        new ProblemDetails(
+            URI.create("https://awap.dev/errors/AWAP-COMMON-0002"),
+            ErrorCode.VALIDATION_FAILED.defaultTitle(),
+            HttpStatus.BAD_REQUEST.value(),
+            "One or more request fields are invalid.",
+            URI.create("/api/v1/forms"),
+            ErrorCode.VALIDATION_FAILED.code(),
+            Instant.now());
+
+    assertThat(details.errors()).isNull();
   }
 
   @Test
