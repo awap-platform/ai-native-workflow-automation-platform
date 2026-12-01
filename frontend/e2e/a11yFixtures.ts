@@ -6,6 +6,11 @@ import type { Page } from "@playwright/test";
  * The suite runs against deterministic API mocks so every screen can be
  * exercised in both empty and populated states without a backend. The same
  * fixture seeds the session cookies the middleware and RouteGuard require.
+ *
+ * `@axe-core/playwright` is pinned to 4.13.0 in package.json on purpose:
+ * axe-core 4.14 enables stricter default rules (label-content-name-mismatch
+ * and recomputed colour contrast) that flag pre-existing UI. Upgrade the pin
+ * in a dedicated remediation change instead of a lock-file maintenance bump.
  */
 
 const API = "http://localhost:8080";
