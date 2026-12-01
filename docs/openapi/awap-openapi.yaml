@@ -6758,7 +6758,10 @@ components:
           type: string
         instance:
           type: string
-          format: uri
+          # RFC 7807 defines instance as a URI reference, so a relative path such
+          # as /api/v1/tasks is valid. The stricter uri format rejected it once
+          # openapi-request-validator 3.0 started enforcing formats.
+          format: uri-reference
         code:
           type: string
           example: AWAP-COMMON-0003

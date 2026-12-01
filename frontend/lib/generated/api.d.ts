@@ -3018,7 +3018,7 @@ export interface components {
             title: string;
             status: number;
             detail: string;
-            /** Format: uri */
+            /** Format: uri-reference */
             instance?: string;
             /** @example AWAP-COMMON-0003 */
             code?: string;
