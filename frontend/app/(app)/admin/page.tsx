@@ -121,8 +121,8 @@ export default function AdminIdentityPage() {
               </thead>
               <tbody>
                 {usage.data.metrics.map((metric) => (
-                  <tr key={metric.key}>
-                    <td>{metric.key}</td>
+                  <tr key={metric.metric}>
+                    <td>{metric.metric}</td>
                     <td>{metric.total}</td>
                     <td>{metric.limit < 0 ? "Unlimited" : metric.limit}</td>
                     <td>{metric.remaining < 0 ? "Unlimited" : metric.remaining}</td>

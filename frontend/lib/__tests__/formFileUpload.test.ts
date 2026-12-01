@@ -8,14 +8,14 @@ import {
   uploadPercent,
 } from "../formFileUpload";
 
-function document(fileId: string, scanStatus: string | null): DocumentVersionDto {
+function document(fileId: string, scanStatus: DocumentVersionDto["scanStatus"]): DocumentVersionDto {
   return {
     id: `version-${fileId}`,
     fileId,
     version: 1,
     size: 10,
     format: "pdf",
-    status: "ACTIVE",
+    status: "AVAILABLE",
     createdAt: "2026-11-11T00:00:00Z",
     name: "doc.pdf",
     scanStatus,

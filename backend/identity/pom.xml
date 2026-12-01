@@ -240,6 +240,13 @@
             <scope>test</scope>
         </dependency>
         <dependency>
+            <!-- Issue #412: validate real MockMvc responses against the OpenAPI contract. -->
+            <groupId>com.atlassian.oai</groupId>
+            <artifactId>swagger-request-validator-core</artifactId>
+            <version>2.46.1</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.kafka</groupId>
             <artifactId>spring-kafka-test</artifactId>
             <scope>test</scope>

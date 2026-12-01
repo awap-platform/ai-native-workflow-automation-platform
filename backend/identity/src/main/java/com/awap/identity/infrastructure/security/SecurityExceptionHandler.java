@@ -8,6 +8,7 @@ import java.time.Instant;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -30,6 +31,8 @@ public class SecurityExceptionHandler {
             URI.create(request.getRequestURI()),
             ErrorCode.FORBIDDEN.code(),
             Instant.now());
-    return ResponseEntity.status(HttpStatus.FORBIDDEN).body(body);
+    return ResponseEntity.status(HttpStatus.FORBIDDEN)
+        .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+        .body(body);
   }
 }

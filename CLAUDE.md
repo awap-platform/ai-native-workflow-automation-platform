@@ -4,7 +4,7 @@ This document contains the binding rules for all human developers and AI agents 
 
 Rules cannot be violated.
 
-**Document Version:** 2.1.0
+**Document Version:** 2.1.1
 
 **Change Procedure:** This document can only be changed via a PR accompanied by an ADR (Architecture Decision Record). Every change is versioned with semver (MAJOR.MINOR.PATCH).
 
@@ -139,7 +139,9 @@ Breaking changes are prohibited.
 
 API Versioning is mandatory (URI-based: `/api/v1/...`).
 
-The API schema will be the source of the code (OpenAPI first, codegen).
+The API schema will be the source of the code (OpenAPI first, codegen). The enforced workflow
+(committed generated types, drift gate, conformance test and breaking-change check) is defined in
+[`docs/adr/0006-openapi-codegen.md`](docs/adr/0006-openapi-codegen.md).
 
 Contract testing is mandatory.
 

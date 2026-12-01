@@ -537,7 +537,7 @@ export function useCopilotConversation(
             setBudget((previous) => ({
               remaining_tokens: info.remainingTokens ?? 0,
               monthly_budget_tokens: previous?.monthly_budget_tokens ?? null,
-              used_tokens: previous?.used_tokens ?? null,
+              used_tokens: previous?.used_tokens ?? 0,
               estimated_cost_micros: previous?.estimated_cost_micros ?? null,
             }));
           }

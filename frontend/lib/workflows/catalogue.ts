@@ -217,7 +217,7 @@ export function summarizeSaga(saga: SagaDto | null | undefined): SagaSummary | n
   return {
     status: saga.status,
     steps: saga.steps.length,
-    deadLettered: saga.steps.filter((step) => step.status === "DEAD_LETTERED").length,
+    deadLettered: saga.steps.filter((step) => step.status === "DLQ").length,
     compensated: saga.steps.filter((step) => step.status === "COMPENSATED").length,
   };
 }

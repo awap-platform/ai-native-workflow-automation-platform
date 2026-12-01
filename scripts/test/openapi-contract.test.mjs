@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { parse } from "yaml";
+import { parse, stringify } from "yaml";
 
 import {
   collectControllerEndpoints,
@@ -284,4 +287,97 @@ test("checkBreakingChange reads files and returns findings", async () => {
     await checkBreakingChange(fileURLToPath(SPEC), fileURLToPath(SPEC)),
     [],
   );
+});
+
+const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
+
+async function runBreakingChangeCli(base, current) {
+  const dir = await mkdtemp(path.join(tmpdir(), "awap-openapi-breaking-"));
+  const basePath = path.join(dir, "base.yaml");
+  const currentPath = path.join(dir, "current.yaml");
+  try {
+    await writeFile(basePath, stringify(base), "utf8");
+    await writeFile(currentPath, stringify(current), "utf8");
+    const result = spawnSync(
+      process.execPath,
+      [
+        "scripts/openapi-breaking-change.mjs",
+        "--base",
+        basePath,
+        "--current",
+        currentPath,
+      ],
+      { cwd: REPO_ROOT, encoding: "utf8" },
+    );
+    return { status: result.status, stderr: result.stderr ?? "", stdout: result.stdout ?? "" };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+test("a renamed response property fails the breaking-change CLI (T13-N03)", async () => {
+  const base = minimalDocument({
+    "/api/v1/a": {
+      get: {
+        responses: {
+          "200": {
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["id", "name"],
+                  properties: { id: { type: "string" }, name: { type: "string" } },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+  const current = structuredClone(base);
+  current.paths["/api/v1/a"].get.responses["200"].content["application/json"].schema = {
+    type: "object",
+    required: ["identifier", "name"],
+    properties: { identifier: { type: "string" }, name: { type: "string" } },
+  };
+
+  assert.ok(
+    breakingChanges(base, current).includes(
+      "GET /api/v1/a 200.id: response property removed",
+    ),
+  );
+  const result = await runBreakingChangeCli(base, current);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /Breaking OpenAPI changes detected/);
+  assert.match(result.stderr, /id: response property removed/);
+});
+
+test("a changed response property type fails the breaking-change CLI (T13-N03)", async () => {
+  const base = minimalDocument({
+    "/api/v1/a": {
+      get: {
+        responses: {
+          "200": {
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["version"],
+                  properties: { version: { type: "string" } },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+  const current = structuredClone(base);
+  current.paths["/api/v1/a"].get.responses["200"].content["application/json"].schema.properties =
+    { version: { type: "number" } };
+
+  const result = await runBreakingChangeCli(base, current);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /type changed from string to number/);
 });

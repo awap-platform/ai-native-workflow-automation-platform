@@ -5,8 +5,9 @@ info:
   description: >-
     AI-Native Workflow Automation Platform (AWAP) REST API. All mutating
     endpoints accept an `Idempotency-Key` header; a repeated request with the
-    same key returns the previously recorded response. Every endpoint is
-    tenant-scoped via `X-Tenant-Id` (derived from the authenticated session).
+    same key returns the previously recorded response. Login issues HttpOnly
+    access/refresh cookies; tenant scope is derived from the authenticated
+    principal and is never taken from a client-supplied header.
   contact:
     name: AWAP Team
 servers:
@@ -15,6 +16,7 @@ servers:
 
 security:
   - bearerAuth: []
+  - cookieAuth: []
 
 tags:
   - name: Health
@@ -128,6 +130,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MessageResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/auth/refresh:
     post:
@@ -154,6 +164,8 @@ paths:
                 $ref: "#/components/schemas/TokenResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/auth/me:
     get:
@@ -170,6 +182,10 @@ paths:
                 $ref: "#/components/schemas/UserResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/auth/tenants:
     get:
@@ -186,6 +202,12 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/TenantMembershipResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/auth/csrf:
     get:
@@ -208,6 +230,10 @@ paths:
                     type: string
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/tenants:
     post:
@@ -245,6 +271,8 @@ paths:
                 $ref: "#/components/schemas/TenantResponse"
         "409":
           $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/tenants/{id}:
     get:
@@ -263,6 +291,12 @@ paths:
                 $ref: "#/components/schemas/TenantResponse"
         "404":
           $ref: "#/components/responses/NotFound"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/tenants/{id}/limits:
     put:
@@ -292,6 +326,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TenantResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/tenants/{id}/usage:
     get:
@@ -320,6 +362,10 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
 
   /api/v1/tenants/{id}/invitations:
     post:
@@ -349,6 +395,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/InvitationResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/tenant-invitations/{token}/accept:
     post:
@@ -404,6 +458,11 @@ paths:
                     id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
                     slug: acme
                     name: Acme Corporation
+                    plan: FREE
+                    maxUsers: 100
+                    maxWorkflows: 50
+                    maxAiCallsPerMonth: 1000
+                    active: true
         "400":
           $ref: "#/components/responses/BadRequest"
         "409":
@@ -438,6 +497,10 @@ paths:
                     example: UP
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/organizations/companies:
     get:
@@ -454,6 +517,12 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/CompanyResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     post:
       operationId: createCompany
       summary: Create a company
@@ -482,6 +551,10 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "409":
           $ref: "#/components/responses/Conflict"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/organizations/departments:
     get:
@@ -505,6 +578,12 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/DepartmentResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     post:
       operationId: createDepartment
       summary: Create a department
@@ -542,6 +621,10 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/organizations/teams:
     get:
@@ -565,6 +648,12 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/TeamResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     post:
       operationId: createTeam
       summary: Create a team
@@ -598,6 +687,10 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/organizations/positions:
     get:
@@ -614,6 +707,12 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/PositionResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     post:
       operationId: createPosition
       summary: Create a position
@@ -644,6 +743,10 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "409":
           $ref: "#/components/responses/Conflict"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/organizations/positions/{id}/role:
     put:
@@ -690,6 +793,10 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/organizations/users:
     get:
@@ -706,6 +813,12 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/OrgUserResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     post:
       operationId: createOrgUser
       summary: Create an organization user
@@ -749,6 +862,8 @@ paths:
           $ref: "#/components/responses/Conflict"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
 
   /api/v1/organizations/users/{id}/assign:
     post:
@@ -781,6 +896,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OrgUserResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/organizations/tree:
     get:
@@ -797,6 +920,50 @@ paths:
                 type: array
                 items:
                   type: object
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    name:
+                      type: string
+                    departments:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          id:
+                            type: string
+                            format: uuid
+                          name:
+                            type: string
+                          teams:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                id:
+                                  type: string
+                                  format: uuid
+                                name:
+                                  type: string
+                                users:
+                                  type: array
+                                  items:
+                                    type: object
+                                    properties:
+                                      id:
+                                        type: string
+                                        format: uuid
+                                      email:
+                                        type: string
+                                      fullName:
+                                        type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/workflow-definitions:
     get:
@@ -813,6 +980,12 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/WorkflowDefinitionResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     post:
       operationId: createWorkflowDefinition
       summary: Create a workflow definition
@@ -846,6 +1019,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WorkflowDefinitionResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/workflow-definitions/{id}:
     get:
@@ -864,6 +1045,12 @@ paths:
                 $ref: "#/components/schemas/WorkflowDefinitionResponse"
         "404":
           $ref: "#/components/responses/NotFound"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     patch:
       operationId: updateWorkflowDefinitionDraft
       summary: Update an existing draft in place
@@ -906,6 +1093,12 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/workflow-definitions/{id}/publish:
     post:
@@ -922,6 +1115,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WorkflowDefinitionResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/workflow-definitions/{id}/rollback/{version}:
     post:
@@ -943,6 +1144,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WorkflowDefinitionResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/workflow-definitions/{id}/versions:
     get:
@@ -965,6 +1174,12 @@ paths:
                   $ref: "#/components/schemas/WorkflowVersionResponse"
         "404":
           $ref: "#/components/responses/NotFound"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/workflow-definitions/{id}/versions/{version}/archive:
     post:
@@ -982,6 +1197,14 @@ paths:
       responses:
         "204":
           description: Version archived.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/workflow-definitions/validate-expression:
     post:
@@ -1012,6 +1235,10 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/workflow-definitions/bpmn/import:
     post:
@@ -1048,6 +1275,10 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/workflow-definitions/bpmn/export:
     post:
@@ -1077,6 +1308,10 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/workflow-instances:
     get:
@@ -1113,6 +1348,12 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/WorkflowInstanceResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     post:
       operationId: startWorkflowInstance
       summary: Start a workflow instance
@@ -1156,6 +1397,12 @@ paths:
                 $ref: "#/components/schemas/WorkflowInstanceResponse"
         "409":
           $ref: "#/components/responses/Conflict"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/workflow-instances/{id}:
     get:
@@ -1174,6 +1421,12 @@ paths:
                 $ref: "#/components/schemas/WorkflowInstanceResponse"
         "404":
           $ref: "#/components/responses/NotFound"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/workflow-instances/{id}/logs:
     get:
@@ -1192,6 +1445,12 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/ExecutionLogResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/workflow-instances/{id}/nodes/{nodeId}/complete:
     post:
@@ -1222,6 +1481,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WorkflowInstanceResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/workflow-instances/{id}/complete:
     post:
@@ -1238,6 +1505,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WorkflowInstanceResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/workflow-instances/{id}/retry:
     post:
@@ -1254,6 +1529,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WorkflowInstanceResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/workflow-instances/{id}/replay:
     post:
@@ -1303,6 +1586,12 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/workflow-instances/{id}/fail:
     post:
@@ -1319,6 +1608,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WorkflowInstanceResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/workflow-instances/{id}/cancel:
     post:
@@ -1335,6 +1632,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WorkflowInstanceResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/workflow-instances/{id}/pause:
     post:
@@ -1351,6 +1656,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WorkflowInstanceResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/workflow-instances/{id}/resume:
     post:
@@ -1367,6 +1680,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WorkflowInstanceResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/workflow-instances/{id}/saga:
     get:
@@ -1391,6 +1712,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/workflow-instances/{id}/saga/compensate:
     post:
@@ -1418,6 +1741,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/workflow-instances/{id}/saga/steps/{stepId}/retry:
     post:
@@ -1451,6 +1776,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/tasks:
     get:
@@ -1481,6 +1808,10 @@ paths:
                   $ref: "#/components/schemas/TaskResponse"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     post:
       operationId: createTask
       summary: Create a task
@@ -1518,6 +1849,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TaskResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/tasks/mine:
     get:
@@ -1534,6 +1873,12 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/TaskResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/tasks/{id}/comments:
     get:
@@ -1558,6 +1903,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     post:
       operationId: addTaskComment
       summary: Add a task comment
@@ -1601,6 +1948,10 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/tasks/{id}/comments/{commentId}:
     delete:
@@ -1622,6 +1973,10 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/tasks/{id}/attachments:
     get:
@@ -1648,6 +2003,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     post:
       operationId: attachTaskFile
       summary: Link an uploaded document to a task
@@ -1683,6 +2040,10 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/tasks/{id}/activity:
     get:
@@ -1709,6 +2070,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/tasks/{id}/assign:
     post:
@@ -1744,6 +2107,10 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/tasks/{id}/claim:
     post:
@@ -1760,6 +2127,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TaskResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/tasks/{id}/approve:
     post:
@@ -1786,6 +2161,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TaskResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/tasks/{id}/escalate:
     post:
@@ -1821,6 +2204,10 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/tasks/{id}/reject:
     post:
@@ -1847,6 +2234,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TaskResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/tasks/{id}/complete:
     post:
@@ -1872,6 +2267,10 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/forms:
     get:
@@ -1888,6 +2287,12 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/FormDefinitionResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     post:
       operationId: createFormDefinition
       summary: Create a form definition
@@ -1912,6 +2317,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/FormDefinitionResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/forms/{id}:
     get:
@@ -1930,6 +2343,12 @@ paths:
                 $ref: "#/components/schemas/FormDefinitionResponse"
         "404":
           $ref: "#/components/responses/NotFound"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     put:
       operationId: updateFormDefinition
       summary: Update a form definition
@@ -1956,6 +2375,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/FormDefinitionResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/forms/{id}/versions/{version}:
     get:
@@ -1986,6 +2413,12 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/forms/{id}/submissions:
     get:
@@ -2004,6 +2437,12 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/FormSubmissionResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     post:
       operationId: submitForm
       summary: Submit a form
@@ -2044,6 +2483,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/FormSubmissionResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/files:
     post:
@@ -2101,6 +2548,14 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/files/{id}:
     get:
@@ -2151,6 +2606,10 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/workflow-instances/{id}/recover:
     post:
@@ -2167,6 +2626,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WorkflowInstanceResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/documents:
     post:
@@ -2199,6 +2666,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CreateDocumentResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
     get:
       operationId: listDocuments
       summary: List tenant document versions
@@ -2213,6 +2688,12 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/DocumentVersionResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/documents/multipart:
     post:
@@ -2267,6 +2748,10 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/documents/multipart/{uploadId}:
     get:
@@ -2291,6 +2776,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     delete:
       operationId: abortMultipartUpload
       summary: Cancel a resumable upload
@@ -2311,6 +2798,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/documents/multipart/{uploadId}/parts/{partNumber}/url:
     post:
@@ -2340,6 +2829,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/documents/multipart/{uploadId}/parts/{partNumber}:
     post:
@@ -2376,6 +2867,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/documents/multipart/{uploadId}/complete:
     post:
@@ -2422,6 +2915,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/documents/events:
     get:
@@ -2454,6 +2949,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "403":
+          $ref: "#/components/responses/Forbidden"
 
   /api/v1/documents/{fileId}/events:
     get:
@@ -2481,6 +2978,10 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/documents/{fileId}/versions:
     get:
@@ -2504,6 +3005,12 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/DocumentVersionResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/documents/{fileId}/download:
     get:
@@ -2530,6 +3037,10 @@ paths:
                     type: string
         "403":
           $ref: "#/components/responses/Unauthorized"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/documents/{fileId}/retry-scan:
     post:
@@ -2559,6 +3070,10 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/documents/versions/{versionId}/archive:
     post:
@@ -2580,6 +3095,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DocumentVersionResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/documents/versions/{versionId}:
     delete:
@@ -2601,6 +3124,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DocumentVersionResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/notifications:
     get:
@@ -2633,6 +3164,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/notifications/unread-count:
     get:
@@ -2653,6 +3186,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/notifications/suppressions:
     get:
@@ -2675,6 +3210,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/notifications/{id}/read:
     patch:
@@ -2703,6 +3240,10 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/notifications/{id}/unread:
     patch:
@@ -2729,6 +3270,10 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/notification-templates:
     get:
@@ -2756,6 +3301,10 @@ paths:
                   $ref: "#/components/schemas/NotificationTemplateResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     post:
       operationId: createNotificationTemplate
       summary: Create a notification template
@@ -2786,6 +3335,10 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/Conflict"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/notification-templates/preview:
     post:
@@ -2819,6 +3372,12 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/notification-templates/{id}:
     get:
@@ -2839,6 +3398,10 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     put:
       operationId: updateNotificationTemplate
       summary: Save a new template revision
@@ -2874,6 +3437,10 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/notification-templates/{id}/versions:
     get:
@@ -2896,6 +3463,10 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/notification-templates/{id}/archive:
     post:
@@ -2918,6 +3489,12 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/notification-templates/{id}/activate:
     post:
@@ -2938,6 +3515,12 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/analytics/summary:
     get:
@@ -2975,6 +3558,10 @@ paths:
                 $ref: "#/components/schemas/ProblemDetails"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/analytics/dashboard:
     get:
@@ -3140,6 +3727,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/logs/search:
     get:
@@ -3219,6 +3808,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/webhook-deliveries:
     get:
@@ -3269,6 +3860,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/copilot/sessions:
     post:
@@ -3300,6 +3893,12 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
     get:
       operationId: listCopilotSessions
       summary: List persisted Copilot conversations
@@ -3342,6 +3941,10 @@ paths:
                     format: int64
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/copilot/sessions/{id}:
     get:
@@ -3364,6 +3967,10 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     delete:
       operationId: archiveCopilotSession
       summary: Archive a conversation
@@ -3378,6 +3985,12 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/copilot/sessions/{id}/turns:
     post:
@@ -3438,6 +4051,10 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/copilot/sessions/{id}/hitl:
     post:
@@ -3477,6 +4094,12 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/copilot/sessions/{id}/hitl/{hitlId}/decision:
     post:
@@ -3519,6 +4142,10 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/copilot/sessions/{id}/export:
     get:
@@ -3541,6 +4168,10 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/copilot/chat:
     post:
@@ -3576,6 +4207,12 @@ paths:
                 $ref: "#/components/schemas/CopilotResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/copilot/chat/stream:
     post:
@@ -3627,6 +4264,12 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/copilot/tasks:
     get:
@@ -3641,6 +4284,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CopilotResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/copilot/tasks/{taskId}/complete:
     post:
@@ -3676,6 +4325,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CopilotResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/copilot/approvals:
     post:
@@ -3724,6 +4381,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CopilotResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/copilot/knowledge/search:
     post:
@@ -3752,6 +4417,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CopilotResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/copilot/prompts:
     get:
@@ -3768,6 +4441,12 @@ paths:
                 type: array
                 items:
                   type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/copilot/metrics:
     get:
@@ -3782,6 +4461,12 @@ paths:
             application/json:
               schema:
                 type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/copilot/jobs:
     post:
@@ -3827,6 +4512,10 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/copilot/jobs/{jobId}:
     get:
@@ -3851,6 +4540,10 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/copilot/jobs/{jobId}/cancel:
     post:
@@ -3877,6 +4570,12 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/ai/budget:
     get:
@@ -3934,6 +4633,10 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /internal/tools/find_workflow:
     post:
@@ -3953,6 +4656,14 @@ paths:
                 type: array
                 items:
                   type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /internal/tools/find_user:
     post:
@@ -3972,6 +4683,14 @@ paths:
                 type: array
                 items:
                   type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /internal/tools/create_workflow_instance:
     post:
@@ -3989,6 +4708,14 @@ paths:
             application/json:
               schema:
                 type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /internal/tools/query_tasks:
     post:
@@ -4008,6 +4735,14 @@ paths:
                 type: array
                 items:
                   type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /internal/tools/complete_task:
     post:
@@ -4025,6 +4760,14 @@ paths:
             application/json:
               schema:
                 type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /internal/tools/assign_task:
     post:
@@ -4042,6 +4785,14 @@ paths:
             application/json:
               schema:
                 type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /internal/tools/create_approval:
     post:
@@ -4059,6 +4810,14 @@ paths:
             application/json:
               schema:
                 type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /internal/tools/send_notification:
     post:
@@ -4076,6 +4835,14 @@ paths:
             application/json:
               schema:
                 type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /internal/tools/search_documents:
     post:
@@ -4095,6 +4862,14 @@ paths:
                 type: array
                 items:
                   type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /internal/tools/index_document:
     post:
@@ -4112,6 +4887,14 @@ paths:
             application/json:
               schema:
                 type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /internal/tools/get_user:
     post:
@@ -4129,6 +4912,14 @@ paths:
             application/json:
               schema:
                 type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /internal/tools/audit_decision:
     post:
@@ -4146,6 +4937,14 @@ paths:
             application/json:
               schema:
                 type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/admin/identity:
     get:
@@ -4193,22 +4992,74 @@ paths:
                     type: array
                     items:
                       type: object
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        email:
+                          type: string
+                        fullName:
+                          type: string
+                        role:
+                          type: string
+                        deleted:
+                          type: boolean
+                        createdAt:
+                          type: string
+                          format: date-time
                   groups:
                     type: array
                     items:
                       type: object
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        name:
+                          type: string
+                        memberCount:
+                          type: integer
+                          format: int64
                   roles:
                     type: array
                     items:
                       type: object
+                      properties:
+                        name:
+                          type: string
+                        rank:
+                          type: integer
+                        permissions:
+                          type: array
+                          items:
+                            type: string
                   permissions:
                     type: array
                     items:
                       type: object
+                      properties:
+                        name:
+                          type: string
                   invitations:
                     type: array
                     items:
                       type: object
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        email:
+                          type: string
+                        role:
+                          type: string
+                        consumed:
+                          type: boolean
+                        expiresAt:
+                          type: string
+                          format: date-time
+                        createdAt:
+                          type: string
+                          format: date-time
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -4217,6 +5068,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/admin/operate:
     get:
       operationId: getAdminOperate
@@ -4248,18 +5101,69 @@ paths:
                     format: date-time
                   workflows:
                     type: object
+                    properties:
+                      total:
+                        type: integer
+                        format: int64
+                      published:
+                        type: integer
+                        format: int64
+                      draft:
+                        type: integer
+                        format: int64
                   instances:
                     type: object
+                    properties:
+                      total:
+                        type: integer
+                        format: int64
+                      running:
+                        type: integer
+                        format: int64
+                      failed:
+                        type: integer
+                        format: int64
+                      completed:
+                        type: integer
+                        format: int64
                   tasks:
                     type: object
+                    properties:
+                      total:
+                        type: integer
+                        format: int64
+                      open:
+                        type: integer
+                        format: int64
+                      completed:
+                        type: integer
+                        format: int64
                   outbox:
                     type: object
+                    properties:
+                      pending:
+                        type: integer
+                        format: int64
+                      exhausted:
+                        type: integer
+                        format: int64
                   dlq:
                     type: object
+                    properties:
+                      failed:
+                        type: integer
+                        format: int64
                   jobs:
                     type: array
                     items:
                       type: object
+                      properties:
+                        name:
+                          type: string
+                        status:
+                          type: string
+                        detail:
+                          type: string
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -4268,6 +5172,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/admin/audit:
     get:
       operationId: getAdminAudit
@@ -4308,6 +5214,30 @@ paths:
                     type: array
                     items:
                       type: object
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        entityType:
+                          type: string
+                        entityId:
+                          type: string
+                          format: uuid
+                        action:
+                          type: string
+                        oldValue:
+                          type: string
+                          nullable: true
+                        newValue:
+                          type: string
+                          nullable: true
+                        actorId:
+                          type: string
+                          format: uuid
+                          nullable: true
+                        createdAt:
+                          type: string
+                          format: date-time
                   nextCursor:
                     type: string
                     nullable: true
@@ -4327,6 +5257,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/admin/audit/export:
     get:
       operationId: exportAdminAudit
@@ -4373,6 +5305,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/admin/users/{userId}/role:
     put:
       operationId: changeAdminUserRole
@@ -4412,6 +5346,21 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  email:
+                    type: string
+                  fullName:
+                    type: string
+                  role:
+                    type: string
+                  deleted:
+                    type: boolean
+                  createdAt:
+                    type: string
+                    format: date-time
         "400":
           description: The requested role is unknown.
           content:
@@ -4438,6 +5387,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/admin/users/{userId}:
     delete:
       operationId: deleteAdminUser
@@ -4480,6 +5431,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/admin/invitations:
     post:
       operationId: createAdminInvitation
@@ -4514,6 +5467,19 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  email:
+                    type: string
+                  role:
+                    type: string
+                  expiresAt:
+                    type: string
+                    format: date-time
+                  token:
+                    type: string
         "400":
           description: The email or role is invalid.
           content:
@@ -4564,6 +5530,25 @@ paths:
                 type: array
                 items:
                   type: object
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    channel:
+                      type: string
+                    recipient:
+                      type: string
+                    templateKey:
+                      type: string
+                      nullable: true
+                    attempts:
+                      type: integer
+                    lastError:
+                      type: string
+                      nullable: true
+                    createdAt:
+                      type: string
+                      format: date-time
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -4572,6 +5557,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/admin/dlq/{deliveryId}/retry:
     post:
       operationId: retryAdminDlq
@@ -4598,6 +5585,16 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+                  attempts:
+                    type: integer
+                  detail:
+                    type: string
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -4612,6 +5609,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/admin/break-glass:
     get:
       operationId: getAdminBreakGlass
@@ -4630,6 +5629,7 @@ paths:
                     type: boolean
                   log:
                     type: object
+                    additionalProperties: true
                     nullable: true
         "401":
           $ref: "#/components/responses/Unauthorized"
@@ -4639,6 +5639,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/analytics/overview:
     get:
       operationId: getAnalyticsOverview
@@ -4692,10 +5694,126 @@ paths:
                 properties:
                   dashboard:
                     type: object
+                    required:
+                      - from
+                      - to
+                      - granularity
+                      - timezone
+                      - dataCompleteness
+                      - dailyTotals
+                      - timeBuckets
+                      - workflowDuration
+                      - taskCycleTime
+                      - approvalLatency
+                      - failureRate
+                      - slaBreachRate
+                      - bottlenecks
+                      - groups
+                      - trend
+                    properties:
+                      from:
+                        type: string
+                        format: date
+                      to:
+                        type: string
+                        format: date
+                      granularity:
+                        type: string
+                        enum:
+                          - DAY
+                          - WEEK
+                          - MONTH
+                      timezone:
+                        type: string
+                      dataCompleteness:
+                        type: object
+                        required:
+                          - dailyTotalsAvailable
+                          - rawEventsAvailable
+                          - sampleCount
+                        properties:
+                          dailyTotalsAvailable:
+                            type: boolean
+                          rawEventsAvailable:
+                            type: boolean
+                          sampleCount:
+                            type: integer
+                            format: int64
+                      dailyTotals:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/AnalyticsAggregateResponse"
+                      timeBuckets:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                            - bucket
+                            - total
+                            - counts
+                          properties:
+                            bucket:
+                              type: string
+                            total:
+                              type: integer
+                              format: int64
+                            counts:
+                              type: object
+                              additionalProperties:
+                                type: integer
+                                format: int64
+                      workflowDuration:
+                        $ref: "#/components/schemas/AnalyticsPercentileSet"
+                      taskCycleTime:
+                        $ref: "#/components/schemas/AnalyticsPercentileSet"
+                      approvalLatency:
+                        $ref: "#/components/schemas/AnalyticsPercentileSet"
+                      failureRate:
+                        type: number
+                        format: double
+                      slaBreachRate:
+                        type: number
+                        format: double
+                      bottlenecks:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/AnalyticsBottleneck"
+                      groups:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/AnalyticsGroupSummary"
+                      trend:
+                        type: object
+                        required:
+                          - currentCount
+                          - previousCount
+                          - delta
+                        properties:
+                          currentCount:
+                            type: integer
+                            format: int64
+                          previousCount:
+                            type: integer
+                            format: int64
+                          delta:
+                            type: integer
+                            format: int64
                   eventTotals:
                     type: array
                     items:
                       type: object
+                      properties:
+                        eventType:
+                          type: string
+                        count:
+                          type: integer
+                          format: int64
+                        totalDurationMs:
+                          type: integer
+                          format: int64
+                        averageDurationMs:
+                          type: integer
+                          format: int64
                   totalEvents:
                     type: integer
                     format: int64
@@ -4713,6 +5831,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/analytics/drilldown:
     get:
       operationId: getAnalyticsDrilldown
@@ -4789,6 +5909,30 @@ paths:
                     type: array
                     items:
                       type: object
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        eventType:
+                          type: string
+                        workflowInstanceId:
+                          type: string
+                          format: uuid
+                          nullable: true
+                        taskId:
+                          type: string
+                          format: uuid
+                          nullable: true
+                        nodeId:
+                          type: string
+                          format: uuid
+                          nullable: true
+                        durationMs:
+                          type: integer
+                          format: int64
+                        occurredAt:
+                          type: string
+                          format: date-time
         "400":
           description: The page, size or date range is invalid.
           content:
@@ -4803,6 +5947,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/analytics/export:
     get:
       operationId: exportAnalytics
@@ -4865,6 +6011,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 components:
   securitySchemes:
     bearerAuth:
@@ -4872,9 +6020,19 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: >-
-        Access tokens are issued as HttpOnly cookies and may also be sent as a
-        Bearer token. Mutating requests additionally require the CSRF token
-        (X-XSRF-TOKEN header).
+        Access token issued by `POST /api/v1/auth/login`. The SPA normally sends
+        it as the HttpOnly `awap_access_token` cookie, but it is also accepted as
+        an `Authorization: Bearer <token>` header. Mutating requests additionally
+        require the CSRF token (`X-XSRF-TOKEN`).
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: awap_access_token
+      description: >-
+        Session cookies written by login: `awap_access_token` (access) and
+        `awap_refresh_token` (refresh, scoped to `/api/v1/auth`). Both are
+        HttpOnly; mutating requests require the readable `XSRF-TOKEN` value in
+        the `X-XSRF-TOKEN` header.
 
   parameters:
     AiToolContext:
@@ -5010,36 +6168,42 @@ components:
   responses:
     NotFound:
       description: The requested resource was not found.
+      x-awap-error-code: AWAP-COMMON-0003
       content:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
     BadRequest:
       description: The request parameters or payload are invalid.
+      x-awap-error-code: AWAP-COMMON-0002
       content:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
     Forbidden:
       description: The caller lacks the required authority.
+      x-awap-error-code: AWAP-COMMON-0005
       content:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
     Unauthorized:
       description: Authentication is required.
+      x-awap-error-code: AWAP-COMMON-0004
       content:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
     Conflict:
       description: The request conflicts with the current state.
+      x-awap-error-code: AWAP-COMMON-0006
       content:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
     TooManyRequests:
       description: Rate limit or tenant daily quota exceeded.
+      x-awap-error-code: AWAP-IDN-0006
       headers:
         Retry-After:
           schema:
@@ -5255,11 +6419,18 @@ components:
           type: array
           items:
             type: object
+            required:
+              - name
+              - arguments
+              - result
+              - ok
+              - error
             properties:
               name:
                 type: string
               arguments:
                 type: object
+                additionalProperties: true
               result: {}
               ok:
                 type: boolean
@@ -5298,6 +6469,188 @@ components:
           nullable: true
         fallback_reason:
           type: string
+          nullable: true
+        outcome:
+          type: string
+          nullable: true
+          description: Structured outcome of the tool decision.
+        citations:
+          type: array
+          nullable: true
+          items:
+            type: object
+            required:
+              - index
+              - title
+              - document_id
+              - chunk_index
+              - score
+            properties:
+              index:
+                type: integer
+              title:
+                type: string
+              document_id:
+                type: string
+                format: uuid
+              chunk_index:
+                type: integer
+              score:
+                type: number
+                nullable: true
+        budget:
+          type: object
+          required:
+            - remaining_tokens
+            - monthly_budget_tokens
+            - used_tokens
+            - estimated_cost_micros
+          properties:
+            remaining_tokens:
+              type: integer
+              format: int64
+              nullable: true
+            monthly_budget_tokens:
+              type: integer
+              format: int64
+              nullable: true
+            used_tokens:
+              type: integer
+              format: int64
+            estimated_cost_micros:
+              type: integer
+              format: int64
+              nullable: true
+          nullable: true
+        warnings:
+          type: array
+          nullable: true
+          items:
+            type: object
+            required:
+              - code
+              - message
+              - severity
+            properties:
+              code:
+                type: string
+              message:
+                type: string
+              severity:
+                type: string
+                enum:
+                  - info
+                  - warning
+                  - error
+        guardrail:
+          type: object
+          required:
+            - policy
+            - decision
+            - score
+            - version
+            - unavailable
+          properties:
+            policy:
+              type: string
+              nullable: true
+            decision:
+              type: string
+            score:
+              type: number
+            version:
+              type: string
+            unavailable:
+              type: boolean
+          nullable: true
+        audit:
+          type: object
+          required:
+            - request_id
+            - action
+            - outcome
+            - confidence
+            - requires_human_approval
+            - tool_calls
+            - idempotency_key
+            - correlation_id
+            - prompt_key
+            - prompt_version
+            - prompt_hash
+            - model
+            - model_tier
+            - routing_reason
+            - proposal_id
+            - proposal_hash
+            - decision
+            - retrieved_document_ids
+          properties:
+            request_id:
+              type: string
+            action:
+              type: string
+            outcome:
+              type: string
+              nullable: true
+            confidence:
+              type: number
+            requires_human_approval:
+              type: boolean
+            tool_calls:
+              type: array
+              items:
+                type: object
+                required:
+                  - name
+                  - arguments
+                  - result
+                  - ok
+                  - error
+                properties:
+                  name:
+                    type: string
+                  arguments:
+                    type: object
+                    additionalProperties: true
+                  result: {}
+                  ok:
+                    type: boolean
+                  error:
+                    type: string
+                    nullable: true
+            idempotency_key:
+              type: string
+              nullable: true
+            correlation_id:
+              type: string
+            prompt_key:
+              type: string
+            prompt_version:
+              type: string
+            prompt_hash:
+              type: string
+            model:
+              type: string
+              nullable: true
+            model_tier:
+              type: string
+              nullable: true
+            routing_reason:
+              type: string
+              nullable: true
+            proposal_id:
+              type: string
+              nullable: true
+            proposal_hash:
+              type: string
+              nullable: true
+            decision:
+              type: string
+              nullable: true
+            retrieved_document_ids:
+              type: array
+              items:
+                type: string
           nullable: true
     ReplayReport:
       type: object
@@ -5391,7 +6744,7 @@ components:
 
     ProblemDetails:
       type: object
-      description: RFC 7807 problem detail.
+      description: RFC 7807 problem detail extended with the AWAP error code and field errors.
       required: [type, title, status, detail]
       properties:
         type:
@@ -5409,10 +6762,28 @@ components:
         code:
           type: string
           example: AWAP-COMMON-0003
+          x-awap-error-code: AWAP-COMMON-0003
         timestamp:
           type: string
           format: date-time
-
+        errors:
+          type: array
+          description: >-
+            Field-level validation errors (WP-29). Present when a request failed
+            validation; omitted for non-validation failures.
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field:
+                type: string
+                description: Request property path that failed validation.
+              message:
+                type: string
+              code:
+                type: string
+                example: AWAP-COMMON-0002
+                x-awap-error-code: AWAP-COMMON-0002
     MessageResponse:
       type: object
       properties:
@@ -5515,6 +6886,7 @@ components:
 
     TenantResponse:
       type: object
+      required: [id, slug, name, plan, maxUsers, maxWorkflows, maxAiCallsPerMonth, active]
       properties:
         id:
           type: string
@@ -5523,6 +6895,18 @@ components:
           type: string
         name:
           type: string
+        plan:
+          type: string
+          example: FREE
+        maxUsers:
+          type: integer
+        maxWorkflows:
+          type: integer
+        maxAiCallsPerMonth:
+          type: integer
+          format: int64
+        active:
+          type: boolean
 
     InvitationResponse:
       type: object

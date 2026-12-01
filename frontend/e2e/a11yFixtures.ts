@@ -321,7 +321,7 @@ export const tenantUsageFixture = (populated: boolean) => ({
   to: "2026-11-08",
   metrics: [
     {
-      key: "ai_calls",
+      metric: "ai_calls",
       unit: "COUNT",
       total: populated ? 12 : 0,
       limit: 1000,
