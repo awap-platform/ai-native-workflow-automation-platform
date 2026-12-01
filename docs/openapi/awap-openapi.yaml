@@ -6447,7 +6447,7 @@ components:
         routing_reason:
           type: string
           nullable: true
-          description: Explainable routing policy reason (issue
+          description: Explainable routing policy reason (issue #300).
         routing_policy:
           type: string
           nullable: true
