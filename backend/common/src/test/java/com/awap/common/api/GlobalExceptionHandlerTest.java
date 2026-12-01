@@ -1,6 +1,7 @@
 package com.awap.common.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -16,6 +17,8 @@ import org.springframework.http.HttpInputMessage;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.BeanPropertyBindingResult;
+import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 
 /** Verifies RFC 7807 Problem Details mapping for every handled exception type. */
@@ -36,6 +39,7 @@ class GlobalExceptionHandlerTest {
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     assertThat(response.getBody().code()).isEqualTo(ErrorCode.TASK_ACCESS_DENIED.code());
     assertThat(response.getBody().detail()).isEqualTo("Not your task.");
+    assertThat(response.getBody().errors()).isNull();
   }
 
   @Test
@@ -43,12 +47,26 @@ class GlobalExceptionHandlerTest {
     HttpServletRequest request = mock(HttpServletRequest.class);
     when(request.getRequestURI()).thenReturn("/api/v1/forms");
 
-    MethodArgumentNotValidException ex = mock(MethodArgumentNotValidException.class);
+    BeanPropertyBindingResult bindingResult = new BeanPropertyBindingResult(new Object(), "form");
+    bindingResult.addError(new FieldError("form", "email", "must be a well-formed email address"));
+    bindingResult.addError(new FieldError("form", "name", "must not be blank"));
+    bindingResult.addError(new FieldError("form", "name", "must be shorter than 10 characters"));
+    MethodArgumentNotValidException ex = new MethodArgumentNotValidException(null, bindingResult);
 
     ResponseEntity<ProblemDetails> response = handler.handleValidation(ex, request);
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     assertThat(response.getBody().code()).isEqualTo(ErrorCode.VALIDATION_FAILED.code());
+    assertThat(response.getBody().errors())
+        .extracting(
+            ProblemDetails.FieldViolation::field,
+            ProblemDetails.FieldViolation::message,
+            ProblemDetails.FieldViolation::code)
+        .containsExactly(
+            tuple(
+                "email", "must be a well-formed email address", ErrorCode.VALIDATION_FAILED.code()),
+            tuple("name", "must be shorter than 10 characters", ErrorCode.VALIDATION_FAILED.code()),
+            tuple("name", "must not be blank", ErrorCode.VALIDATION_FAILED.code()));
   }
 
   @Test

@@ -3,6 +3,8 @@ package com.awap.common.api;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -33,13 +35,31 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(MethodArgumentNotValidException.class)
   public ResponseEntity<ProblemDetails> handleValidation(
       MethodArgumentNotValidException ex, HttpServletRequest request) {
+    List<ProblemDetails.FieldViolation> errors =
+        ex.getBindingResult().getFieldErrors().stream()
+            .map(
+                error ->
+                    new ProblemDetails.FieldViolation(
+                        error.getField(),
+                        error.getDefaultMessage(),
+                        ErrorCode.VALIDATION_FAILED.code()))
+            .sorted(fieldViolationComparator())
+            .toList();
     ProblemDetails body =
         build(
             ErrorCode.VALIDATION_FAILED,
             HttpStatus.BAD_REQUEST,
             "One or more request fields are invalid.",
-            request.getRequestURI());
+            request.getRequestURI(),
+            errors);
     return ResponseEntity.badRequest().contentType(MediaType.APPLICATION_PROBLEM_JSON).body(body);
+  }
+
+  private static Comparator<ProblemDetails.FieldViolation> fieldViolationComparator() {
+    return Comparator.comparing(ProblemDetails.FieldViolation::field)
+        .thenComparing(
+            ProblemDetails.FieldViolation::message,
+            Comparator.nullsFirst(Comparator.naturalOrder()));
   }
 
   /**
@@ -94,6 +114,15 @@ public class GlobalExceptionHandler {
   }
 
   private ProblemDetails build(ErrorCode code, HttpStatus status, String detail, String instance) {
+    return build(code, status, detail, instance, null);
+  }
+
+  private ProblemDetails build(
+      ErrorCode code,
+      HttpStatus status,
+      String detail,
+      String instance,
+      List<ProblemDetails.FieldViolation> errors) {
     return new ProblemDetails(
         URI.create("https://awap.dev/errors/" + code.code()),
         code.defaultTitle(),
@@ -101,6 +130,7 @@ public class GlobalExceptionHandler {
         detail,
         URI.create(instance),
         code.code(),
-        Instant.now());
+        Instant.now(),
+        errors);
   }
 }
