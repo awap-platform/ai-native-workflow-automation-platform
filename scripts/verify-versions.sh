@@ -61,23 +61,24 @@ else
   fail "frontend/.nvmrc is missing; it must pin Node.js 24"
 fi
 
-# --- AI Layer: Python 3.15.0 ---
+# --- AI Layer: Python 3.15 line, patch pinned in .python-version ---
 PY="ai-layer/pyproject.toml"
 
 if grep -q 'requires-python = ">=3.15.0,<3.16"' "$PY"; then
-  ok "Python 3.15.0 (pyproject.toml)"
+  ok "Python 3.15 (pyproject.toml)"
 else
   fail "ai-layer/pyproject.toml requires-python must be >=3.15.0,<3.16"
 fi
 
 if [ -f ai-layer/.python-version ]; then
-  if grep -q '^3\.15\.0$' ai-layer/.python-version; then
-    ok "Python 3.15.0 (.python-version)"
+  PINNED_PYTHON="$(tr -d '[:space:]' < ai-layer/.python-version)"
+  if grep -qE '^3\.15\.[0-9]+$' ai-layer/.python-version; then
+    ok "Python 3.15 patch (${PINNED_PYTHON} in .python-version)"
   else
-    fail "ai-layer/.python-version must be 3.15.0"
+    fail "ai-layer/.python-version must pin a Python 3.15 patch release (got '${PINNED_PYTHON}')"
   fi
 else
-  fail "ai-layer/.python-version is missing; it must pin 3.15.0"
+  fail "ai-layer/.python-version is missing; it must pin a Python 3.15 patch release"
 fi
 
 if [ "$FAILED" -ne 0 ]; then

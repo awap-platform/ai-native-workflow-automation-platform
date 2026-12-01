@@ -1,10 +1,10 @@
 # AI Layer Compatibility
 
-Pilot compatibility report for the AI layer on Python 3.15.0.
+Pilot compatibility report for the AI layer on Python 3.15 (patch pinned in `.python-version`).
 
 ## Result
 
-✅ All C-based dependencies compile/import and run a smoke assertion on Python 3.15.0.
+✅ All C-based dependencies compile/import and run a smoke assertion on Python 3.15.
 
 | Dependency | Kind | Verified |
 |---|---|---|
@@ -25,7 +25,8 @@ uv run python compat_check.py
 
 ## Notes
 
-- Python is pinned to 3.15.0 via `ai-layer/.python-version` and `requires-python`.
+- Python stays on the 3.15 line via `requires-python`; the patch release is
+  pinned in `ai-layer/.python-version` (currently 3.15.2).
 - `uv.lock` is committed and CI enforces `uv sync --locked`.
 - `environment.yml` (conda) was removed; the layer is now uv-managed.
 

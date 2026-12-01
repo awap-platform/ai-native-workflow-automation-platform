@@ -16,7 +16,7 @@ on every version change (see `CLAUDE.md` — Version Compatibility Rules).
 | React | 19.3.x | ✅ | |
 | Node.js | 24 LTS | ✅ | |
 | pnpm | 12.x | ✅ | |
-| Python | 3.15.0 (uv) | ✅ | uv-managed with committed `uv.lock`; cp315 wheels verified |
+| Python | 3.15.x (uv) | ✅ | uv-managed with committed `uv.lock`; patch pin in `ai-layer/.python-version`; cp315 wheels verified |
 | FastAPI | 0.135.x | ✅ | installed via `uv` from PyPI |
 | LangChain | 1.4.x | ✅ | installed via `uv` from PyPI |
 | LangGraph | 1.2.x | ✅ | installed via `uv` from PyPI |
@@ -25,7 +25,8 @@ on every version change (see `CLAUDE.md` — Version Compatibility Rules).
 
 - The AI Layer environment is managed **with uv**; `ai-layer/pyproject.toml`
   and the committed `ai-layer/uv.lock` are the single source of truth.
-- Python is pinned to 3.15.0 via `[tool.uv]`; C-based dependencies
+- Python stays on the 3.15 line (`requires-python = ">=3.15.0,<3.16"`); the
+  patch release is pinned in `ai-layer/.python-version`. C-based dependencies
   (`numpy`, `orjson`, `pydantic-core`) are verified by the pilot compatibility
   check (`ai-layer/compat_check.py`).
 - `langchain` (1.4.x) and `langgraph` (1.2.x) are installed from PyPI.

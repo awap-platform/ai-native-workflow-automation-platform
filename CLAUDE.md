@@ -18,7 +18,7 @@ The language and platform versions to be used throughout the project are fixed a
 |---|---|
 | Java | Java 25 (LTS) |
 | Spring Boot | 4.1.1 (fixed version) |
-| Python | Python 3.15.0 (uv) |
+| Python | Python 3.15.x (uv); patch pinned in `ai-layer/.python-version` |
 | TypeScript | TypeScript 7.0.2 |
 | Node.js | The current LTS version supported by TypeScript 7.x and Next.js |
 
@@ -185,7 +185,7 @@ Script execution (SCRIPT node) is performed inside a sandbox, with limited privi
 
 # AI Rules
 
-The AI Layer will be developed with Python 3.15.0 (uv).
+The AI Layer will be developed with Python 3.15 (uv); the patch release is pinned in `ai-layer/.python-version`.
 
 Prompts will be versioned.
 

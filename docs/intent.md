@@ -270,7 +270,7 @@ The project is developed with the following fixed versions:
 |---|---|
 | Java | Java 25 |
 | Spring Boot | 4.1.1 |
-| Python | Python 3.15.0 (uv) |
+| Python | Python 3.15.x (uv) |
 | TypeScript | TypeScript 7.0.2 |
 
 Measures to be taken against version incompatibilities:
