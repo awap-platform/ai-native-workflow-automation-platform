@@ -4,8 +4,10 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.awap.common.api.ErrorCode;
 import com.awap.identity.IdentityApplication;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,7 +40,9 @@ class MetricsEndpointProtectedTest {
     mockMvc
         .perform(get("/actuator/prometheus"))
         .andExpect(status().isUnauthorized())
-        .andExpect(content().string(""));
+        .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+        .andExpect(jsonPath("$.code").value(ErrorCode.UNAUTHORIZED.code()))
+        .andExpect(jsonPath("$.detail").value("Authentication is required."));
   }
 
   @Test
@@ -46,6 +50,8 @@ class MetricsEndpointProtectedTest {
     mockMvc
         .perform(get("/actuator/prometheus").with(user("someone").roles("TENANT_ADMIN")))
         .andExpect(status().isForbidden())
-        .andExpect(content().string(""));
+        .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+        .andExpect(jsonPath("$.code").value(ErrorCode.FORBIDDEN.code()))
+        .andExpect(jsonPath("$.detail").value("Access denied."));
   }
 }

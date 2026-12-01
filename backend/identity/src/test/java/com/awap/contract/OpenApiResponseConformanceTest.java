@@ -12,6 +12,8 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.atlassian.oai.validator.OpenApiInteractionValidator;
@@ -127,6 +129,46 @@ class OpenApiResponseConformanceTest {
             .andReturn();
 
     assertConforms(result, "/api/v1/auth/login", Request.Method.POST);
+  }
+
+  @Test
+  void unauthenticatedRequestConformsToTheProblemDetailsContract() throws Exception {
+    MvcResult result =
+        mockMvc.perform(get("/api/v1/tasks")).andExpect(status().isUnauthorized()).andReturn();
+
+    assertConforms(result, "/api/v1/tasks", Request.Method.GET);
+  }
+
+  @Test
+  void filterLevelAccessDenialReturnsProblemDetails() throws Exception {
+    mockMvc
+        .perform(
+            get("/actuator/prometheus")
+                .with(user("u").authorities(new SimpleGrantedAuthority("TENANT_ADMIN"))))
+        .andExpect(status().isForbidden())
+        .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+        .andExpect(jsonPath("$.code").value(ErrorCode.FORBIDDEN.code()))
+        .andExpect(
+            jsonPath("$.type").value("https://awap.dev/errors/" + ErrorCode.FORBIDDEN.code()))
+        .andExpect(jsonPath("$.detail").value("Access denied."));
+  }
+
+  @Test
+  void validationFailureResponseConformsToTheProblemDetailsContract() throws Exception {
+    MvcResult result =
+        mockMvc
+            .perform(
+                post("/api/v1/organizations/companies")
+                    .with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{}")
+                    .with(user("u").authorities(new SimpleGrantedAuthority("USER_MANAGE"))))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errors[0].field").value("name"))
+            .andExpect(jsonPath("$.errors[0].message").value("name is required"))
+            .andReturn();
+
+    assertConforms(result, "/api/v1/organizations/companies", Request.Method.POST);
   }
 
   @Test
