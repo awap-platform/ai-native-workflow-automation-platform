@@ -51,7 +51,7 @@ flowchart LR
 |---|---|---|
 | `backend/` | Identity, organization, workflow definitions, engine, tasks, forms, files | Java 25, Spring Boot 4.1.1, Maven |
 | `frontend/` | Workflow designer, form builder, task/approval screens, admin | Next.js 16, TypeScript 7.0.2, TanStack Query, React Flow, Tailwind |
-| `ai-layer/` | Copilot API, gRPC transport, prompt/tool orchestration | Python 3.15.0, FastAPI, pinned LangGraph |
+| `ai-layer/` | Copilot API, gRPC transport, prompt/tool orchestration | Python 3.15.x, FastAPI, pinned LangGraph |
 | `infra/` | Local stack, Kubernetes manifests, observability | Docker Compose, Kafka + Schema Registry, PostgreSQL, MinIO, OpenSearch, Vault, Prometheus, Grafana |
 
 The authoritative compatibility matrix is maintained in
@@ -79,7 +79,7 @@ The authoritative compatibility matrix is maintained in
 ### Prerequisites
 
 - Docker + Docker Compose (recommended; no local JDK/Node/Python needed)
-- For local development only: JDK 25 (Temurin), Node.js 24 LTS + pnpm, Python 3.15.0 (uv)
+- For local development only: JDK 25 (Temurin), Node.js 24 LTS + pnpm, Python 3.15 (uv)
 
 ### Quick start (one command)
 

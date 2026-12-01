@@ -21,7 +21,7 @@ Backend
 
 AI Layer
 
-- Python 3.15.0 (uv)
+- Python 3.15 (uv)
 - FastAPI
 - LangGraph (no LangChain meta-package; ADR-0009)
 - OpenAI Compatible Models
