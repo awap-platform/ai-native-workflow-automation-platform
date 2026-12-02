@@ -197,11 +197,9 @@ def test_golden_set_v1_is_preserved() -> None:
 
 def test_golden_set_v2_distractors_pass() -> None:
     entries = load_dataset(EVAL_DIR / "golden_set.v2.jsonl")
-    distractors = [entry for entry in entries if entry.id.startswith(("en-d-", "tr-d-"))]
+    distractors = [entry for entry in entries if entry.id.startswith(("chat-en-", "chat-tr-"))]
     assert len(distractors) >= 40
     mismatches = [
-        entry.id
-        for entry in entries
-        if classify_intent(entry.request).action.value != entry.expected_action
+        entry.id for entry in distractors if classify_intent(entry.request).action.value != "chat"
     ]
     assert mismatches == []

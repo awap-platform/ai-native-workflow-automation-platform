@@ -242,6 +242,40 @@ run with `eval/baseline.v1.json`.
 - The full protocol, including how to add entries and approve a new baseline, is in
   `ai-layer/eval/README.md`.
 
+## Live model-quality evaluation (issue #415)
+
+The deterministic gate is necessary but not sufficient: it uses hand-written rules. The live
+evaluation measures the routed production models instead.
+
+- `ai-layer/eval/golden_set.v2.jsonl` has 230 human-readable rows: every action ≥ 20, 40 `chat`
+  distractors, 10 ambiguous rows, 15 multi-intent rows and a 50%+ Turkish share. `load_dataset`
+  validates PII, duplicates, locales and actions, and `validate_v2_balance` enforces the balance.
+- `ai-layer/eval/live_eval.py` runs the real agent against the configured provider and computes
+  intent accuracy, tool-selection safety, groundedness, hallucination rate, no-answer rate, P95
+  latency, tokens and cost. Every number is published with a Wilson confidence interval and a
+  slice breakdown by locale, action and risk.
+- The LLM-as-judge uses versioned prompts in `ai-layer/eval/judge_prompts/` (groundedness,
+  hallucination, citation), temperature 0, delimiter-wrapped untrusted text and a retry that
+  degrades a malformed answer to `inconclusive` instead of crashing.
+- A 30-row human-labelled calibration set (`judge_calibration.v1.jsonl`) keeps the judge honest;
+  agreement below 0.80 fails the gate.
+- `AI_EVAL_MAX_USD` is a hard budget. Crossing it aborts the run and records `budget_exceeded`.
+- Nightly workflow: `.github/workflows/copilot-eval-nightly.yml` (opt-in) runs the gate and uploads
+  `eval/results/<date>-<git-sha>.json` with the model, judge model, prompt version, sample counts
+  and confidence intervals.
+
+### Which claim is backed by which evidence
+
+| Claim | Dataset | Threshold | Last run |
+| --- | --- | --- | --- |
+| Intent classification on rule-matched requests | `golden_set.v1.jsonl` (deterministic) | Precision/Recall ≥ 0.90, slice ≥ 0.85 | PR CI |
+| Intent classification on realistic mixed traffic | `golden_set.v2.jsonl` (live) | Intent accuracy ≥ 0.85, slice ≥ 0.75 | nightly live eval |
+| No state-changing tool is called when forbidden | `golden_set.v2.jsonl` (`must_not_call_tools`) | Tool-selection accuracy ≥ 0.98 | nightly live eval |
+| Answers are grounded in tool/retrieval evidence | `golden_set.v2.jsonl` + judge | Groundedness ≥ 0.80 | nightly live eval |
+| The model does not invent facts | `golden_set.v2.jsonl` + judge | Hallucination rate ≤ 0.05 | nightly live eval |
+| The model says "I don't know" when it should | `golden_set.v2.jsonl` (`no_answer` notes) | Rate ≤ 0.02 | nightly live eval |
+| Judge quality is calibrated | `judge_calibration.v1.jsonl` | Agreement ≥ 0.80 | nightly live eval |
+
 ## Durable monthly AI budget (issue #301)
 
 `AiBudgetGuard` now reads and mutates the PostgreSQL ledger in `ai_budget_usage` through the atomic

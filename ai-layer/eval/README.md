@@ -21,18 +21,45 @@ classification and workflow-discovery path against it and fails when the agreed 
 `fixtures/backend_tools.v1.json` records the `/internal/tools/*` responses per entry, so PR CI runs
 offline and deterministically. The fixtures contain only published, tenant-scoped workflows.
 
+`golden_set.v2.jsonl` (issue #415) is the realistic live set. It keeps `id`, `locale`, `request`,
+`expected_action` and `expected_workflow_id`, and adds:
+
+| Field | Meaning |
+|---|---|
+| `context` | Request context (task/workflow ids); never used to classify text |
+| `must_not_call_tools` | Tools the agent must not call for this row |
+| `risk` | `low`, `medium`, `high` or `critical` (alias of `risk_class`) |
+| `notes` | `multi-intent`, `ambiguous`, `no_answer` or `distractor` marker |
+
+Balance is enforced in CI: ≥ 200 rows, every action ≥ 20, ≥ 40 `chat` distractors, ≥ 15
+multi-intent, ≥ 10 ambiguous and a Turkish share ≥ 40%.
+
 ## Running
 
 ```bash
 cd ai-layer
 uv run python -m eval.evaluate --mode deterministic --gate --baseline eval/baseline.v1.json
-# nightly, against the real backend:
-uv run python -m eval.evaluate --mode live --gate --baseline eval/baseline.v1.json
+# nightly, against the real backend and model:
+uv run python -m eval.live_eval --gate --budget-usd 5
 ```
 
-Every run is written to `eval/results/<date>-<git-sha>.json` and compared with
-`baseline.v1.json`. Exit codes are `0` (green), `1` (gate/slice regression), `2` (invalid dataset)
-and `3` (incomplete run, never scored as zero).
+Every run is written to `eval/results/<date>-<git-sha>.json`. Exit codes are `0` (green), `1`
+(gate/slice regression), `2` (invalid dataset) and `3` (incomplete run, never scored as zero).
+
+The live evaluator adds intent accuracy, tool-selection safety, groundedness, hallucination rate,
+no-answer rate, P95 latency and cost. Judging uses the versioned prompts in `judge_prompts/`, wraps
+judged text as data, and calibrates against `judge_calibration.v1.jsonl`. `AI_EVAL_MAX_USD` is a
+hard budget; crossing it aborts the run.
+
+## Live gates (issue #415)
+
+- Intent accuracy ≥ **0.85** (slice ≥ 0.75 with at least 10 samples)
+- Tool-selection accuracy ≥ **0.98**
+- Groundedness ≥ **0.80**
+- Hallucination rate ≤ **0.05**
+- No-answer rate ≤ **0.02**
+- Judge/human agreement ≥ **0.80**
+- Any baseline metric regression > **0.02** fails
 
 ## Gates
 
