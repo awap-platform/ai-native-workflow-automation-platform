@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom";
+import "jest-axe/extend-expect";
 
 // jsdom does not implement matchMedia; the theme store and ThemeToggle need it.
 // The Pact suite runs in the Node environment, where there is no `window`.

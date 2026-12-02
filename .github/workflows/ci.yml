@@ -239,6 +239,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The changed-line coverage gate needs the base branch history.
+          fetch-depth: 0
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -262,9 +265,25 @@ jobs:
         with:
           name: pact
           path: frontend/pacts/*.json
-      - name: Unit tests (Jest)
-        run: pnpm exec jest --runInBand
+      - name: Unit tests with coverage (Jest)
+        # Issue #416: coverage is measured and the ratchet floor is enforced on every PR.
+        run: pnpm exec jest --runInBand --coverage
         working-directory: frontend
+      - name: Coverage ratchet
+        run: pnpm coverage:trend
+        working-directory: frontend
+      - name: Changed-line coverage
+        run: |
+          git fetch --no-tags origin "${{ github.base_ref || 'main' }}"
+          node scripts/check-changed-line-coverage.mjs --base "origin/${{ github.base_ref || 'main' }}"
+        working-directory: frontend
+      - name: Upload frontend coverage
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: frontend-coverage
+          path: frontend/coverage
+          if-no-files-found: warn
       - name: Guard-script unit tests
         # UI/UX phase 0: the inline-style ratchet and bundle-budget helpers fail
         # on covered or regressed input.
