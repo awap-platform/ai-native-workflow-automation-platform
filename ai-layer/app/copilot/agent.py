@@ -21,6 +21,7 @@ from app.copilot.guardrails import (
     sanitize_input,
     sanitize_output,
 )
+from app.copilot.intent import classify_intent
 from app.copilot.knowledge import (
     DEFAULT_MIN_HITS,
     DEFAULT_MIN_SCORE,
@@ -105,6 +106,7 @@ NOTIFICATION_LOCALES = {"en", "tr"}
 class AgentState(TypedDict, total=False):
     message: str
     action: CopilotAction
+    intent_matches: list[str]
     context: dict[str, Any]
     security: SecurityContext
     idempotency_key: str | None
@@ -333,6 +335,7 @@ class CopilotAgent:
         audit = CopilotAudit(
             request_id=request_id,
             action=final.get("action", CopilotAction.CHAT).value,
+            intent_matches=list(final.get("intent_matches", [])),
             outcome=final.get("outcome"),
             confidence=final["confidence"],
             requires_human_approval=final.get("requires_human_approval", False),
@@ -400,48 +403,15 @@ class CopilotAgent:
     # ------------------------------------------------------------------ nodes
     async def _classify(self, state: AgentState) -> AgentState:
         if state.get("action"):
+            # An explicit action is authoritative; no keyword scoring runs.
+            state.setdefault("intent_matches", [])
             return state
-        message = state["message"].lower()
-        if any(
-            word in message
-            for word in ("başlat", "start", "initiate", "izin talebi", "leave request")
-        ):
-            action = CopilotAction.START_WORKFLOW
-        # Assignment and notification are matched before the generic task/approval words:
-        # "notify the approver" must never be mistaken for an approval decision.
-        elif any(word in message for word in ("assign", "görevlendir", "devret", "ata")):
-            action = CopilotAction.ASSIGN_TASK
-        elif any(
-            word in message
-            for word in (
-                "notify",
-                "notification",
-                "bildir",
-                "bildirim",
-                "haber ver",
-                "hatırlat",
-                "remind",
-            )
-        ):
-            action = CopilotAction.SEND_NOTIFICATION
-        elif any(
-            word in message
-            for word in ("onayla", "approve", "reddet", "reject", "tamamla", "complete task")
-        ):
-            action = CopilotAction.COMPLETE_TASK
-        elif any(word in message for word in ("onay", "approval", "assist")):
-            action = CopilotAction.APPROVAL_ASSISTANCE
-        elif any(word in message for word in ("görev", "task", "işlerim", "my tasks")):
-            action = CopilotAction.QUERY_TASKS
-        elif any(
-            word in message
-            for word in ("belge", "doküman", "document", "search", "ara", "bul", "knowledge")
-        ):
-            action = CopilotAction.KNOWLEDGE_SEARCH
-        else:
-            action = CopilotAction.CHAT
-        state["action"] = action
-        self.metrics.increment(f"copilot.intent.{action.value}")
+        # Classification never reads ``state["context"]``: document/context text must not be able
+        # to drive the chosen action (prompt-driven intent hijack defence).
+        result = classify_intent(state["message"])
+        state["action"] = result.action
+        state["intent_matches"] = list(result.matches)
+        self.metrics.increment(f"copilot.intent.{result.action.value}")
         return state
 
     async def _plan(self, state: AgentState) -> AgentState:
@@ -676,6 +646,7 @@ class CopilotAgent:
         retrieved = state.get("retrieved") or {}
         audit_payload = {
             "action": action.value,
+            "intentMatches": list(state.get("intent_matches", [])),
             "confidence": round(state["confidence"], 4),
             "requiresHumanApproval": state.get("requires_human_approval", False),
             "model": route.get("model"),

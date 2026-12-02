@@ -116,6 +116,9 @@ class CopilotAudit(BaseModel):
 
     request_id: str
     action: str
+    # Keyword tokens that backed the deterministic classifier; empty when the caller supplied an
+    # explicit action. Recorded so a production misroute can be debugged (issue #413).
+    intent_matches: list[str] = Field(default_factory=list)
     outcome: str | None = None
     confidence: float = 0.0
     requires_human_approval: bool = False

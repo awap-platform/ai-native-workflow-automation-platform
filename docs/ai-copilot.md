@@ -200,6 +200,29 @@ The audit row records `retrievedDocumentIds`, `retrievedChunkRefs`, `knowledgePr
 `knowledgePromptVersion` and `summaryTruncated`. A hit that carries a different `tenantId` is dropped
 at the AI-layer boundary as a defensive check. Tests: `ai-layer/tests/test_copilot_knowledge_summary.py`.
 
+## Deterministic intent classification (issue #413)
+
+`CopilotAgent._classify` no longer uses ordered substring (`word in message`) checks.
+`ai-layer/app/copilot/intent.py` implements a deterministic classifier:
+
+- Input is NFKC-normalised, zero-width characters are stripped and Turkish `İ` is folded to `i`
+  **before** tokenisation, so `st\u200bart` is classified like `start`.
+- Tokens are extracted with a Unicode-aware word regex. Short Turkish roots such as `bul` and
+  `ata` only match as whole tokens, so `bulgu`, `kabul`, `hayata`, `sonata` and `data` cannot
+  trigger a domain action.
+- A keyword table (data, not code) maps tokens to actions; the score is the number of distinct
+  matched tokens. A keyword preceded by a negation (`not`, `değil`, `yok`, …) is ignored.
+- Ties that involve exactly one high-risk action resolve to that high-risk action (documented
+  multi-intent precedence, for example "start a leave request and show my tasks"). Any other tie
+  falls back to `CHAT`, the safe default.
+- Classification reads **only** the user message. Request context never feeds the classifier, so a
+  document or context field cannot hijack the chosen action.
+- The chosen action and matched tokens are written to the audit row as `intentMatches`.
+
+The golden set v1 stays at 100% accuracy. `ai-layer/eval/golden_set.v2.jsonl` adds 50 labelled
+`chat` distractors and the documented multi-intent/ambiguity cases. Tests:
+`ai-layer/tests/test_copilot_intent.py`.
+
 ## Golden-set evaluation (issue #279)
 
 Workflow-matching accuracy is measured on the versioned dataset at
