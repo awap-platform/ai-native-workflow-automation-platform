@@ -95,6 +95,39 @@ in the dependency-free PR `e2e` job:
 | T7-09 SSE drop → polling fallback | same spec — `T7-09` | PR |
 | T7-10 timeline/inbox visual diff < 0.1% | [`visual-baseline.spec.ts`](../frontend/e2e/visual-baseline.spec.ts) — `documents`, `notifications` | PR |
 
+## Component-contract tests and coverage (issue #416)
+
+UI behaviour is pinned at the component level so Playwright is reserved for cross-page journeys.
+The Jest suite now covers the user-facing set with happy, empty, error/loading where applicable,
+keyboard interaction and a `jest-axe` assertion:
+
+| Component | Suite |
+|---|---|
+| `TaskInbox` | [`TaskInbox.test.tsx`](../frontend/components/tasks/__tests__/TaskInbox.test.tsx) |
+| `TaskFilters` | [`TaskFilters.test.tsx`](../frontend/components/tasks/__tests__/TaskFilters.test.tsx) |
+| `BulkActionBar` | [`BulkActionBar.test.tsx`](../frontend/components/tasks/__tests__/BulkActionBar.test.tsx) |
+| `TaskBadges` | [`TaskBadges.test.tsx`](../frontend/components/tasks/__tests__/TaskBadges.test.tsx) |
+| `TaskList` / `TaskWorkItem` | existing suites under `components/tasks/__tests__` |
+| `OrgTreeNode` | [`OrgTreeNode.test.tsx`](../frontend/components/organizations/__tests__/OrgTreeNode.test.tsx) |
+| `AccessSummary` | [`AccessSummary.test.tsx`](../frontend/components/onboarding/__tests__/AccessSummary.test.tsx) |
+| `AnalyticsChart` / `DrilldownTable` | `components/analytics/__tests__` |
+| `SessionTimeoutWarning` / `GlobalCommandPalette` | `components/layout/__tests__` |
+| `SuggestionCards` / `GuardrailWarnings` | `components/copilot/__tests__` |
+| `NotificationInbox` / `NotificationTemplateEditor` | existing suites under `components/notifications/__tests__` |
+
+Coverage is measured by Jest (`coverageProvider: v8`) and enforced twice:
+
+- `jest.config.ts` has a global ratchet floor (statements/lines 65%, branches/functions 60%),
+  measured at issue #416 time and raised over time.
+- `scripts/coverage-trend.mjs --check` compares `coverage-summary.json` with
+  `scripts/coverage-baseline.json` and fails on a regression beyond 0.2%.
+- `scripts/check-changed-line-coverage.mjs` fails when a changed line in `components/` or `lib/`
+  has zero Istanbul coverage. The CI `Frontend` job uploads `frontend/coverage`.
+
+Playwright keeps the journeys that cross pages or need a real browser: authentication, tenant
+isolation, workflow designer, document scan pipeline, Copilot HITL and the live stack journeys
+above.
+
 ## Conventions
 
 - Seed values come from [`lib/e2eSeed.ts`](../frontend/lib/e2eSeed.ts); the live journey and the
