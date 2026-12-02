@@ -282,11 +282,16 @@ public class SpelExpressionService {
   }
 
   Object evaluateWithTimeout(Expression expression, EvaluationContext context) {
+    return evaluateWithTimeout(expression, context, EXECUTOR);
+  }
+
+  Object evaluateWithTimeout(
+      Expression expression, EvaluationContext context, ThreadPoolExecutor executor) {
     AtomicInteger abandonedFlag = new AtomicInteger();
     Future<Object> future;
     try {
       future =
-          EXECUTOR.submit(
+          executor.submit(
               () -> {
                 ACTIVE_THREADS.incrementAndGet();
                 try {

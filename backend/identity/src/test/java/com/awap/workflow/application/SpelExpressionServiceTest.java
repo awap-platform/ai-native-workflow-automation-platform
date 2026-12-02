@@ -8,11 +8,9 @@ import static org.mockito.Mockito.when;
 
 import com.awap.common.api.AwapException;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Future;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
@@ -281,31 +279,36 @@ class SpelExpressionServiceTest {
 
   @Test
   void saturatedExecutorIsRejectedAsBusy() throws Exception {
-    ThreadPoolExecutor executor = SpelExpressionService.executor();
+    ThreadPoolExecutor executor =
+        new ThreadPoolExecutor(
+            1,
+            1,
+            0,
+            TimeUnit.SECONDS,
+            new java.util.concurrent.ArrayBlockingQueue<>(1),
+            new ThreadPoolExecutor.AbortPolicy());
     CountDownLatch release = new CountDownLatch(1);
-    List<Future<?>> blockers = new ArrayList<>();
+    Expression quick = mock(Expression.class);
+    when(quick.getValue(any(EvaluationContext.class))).thenReturn(Boolean.TRUE);
+    EvaluationContext context = SimpleEvaluationContext.forReadOnlyDataBinding().build();
+    executor.submit(
+        () -> {
+          release.await();
+          return null;
+        });
+    executor.submit(
+        () -> {
+          release.await();
+          return null;
+        });
     try {
-      for (int index = 0; index < 200; index++) {
-        try {
-          blockers.add(
-              executor.submit(
-                  () -> {
-                    release.await();
-                    return null;
-                  }));
-        } catch (java.util.concurrent.RejectedExecutionException expected) {
-          break;
-        }
-      }
-
-      assertThatThrownBy(() -> service.evaluate("#amount > 0", Map.of("amount", 1)))
+      assertThatThrownBy(() -> service.evaluateWithTimeout(quick, context, executor))
           .isInstanceOf(AwapException.class)
           .hasMessageContaining("capacity is exhausted");
     } finally {
       release.countDown();
-      for (Future<?> blocker : blockers) {
-        blocker.get(2, TimeUnit.SECONDS);
-      }
+      executor.shutdownNow();
+      executor.awaitTermination(2, TimeUnit.SECONDS);
     }
   }
 
