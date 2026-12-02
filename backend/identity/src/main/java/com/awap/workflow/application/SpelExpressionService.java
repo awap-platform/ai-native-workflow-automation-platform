@@ -356,9 +356,5 @@ public class SpelExpressionService {
     return EXECUTOR_QUEUE;
   }
 
-  static ThreadPoolExecutor executor() {
-    return EXECUTOR;
-  }
-
   private record ValidationResult(List<String> problems, Expression expression) {}
 }
