@@ -1,6 +1,7 @@
 package com.awap.workflow.application;
 
 import java.util.Collection;
+import java.util.Locale;
 
 /** Whitelisted functions exposed to workflow expressions. */
 public final class SpelFunctions {
@@ -36,5 +37,30 @@ public final class SpelFunctions {
 
   public int size(Collection<?> collection) {
     return collection == null ? 0 : collection.size();
+  }
+
+  public String upper(Object value) {
+    return value == null ? "" : String.valueOf(value).toUpperCase(Locale.ROOT);
+  }
+
+  public String lower(Object value) {
+    return value == null ? "" : String.valueOf(value).toLowerCase(Locale.ROOT);
+  }
+
+  public Object coalesce(Object value, Object fallback) {
+    return value != null ? value : fallback;
+  }
+
+  public Number abs(Number value) {
+    if (value == null) {
+      return 0;
+    }
+    if (value instanceof Double || value instanceof Float) {
+      return Math.abs(value.doubleValue());
+    }
+    if (value instanceof Long) {
+      return Math.abs(value.longValue());
+    }
+    return Math.abs(value.intValue());
   }
 }

@@ -33,6 +33,7 @@ public enum ErrorCode {
   SAGA_NOT_FOUND("AWAP-ENG-0013", "The saga was not found."),
   SAGA_STATE_CONFLICT("AWAP-ENG-0014", "The saga state transition is not allowed."),
   SAGA_STEP_OUT_OF_ORDER("AWAP-ENG-0015", "The saga step must be compensated in reverse order."),
+  EXPRESSION_BUSY("AWAP-ENG-0016", "Expression evaluation capacity is exhausted."),
   TASK_NOT_FOUND("AWAP-TASK-0001", "The task was not found."),
   TASK_ACCESS_DENIED("AWAP-TASK-0002", "The task is assigned to another user."),
   TASK_STATE_CONFLICT("AWAP-TASK-0003", "The task state transition is not allowed."),

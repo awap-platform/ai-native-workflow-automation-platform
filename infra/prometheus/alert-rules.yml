@@ -627,3 +627,17 @@ groups:
           summary: "Async Copilot job queue wait p95 above 5s"
           description: "Long-running Copilot jobs wait above the 5s queue budget; check runner saturation and provider capacity."
           runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o34--ai-latency-and-async-jobs-issue-290"
+
+  - name: awap-expression
+    rules:
+      # A timed-out SpEL task is interrupted, but the interpreter may not observe the interrupt.
+      # Any abandoned task is a thread leak signal and must be investigated immediately.
+      - alert: AwapExpressionAbandonedThreads
+        expr: awap_expression_abandoned_threads > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "SpEL evaluation left abandoned threads"
+          description: "{{ $value }} timed-out expression task(s) finished after the caller gave up; inspect pathological conditions and the bounded executor."
+          runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/ai-and-script-security.md#spel-expression-sandbox-issue-417"

@@ -87,6 +87,24 @@ Copilot, which has its own gateway (see
 - Provider fallback is the backend gateway chain with circuit breakers (#307). The Copilot gateway
   has its own optional secondary provider and returns a typed `LlmUnavailable`.
 
+## SpEL expression sandbox (issue #417)
+
+Workflow transition conditions use a second, smaller sandbox than the SCRIPT node. It exists
+because the condition language must stay close to Spring Expression Language while the SCRIPT node
+is deny-by-construction. ADR-0018 records the decision.
+
+| Control | Implementation |
+|---|---|
+| One validation path | `evaluate()` runs the same `problems()` checks as publish-time validation; a stored expression that fails them is rejected with `VALIDATION_FAILED` and counted as `reason=legacy_invalid` |
+| Expression cache | Caffeine, 2,048 entries / 10-minute TTL; ten evaluations parse once |
+| Method surface | Custom `MethodResolver` allows only `SpelFunctions` (`hasRole`, `hasAnyRole`, `matches`, `length`, `isEmpty`, `size`, `upper`, `lower`, `coalesce`, `abs`); no reflective calls |
+| Context | `SimpleEvaluationContext.forReadOnlyDataBinding()`; variables must be JSON primitives (nested maps/collections allowed) |
+| Bounded executor | 8 threads, 64-slot queue, `AbortPolicy`; rejection is `EXPRESSION_BUSY` / HTTP 429 |
+| Guards | 2,000 chars, 40 nesting levels, 200 identifiers, 100 ms timeout |
+| Metrics | `awap_expression_active_threads`, `awap_expression_abandoned_threads`, `awap_expression_rejected_total{reason}` |
+| Alert | `AwapExpressionAbandonedThreads` fires when a timed-out task finishes after the caller gave up |
+| Audit | [`backend/scripts/audit-spel-expressions.sql`](../backend/scripts/audit-spel-expressions.sql) lists legacy-invalid stored expressions |
+
 ## SCRIPT node
 
 | Control | Implementation |

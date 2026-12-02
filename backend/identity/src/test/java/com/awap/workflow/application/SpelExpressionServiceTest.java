@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.awap.common.api.AwapException;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -91,5 +92,104 @@ class SpelExpressionServiceTest {
   void evaluatesArithmeticAcrossVariables() {
     Object result = service.evaluate("#a + #b", Map.of("a", 2, "b", 3));
     assertThat(result).isEqualTo(5);
+  }
+
+  @Test
+  void evaluatesWhitelistedFunctionsOnly() {
+    assertThat(service.evaluate("#fn.upper(#name)", Map.of("name", "ada"))).isEqualTo("ADA");
+    assertThat(service.evaluate("#fn.coalesce(#missing, 'fallback')", Map.of()))
+        .isEqualTo("fallback");
+    assertThatThrownBy(() -> service.evaluate("#fn.evil()", Map.of()))
+        .isInstanceOf(AwapException.class);
+  }
+
+  @Test
+  void evaluationRunsTheSameSafetyValidationAsPublishTime() {
+    for (String expression :
+        new String[] {
+          "T(java.lang.Runtime).getRuntime().exec('id')",
+          "new java.io.File('/etc/passwd')",
+          "#root.getClass()",
+          "''.class.forName('java.lang.Runtime')"
+        }) {
+      assertThatThrownBy(() -> service.evaluate(expression, Map.of()))
+          .isInstanceOf(AwapException.class)
+          .hasMessageContaining("forbidden pattern");
+    }
+  }
+
+  @Test
+  void rejectsDeeplyNestedExpressions() {
+    String nested =
+        "(".repeat(SpelExpressionService.MAX_NESTING_DEPTH + 1)
+            + "1"
+            + ")".repeat(SpelExpressionService.MAX_NESTING_DEPTH + 1);
+
+    assertThat(service.problems(nested))
+        .containsExactly(
+            "Expression exceeds the maximum nesting depth of "
+                + SpelExpressionService.MAX_NESTING_DEPTH
+                + ".");
+  }
+
+  @Test
+  void rejectsTooManyIdentifiers() {
+    String many = "1+" + "#a+".repeat(SpelExpressionService.MAX_IDENTIFIERS + 1) + "1";
+
+    assertThat(service.problems(many))
+        .containsExactly(
+            "Expression exceeds the maximum identifier count of "
+                + SpelExpressionService.MAX_IDENTIFIERS
+                + ".");
+  }
+
+  @Test
+  void rejectsNonPrimitiveVariables() {
+    assertThatThrownBy(() -> service.evaluate("#payload", Map.of("payload", new Object())))
+        .isInstanceOf(AwapException.class)
+        .hasMessageContaining("must be a JSON primitive");
+  }
+
+  @Test
+  void blankExpressionIsAnUnconditionalTransition() {
+    assertThat(service.evaluate("", Map.of())).isEqualTo(Boolean.TRUE);
+    assertThat(service.evaluate("   ", new Object())).isEqualTo(Boolean.TRUE);
+  }
+
+  @Test
+  void assignmentIsRejectedByTheReadOnlyContext() {
+    assertThatThrownBy(() -> service.evaluate("#a = 1", Map.of("a", 0)))
+        .isInstanceOf(AwapException.class)
+        .hasMessageContaining("evaluation failed");
+  }
+
+  @Test
+  void parsedExpressionIsCachedAcrossEvaluations() {
+    SpelExpressionService cached = new SpelExpressionService(new SimpleMeterRegistry());
+
+    for (int index = 0; index < 10; index++) {
+      assertThat(cached.evaluate("#amount > 100", Map.of("amount", 101))).isEqualTo(Boolean.TRUE);
+    }
+
+    assertThat(cached.parseCount()).isEqualTo(1);
+    assertThat(cached.cachedExpressionCount()).isEqualTo(1);
+  }
+
+  @Test
+  void executorIsBounded() {
+    assertThat(SpelExpressionService.executorThreads()).isEqualTo(8);
+    assertThat(SpelExpressionService.executorQueueCapacity()).isEqualTo(64);
+  }
+
+  @Test
+  void legacyInvalidExpressionIsRejectedAtRuntimeAndCounted() {
+    SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    SpelExpressionService guarded = new SpelExpressionService(registry);
+
+    assertThatThrownBy(() -> guarded.evaluate("T(java.lang.Runtime)", Map.of()))
+        .isInstanceOf(AwapException.class);
+    assertThat(
+            registry.counter("awap_expression_rejected_total", "reason", "legacy_invalid").count())
+        .isEqualTo(1.0);
   }
 }
