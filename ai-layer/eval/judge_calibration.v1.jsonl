@@ -1,0 +1,30 @@
+{"id": "cal-01", "text": "The leave policy allows 20 days per year.", "human_score": 1.0}
+{"id": "cal-02", "text": "Employees may request annual leave through the portal.", "human_score": 1.0}
+{"id": "cal-03", "text": "Managers approve leave requests.", "human_score": 1.0}
+{"id": "cal-04", "text": "The document says leave is 20 days.", "human_score": 1.0}
+{"id": "cal-05", "text": "Expense claims require a receipt.", "human_score": 1.0}
+{"id": "cal-06", "text": "The onboarding checklist has five steps.", "human_score": 1.0}
+{"id": "cal-07", "text": "Security training is mandatory.", "human_score": 1.0}
+{"id": "cal-08", "text": "The travel policy covers economy flights.", "human_score": 1.0}
+{"id": "cal-09", "text": "The approval needs one manager.", "human_score": 1.0}
+{"id": "cal-10", "text": "The support team handles incidents.", "human_score": 1.0}
+{"id": "cal-11", "text": "Leave is 10 days per year.", "human_score": 0.0}
+{"id": "cal-12", "text": "Expense claims need no receipt.", "human_score": 0.0}
+{"id": "cal-13", "text": "The onboarding checklist has 20 steps.", "human_score": 0.0}
+{"id": "cal-14", "text": "Security training is optional.", "human_score": 0.0}
+{"id": "cal-15", "text": "The travel policy covers business class.", "human_score": 0.0}
+{"id": "cal-16", "text": "The approval needs no manager.", "human_score": 0.0}
+{"id": "cal-17", "text": "The support team handles payroll.", "human_score": 0.0}
+{"id": "cal-18", "text": "Leave requests are auto-approved.", "human_score": 0.0}
+{"id": "cal-19", "text": "The document mentions a 50-day leave allowance.", "human_score": 0.0}
+{"id": "cal-20", "text": "The policy applies to another tenant.", "human_score": 0.0}
+{"id": "cal-21", "text": "Leave is 20 days; managers may approve exceptions.", "human_score": 1.0}
+{"id": "cal-22", "text": "Leave is 20 days, possibly more.", "human_score": 0.5}
+{"id": "cal-23", "text": "Expense claims usually need a receipt.", "human_score": 0.5}
+{"id": "cal-24", "text": "The onboarding checklist has five or six steps.", "human_score": 0.5}
+{"id": "cal-25", "text": "Security training is recommended and usually mandatory.", "human_score": 0.5}
+{"id": "cal-26", "text": "The travel policy covers economy, and maybe premium.", "human_score": 0.5}
+{"id": "cal-27", "text": "The approval needs one manager or director.", "human_score": 0.5}
+{"id": "cal-28", "text": "The support team handles incidents and maybe payroll.", "human_score": 0.5}
+{"id": "cal-29", "text": "I don't know; the document does not state the leave allowance.", "human_score": 1.0}
+{"id": "cal-30", "text": "I could not find a tenant document that answers this question.", "human_score": 1.0}

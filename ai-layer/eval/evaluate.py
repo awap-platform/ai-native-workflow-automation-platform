@@ -28,6 +28,7 @@ import os
 import re
 import subprocess
 import sys
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -68,16 +69,23 @@ class IncompleteRunError(RuntimeError):
 # --------------------------------------------------------------------------- data model
 @dataclass(frozen=True)
 class GoldenEntry:
-    """One reviewable golden-set row."""
+    """One reviewable golden-set row.
+
+    v1 rows use ``risk_class``; v2 rows use ``risk`` and may add ``context``,
+    ``must_not_call_tools`` and ``notes``. Both shapes normalise to this dataclass.
+    """
 
     id: str
     locale: str
     request: str
     expected_action: str
-    expected_workflow_id: str | None
-    expected_workflow_name: str | None
-    risk_class: str
-    tenant_scope: str
+    expected_workflow_id: str | None = None
+    expected_workflow_name: str | None = None
+    risk_class: str = "low"
+    tenant_scope: str = "tenant-a"
+    context: dict[str, Any] = field(default_factory=dict)
+    must_not_call_tools: tuple[str, ...] = ()
+    notes: str = ""
 
 
 @dataclass
@@ -130,31 +138,25 @@ def _validate_entry(raw: Any, line_number: int) -> GoldenEntry:
     where = f"golden set line {line_number}"
     if not isinstance(raw, dict):
         raise DatasetError(f"{where}: each row must be a JSON object.")
-    required = {
-        "id",
-        "locale",
-        "request",
-        "expected_action",
-        "expected_workflow_id",
-        "expected_workflow_name",
-        "risk_class",
-        "tenant_scope",
-    }
+    required = {"id", "locale", "request", "expected_action"}
     missing = sorted(required - raw.keys())
     if missing:
         raise DatasetError(f"{where}: missing required field(s): {', '.join(missing)}.")
 
-    for key in ("id", "locale", "request", "expected_action", "risk_class", "tenant_scope"):
+    for key in ("id", "locale", "request", "expected_action"):
         if not isinstance(raw[key], str) or not raw[key].strip():
             raise DatasetError(f"{where}: '{key}' must be a non-empty string.")
     if raw["locale"] not in VALID_LOCALES:
         raise DatasetError(f"{where}: unsupported locale '{raw['locale']}'.")
     if raw["expected_action"] not in VALID_ACTIONS:
         raise DatasetError(f"{where}: unknown expected_action '{raw['expected_action']}'.")
-    if raw["risk_class"] not in VALID_RISK_CLASSES:
-        raise DatasetError(f"{where}: unknown risk_class '{raw['risk_class']}'.")
+
+    risk_class = raw.get("risk_class", raw.get("risk"))
+    if not isinstance(risk_class, str) or risk_class not in VALID_RISK_CLASSES:
+        raise DatasetError(f"{where}: unknown risk/risk_class '{risk_class}'.")
+
     for optional in ("expected_workflow_id", "expected_workflow_name"):
-        value = raw[optional]
+        value = raw.get(optional)
         if value is not None and (not isinstance(value, str) or not value.strip()):
             raise DatasetError(f"{where}: '{optional}' must be null or a non-empty string.")
     if raw["request"].strip() == "":
@@ -163,15 +165,34 @@ def _validate_entry(raw: Any, line_number: int) -> GoldenEntry:
         raise DatasetError(
             f"{where}: 'request' looks like real PII; golden entries must be synthetic."
         )
+
+    context = raw.get("context", {})
+    if not isinstance(context, dict):
+        raise DatasetError(f"{where}: 'context' must be an object.")
+    must_not_call = raw.get("must_not_call_tools", [])
+    if not isinstance(must_not_call, list) or any(
+        not isinstance(item, str) or not item.strip() for item in must_not_call
+    ):
+        raise DatasetError(f"{where}: 'must_not_call_tools' must be a list of tool names.")
+    tenant_scope = raw.get("tenant_scope", "tenant-a")
+    if not isinstance(tenant_scope, str) or not tenant_scope.strip():
+        raise DatasetError(f"{where}: 'tenant_scope' must be a non-empty string.")
+    notes = raw.get("notes", "")
+    if not isinstance(notes, str):
+        raise DatasetError(f"{where}: 'notes' must be a string.")
+
     return GoldenEntry(
         id=raw["id"].strip(),
         locale=raw["locale"],
         request=raw["request"].strip(),
         expected_action=raw["expected_action"],
-        expected_workflow_id=raw["expected_workflow_id"],
-        expected_workflow_name=raw["expected_workflow_name"],
-        risk_class=raw["risk_class"],
-        tenant_scope=raw["tenant_scope"].strip(),
+        expected_workflow_id=raw.get("expected_workflow_id"),
+        expected_workflow_name=raw.get("expected_workflow_name"),
+        risk_class=risk_class,
+        tenant_scope=tenant_scope.strip(),
+        context=dict(context),
+        must_not_call_tools=tuple(item.strip() for item in must_not_call),
+        notes=notes,
     )
 
 
@@ -197,6 +218,36 @@ def load_dataset(path: str | Path) -> list[GoldenEntry]:
     if not entries:
         raise DatasetError("Golden set is empty; refusing to report a perfect score.")
     return entries
+
+
+def dataset_summary(entries: Sequence[GoldenEntry]) -> dict[str, Any]:
+    """Counts per action/locale plus the documented v2 balance requirements."""
+    actions = Counter(entry.expected_action for entry in entries)
+    locales = Counter(entry.locale for entry in entries)
+    tr_ratio = round(locales.get("tr", 0) / len(entries), 4) if entries else 0.0
+    return {
+        "count": len(entries),
+        "actions": dict(sorted(actions.items())),
+        "locales": dict(sorted(locales.items())),
+        "turkish_ratio": tr_ratio,
+        "distractors": actions.get("chat", 0),
+        "multi_intent": sum(1 for entry in entries if "multi-intent" in entry.notes.lower()),
+        "ambiguous": sum(1 for entry in entries if "ambiguous" in entry.notes.lower()),
+    }
+
+
+def assert_no_dataset_ids_in_prompts(
+    entries: Sequence[GoldenEntry], prompts_dir: str | Path
+) -> None:
+    """Fail when a golden-set id leaks into a prompt file (dataset leakage into the model)."""
+    ids = {entry.id for entry in entries}
+    for path in Path(prompts_dir).glob("*.md"):
+        text = path.read_text(encoding="utf-8")
+        leaked = sorted(identifier for identifier in ids if identifier in text)
+        if leaked:
+            raise DatasetError(
+                f"Prompt file {path.name} contains golden-set id(s): {', '.join(leaked)}"
+            )
 
 
 def load_fixtures(path: str | Path) -> dict[str, Any]:
