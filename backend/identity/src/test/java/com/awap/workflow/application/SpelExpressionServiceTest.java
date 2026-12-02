@@ -225,18 +225,42 @@ class SpelExpressionServiceTest {
   }
 
   @Test
-  void interruptedEvaluationIsMappedAndRestoresTheInterrupt() {
-    Expression quick = mock(Expression.class);
-    when(quick.getValue(any(EvaluationContext.class))).thenReturn(Boolean.TRUE);
+  void interruptedEvaluationIsMappedAndRestoresTheInterrupt() throws Exception {
+    Expression slow = mock(Expression.class);
+    when(slow.getValue(any(EvaluationContext.class)))
+        .thenAnswer(
+            invocation -> {
+              Thread.sleep(500);
+              return Boolean.TRUE;
+            });
     EvaluationContext context = SimpleEvaluationContext.forReadOnlyDataBinding().build();
-    Thread.currentThread().interrupt();
+    Thread testThread = Thread.currentThread();
+    Thread interrupter =
+        new Thread(
+            () -> {
+              try {
+                Thread.sleep(100);
+              } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+              }
+              testThread.interrupt();
+            });
+    interrupter.setDaemon(true);
+    interrupter.start();
+
     try {
-      assertThatThrownBy(() -> service.evaluateWithTimeout(quick, context))
+      assertThatThrownBy(() -> service.evaluateWithTimeout(slow, context))
           .isInstanceOf(AwapException.class)
           .hasMessageContaining("interrupted");
     } finally {
       Thread.interrupted();
     }
+
+    long deadline = System.currentTimeMillis() + 2_000;
+    while (SpelExpressionService.activeThreads() > 0 && System.currentTimeMillis() < deadline) {
+      Thread.sleep(25);
+    }
+    assertThat(SpelExpressionService.activeThreads()).isZero();
   }
 
   @Test
