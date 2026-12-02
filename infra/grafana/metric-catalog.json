@@ -292,6 +292,18 @@
     {
       "name": "awap_http_requests_total",
       "source": "frontend reverse proxy / ingress (request counter used by the RUM coverage alert)"
+    },
+    {
+      "name": "awap_expression_active_threads",
+      "source": "SpelExpressionService (awap.expression.active.threads gauge)"
+    },
+    {
+      "name": "awap_expression_abandoned_threads",
+      "source": "SpelExpressionService (awap.expression.abandoned.threads gauge)"
+    },
+    {
+      "name": "awap_expression_rejected_total",
+      "source": "SpelExpressionService (awap.expression.rejected counter, tag reason)"
     }
   ]
 }

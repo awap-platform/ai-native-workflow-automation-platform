@@ -281,7 +281,7 @@ public class SpelExpressionService {
     context.setVariable("fn", new SpelFunctions());
   }
 
-  private Object evaluateWithTimeout(Expression expression, EvaluationContext context) {
+  Object evaluateWithTimeout(Expression expression, EvaluationContext context) {
     AtomicInteger abandonedFlag = new AtomicInteger();
     Future<Object> future;
     try {
@@ -349,6 +349,10 @@ public class SpelExpressionService {
 
   static int executorQueueCapacity() {
     return EXECUTOR_QUEUE;
+  }
+
+  static ThreadPoolExecutor executor() {
+    return EXECUTOR;
   }
 
   private record ValidationResult(List<String> problems, Expression expression) {}

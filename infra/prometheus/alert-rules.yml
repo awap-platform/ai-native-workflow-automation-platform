@@ -640,4 +640,4 @@ groups:
         annotations:
           summary: "SpEL evaluation left abandoned threads"
           description: "{{ $value }} timed-out expression task(s) finished after the caller gave up; inspect pathological conditions and the bounded executor."
-          runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/ai-and-script-security.md#spel-expression-sandbox-issue-417"
+          runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o3--slo-alerts"

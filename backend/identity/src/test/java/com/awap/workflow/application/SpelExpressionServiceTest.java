@@ -2,11 +2,23 @@ package com.awap.workflow.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.awap.common.api.AwapException;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Future;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.springframework.expression.EvaluationContext;
+import org.springframework.expression.Expression;
+import org.springframework.expression.spel.support.SimpleEvaluationContext;
 
 /** Verifies the SpEL sandbox: forbidden patterns, parsing and read-only evaluation. */
 class SpelExpressionServiceTest {
@@ -179,6 +191,67 @@ class SpelExpressionServiceTest {
   void executorIsBounded() {
     assertThat(SpelExpressionService.executorThreads()).isEqualTo(8);
     assertThat(SpelExpressionService.executorQueueCapacity()).isEqualTo(64);
+  }
+
+  @Test
+  void recursivePrimitiveContainersAreAllowed() {
+    Object result =
+        service.evaluate("#value", Map.of("value", Map.of("nested", List.of(1, "two", true))));
+
+    assertThat(result).isInstanceOf(Map.class);
+  }
+
+  @Test
+  void slowEvaluationTimesOutAndTracksTheAbandonedTask() throws Exception {
+    Expression slow = mock(Expression.class);
+    when(slow.getValue(any(EvaluationContext.class)))
+        .thenAnswer(
+            invocation -> {
+              Thread.sleep(300);
+              return Boolean.TRUE;
+            });
+    EvaluationContext context = SimpleEvaluationContext.forReadOnlyDataBinding().build();
+
+    assertThatThrownBy(() -> service.evaluateWithTimeout(slow, context))
+        .isInstanceOf(AwapException.class)
+        .hasMessageContaining("timed out");
+
+    long deadline = System.currentTimeMillis() + 2_000;
+    while (SpelExpressionService.abandonedThreads() == 0 && System.currentTimeMillis() < deadline) {
+      Thread.sleep(25);
+    }
+    assertThat(SpelExpressionService.abandonedThreads()).isGreaterThanOrEqualTo(1);
+    assertThat(SpelExpressionService.activeThreads()).isZero();
+  }
+
+  @Test
+  void saturatedExecutorIsRejectedAsBusy() throws Exception {
+    ThreadPoolExecutor executor = SpelExpressionService.executor();
+    CountDownLatch release = new CountDownLatch(1);
+    List<Future<?>> blockers = new ArrayList<>();
+    try {
+      for (int index = 0; index < 200; index++) {
+        try {
+          blockers.add(
+              executor.submit(
+                  () -> {
+                    release.await();
+                    return null;
+                  }));
+        } catch (java.util.concurrent.RejectedExecutionException expected) {
+          break;
+        }
+      }
+
+      assertThatThrownBy(() -> service.evaluate("#amount > 0", Map.of("amount", 1)))
+          .isInstanceOf(AwapException.class)
+          .hasMessageContaining("capacity is exhausted");
+    } finally {
+      release.countDown();
+      for (Future<?> blocker : blockers) {
+        blocker.get(2, TimeUnit.SECONDS);
+      }
+    }
   }
 
   @Test
