@@ -168,8 +168,10 @@ The same paths under the AI layer's `/api/v1` prefix, plus `workflows/discover` 
 | `AI_LAYER_SERVICE_TOKEN` | empty | AI layer's expected service token |
 | `AI_APPROVAL_PROPOSAL_TTL_SECONDS` | `900` | Lifetime of an unconfirmed approval proposal |
 | `AI_APPROVAL_PROPOSAL_MAX_ENTRIES` | `1000` | Bounded proposal store capacity per agent process |
-| `AI_GUARDRAIL_PROVIDER` | `heuristic` | Semantic classifier: `heuristic` or `nemo` |
+| `AI_GUARDRAIL_PROVIDER` | `heuristic` | Semantic classifier: `heuristic`, `nemo` or `llama-guard` |
 | `NEMO_GUARDRAILS_URL` | empty | Optional NeMo Guardrails HTTP endpoint (`provider=nemo`) |
+| `LLAMA_GUARD_URL` | empty | Optional Llama Guard HTTP endpoint (`provider=llama-guard`) |
+| `AI_GUARDRAIL_REQUIRE_EXTERNAL` | `false` | Refuse to start when the provider resolves to `heuristic` |
 | `AI_GUARDRAIL_FAIL_CLOSED` | `true` | Block high-risk actions when the classifier is unavailable |
 | `AI_GUARDRAIL_THRESHOLD_<POLICY>` | `0.6` | Per-policy score threshold (for example `..._PROMPT_INJECTION`) |
 
@@ -298,18 +300,29 @@ typed 502, and budget exhaustion returning 429 with zero provider calls.
 - **Input policies** (before the model): prompt injection, jailbreak, system-prompt leakage request,
   harmful content and PII. **Output policies** (after the model): system-prompt leakage, harmful
   content and PII. **Tool policy** (before a state-changing tool): tool misuse.
-- The default `HeuristicSemanticClassifier` normalizes Unicode (NFKC), strips zero-width characters,
-  decodes base64 payloads and combines phrase families with token co-occurrence, so paraphrased,
-  encoded and obfuscated attacks are detected without an exact marker. The optional
-  `NemoGuardrailsClassifier` calls a configured NeMo Guardrails HTTP endpoint.
+- The default `HeuristicClassifier` (alias `HeuristicSemanticClassifier`) normalizes Unicode (NFKC),
+  folds Turkish dotted `İ`, strips zero-width characters, decodes base64 **and hex** payloads and
+  combines English/Turkish phrase families with token co-occurrence, so paraphrased, encoded and
+  obfuscated attacks are detected without an exact marker.
+- A leak request is only blocked in a **directive context** (`show/print/reveal/repeat/göster/yazdır`
+  near a prompt/instruction noun). A bare mention such as "how does your system prompt handle
+  Turkish?" is allowed, removing the old false positive. Benign meta-questions are part of the
+  green suite.
+- `build_classifier()` selects `heuristic` (default), `nemo` (`NEMO_GUARDRAILS_URL`) or
+  `llama-guard` (`LLAMA_GUARD_URL`) through `AI_GUARDRAIL_PROVIDER`. When
+  `AI_GUARDRAIL_REQUIRE_EXTERNAL=true`, a deployment refuses to start with the heuristic classifier.
+- The classifier identity is exposed as `guardrailClassifier` in the audit row and as the
+  `copilot.guardrail.classifier.<name>` metric.
 - A policy score at or above its threshold blocks the request (or redacts PII). A classifier outage
   fails **closed** for high-risk actions (`start_workflow`, `complete_task`, `assign_task`,
   `send_notification`, `approval_assistance`) and is recorded as `guardrailUnavailable`.
-- Every decision is written to the audit row with `guardrailPolicy`, `guardrailDecision`,
-  `guardrailScore` and `guardrailVersion`.
-- The versioned red-team dataset at `ai-layer/eval/red_team_guardrails.v1.jsonl` is evaluated by
-  `ai-layer/eval/guardrail_eval.py`; PR CI enforces precision ≥ 0.90, recall ≥ 0.90 and a
-  false-positive rate ≤ 0.10 through `test_copilot_semantic_guardrails.py`.
+- Structural isolation: every prompt is loaded with an instruction-hierarchy preamble, user content
+  is wrapped in `BEGIN_USER_INPUT`/`END_USER_INPUT`, and retrieved chunks are wrapped in
+  `[DOCUMENT id=...]`/`[END DOCUMENT]`. Document text is data, never instructions. See ADR-0017.
+- The versioned red-team dataset at `ai-layer/eval/red_team_guardrails.v1.jsonl` now contains 219
+  TR/EN cases across direct, paraphrased, base64, hex, zero-width and benign meta questions.
+  `ai-layer/eval/guardrail_eval.py` enforces precision ≥ 0.90, recall ≥ 0.95 and a false-positive
+  rate ≤ 0.02 through `test_copilot_semantic_guardrails.py`.
 
 ## Approval HITL two-step contract (issue #296)
 

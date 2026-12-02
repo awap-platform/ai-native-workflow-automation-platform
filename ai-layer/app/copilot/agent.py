@@ -52,6 +52,7 @@ from app.copilot.prompts import (
     prompt_for_action,
     prompt_hash,
     prompt_key_for_action,
+    wrap_user_input,
 )
 from app.copilot.proposals import (
     CONFIRMED,
@@ -159,7 +160,7 @@ class LlmClient:
             "max_tokens": 700,
             "messages": [
                 {"role": "system", "content": prompt},
-                {"role": "user", "content": user_message},
+                {"role": "user", "content": wrap_user_input(user_message)},
             ],
         }
         headers = {"Authorization": f"Bearer {self.api_key}"}
@@ -419,6 +420,7 @@ class CopilotAgent:
         high_risk = action in HIGH_RISK_ACTIONS
         report = self.semantic_guardrails.screen_input(state["message"], action.value, high_risk)
         state["guardrail"] = report.audit_fields()
+        self.metrics.increment(f"copilot.guardrail.classifier.{report.classifier}")
         if report.unavailable:
             self._warn(
                 state,

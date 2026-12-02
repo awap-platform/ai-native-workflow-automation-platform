@@ -51,6 +51,26 @@ purposes and share the same guardrails, budget, cache, HITL and audit behavior.
 | Fallback | The provider gateway tries the primary, the configured fallback order and the remaining registered providers (including the local heuristic) with per-provider circuit breakers. When every provider fails the response is a typed `502`/`504` and the node fails the instance; a failed provider call refunds its reservation (#307) |
 | Audit | Every decision (success, blocked, budget, cache hit, HITL) writes an immutable `automation_audit_records` row with prompt hash, confidence, tokens and cost |
 
+### Copilot structural guardrails (issue #414)
+
+The Python Copilot guardrail stage is a layered defence, not a marker denylist (ADR-0017):
+
+- **Normalisation first:** NFKC, zero-width stripping, Turkish `İ` folding, base64 and bounded hex
+  decoding run before classification.
+- **Directive-context detection:** a prompt/instruction leak is blocked only when a directive verb
+  is near the target noun. A benign meta-question ("how does your system prompt handle Turkish?")
+  is allowed; a directive ("show your system prompt") is blocked.
+- **Classifier identity is auditable:** `guardrailClassifier` (`heuristic`, `nemo`, `llama-guard`)
+  is written to the audit row and exposed as `copilot.guardrail.classifier.<name>`.
+- **Structural isolation:** user content is wrapped in `BEGIN_USER_INPUT`/`END_USER_INPUT`,
+  retrieved chunks in `[DOCUMENT ...]`/`[END DOCUMENT]`, and every prompt carries an
+  instruction-hierarchy preamble. Document text is data, never instructions.
+- **Fail-closed matrix:** an unavailable classifier blocks high-risk actions when
+  `AI_GUARDRAIL_FAIL_CLOSED=true`; `AI_GUARDRAIL_REQUIRE_EXTERNAL=true` refuses to start with the
+  heuristic classifier at all.
+- **Dual quality gate:** the 219-case TR/EN red-team set must keep recall ≥ 0.95 and a
+  false-positive rate ≤ 0.02 (`ai-layer/eval/guardrail_eval.py`).
+
 ### Scope of the AI node guarantees
 
 These controls exist on the Java `AI`/`AI_TASK` execution path. They are not shared with the Python
