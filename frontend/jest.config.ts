@@ -17,6 +17,8 @@ const config: Config = {
     "<rootDir>/scripts/test/",
   ],
   coverageProvider: "v8",
+  // json-summary feeds coverage-trend.mjs; json feeds the changed-line gate.
+  coverageReporters: ["text-summary", "json-summary", "json", "lcov"],
   collectCoverageFrom: [
     "lib/**/*.{ts,tsx}",
     "components/**/*.{ts,tsx}",
