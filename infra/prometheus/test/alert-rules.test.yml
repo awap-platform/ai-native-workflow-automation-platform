@@ -326,3 +326,28 @@ tests:
       - eval_time: 6m
         alertname: AwapMetricsTargetMissing
         exp_alerts: []
+
+  # ---------------------------------------------------------------- SpEL abandoned threads
+  - interval: 1m
+    input_series:
+      - series: 'awap_expression_abandoned_threads'
+        values: '0+1x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: AwapExpressionAbandonedThreads
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "SpEL evaluation left abandoned threads"
+              description: "6 timed-out expression task(s) finished after the caller gave up; inspect pathological conditions and the bounded executor."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o3--slo-alerts"
+
+  - interval: 1m
+    input_series:
+      - series: 'awap_expression_abandoned_threads'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: AwapExpressionAbandonedThreads
+        exp_alerts: []
