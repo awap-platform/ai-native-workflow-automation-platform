@@ -116,6 +116,20 @@ class SpelExpressionServiceTest {
   }
 
   @Test
+  void whitelistedFunctionEdgeCasesAreCovered() {
+    assertThat(service.evaluate("#fn.upper(null)", Map.of())).isEqualTo("");
+    assertThat(service.evaluate("#fn.lower(null)", Map.of())).isEqualTo("");
+    assertThat(service.evaluate("#fn.upper('Ada')", Map.of())).isEqualTo("ADA");
+    assertThat(service.evaluate("#fn.lower('Ada')", Map.of())).isEqualTo("ada");
+    assertThat(service.evaluate("#fn.coalesce(null, 'fallback')", Map.of())).isEqualTo("fallback");
+    assertThat(service.evaluate("#fn.coalesce('value', 'fallback')", Map.of())).isEqualTo("value");
+    assertThat(service.evaluate("#fn.abs(null)", Map.of())).isEqualTo(0);
+    assertThat(service.evaluate("#fn.abs(-2.5)", Map.of())).isEqualTo(2.5);
+    assertThat(service.evaluate("#fn.abs(-3L)", Map.of())).isEqualTo(3L);
+    assertThat(service.evaluate("#fn.abs(-4)", Map.of())).isEqualTo(4);
+  }
+
+  @Test
   void evaluationRunsTheSameSafetyValidationAsPublishTime() {
     for (String expression :
         new String[] {
@@ -191,6 +205,47 @@ class SpelExpressionServiceTest {
   void executorIsBounded() {
     assertThat(SpelExpressionService.executorThreads()).isEqualTo(8);
     assertThat(SpelExpressionService.executorQueueCapacity()).isEqualTo(64);
+  }
+
+  @Test
+  void characterAndEnumVariablesAreAllowed() {
+    assertThat(service.evaluate("#value", Map.of("value", 'a'))).isEqualTo('a');
+    assertThat(service.evaluate("#value", Map.of("value", Thread.State.NEW)))
+        .isEqualTo(Thread.State.NEW);
+  }
+
+  @Test
+  void runtimeFailuresAreMappedToValidationFailed() {
+    Expression broken = mock(Expression.class);
+    when(broken.getValue(any(EvaluationContext.class)))
+        .thenThrow(new IllegalStateException("boom"));
+    EvaluationContext context = SimpleEvaluationContext.forReadOnlyDataBinding().build();
+
+    assertThatThrownBy(() -> service.evaluateWithTimeout(broken, context))
+        .isInstanceOf(AwapException.class)
+        .hasMessageContaining("evaluation failed");
+  }
+
+  @Test
+  void interruptedEvaluationIsMappedAndRestoresTheInterrupt() {
+    Expression quick = mock(Expression.class);
+    when(quick.getValue(any(EvaluationContext.class))).thenReturn(Boolean.TRUE);
+    EvaluationContext context = SimpleEvaluationContext.forReadOnlyDataBinding().build();
+    Thread.currentThread().interrupt();
+    try {
+      assertThatThrownBy(() -> service.evaluateWithTimeout(quick, context))
+          .isInstanceOf(AwapException.class)
+          .hasMessageContaining("interrupted");
+    } finally {
+      Thread.interrupted();
+    }
+  }
+
+  @Test
+  void bracketAndBraceNestingIsMeasured() {
+    assertThat(service.problems("[1,2]")).doesNotContain("Expression exceeds the maximum nesting");
+    assertThat(service.problems("{'a':1}"))
+        .doesNotContain("Expression exceeds the maximum nesting");
   }
 
   @Test

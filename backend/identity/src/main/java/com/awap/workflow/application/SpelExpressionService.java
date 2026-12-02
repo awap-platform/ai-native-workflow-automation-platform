@@ -301,9 +301,9 @@ public class SpelExpressionService {
     } catch (RejectedExecutionException ex) {
       meterRegistry.counter("awap_expression_rejected_total", "reason", "busy").increment();
       throw new AwapException(
-          ErrorCode.EXPRESSION_BUSY,
+          ErrorCode.VALIDATION_FAILED,
           HttpStatus.TOO_MANY_REQUESTS,
-          "Expression evaluation capacity is exhausted; retry shortly.");
+          "EXPRESSION_BUSY: evaluation capacity is exhausted; retry shortly.");
     }
     try {
       return future.get(EVALUATION_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
