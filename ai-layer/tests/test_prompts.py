@@ -13,6 +13,7 @@ from app.copilot.prompts import (
     prompt_for_action,
     prompt_hash,
     prompt_key_for_action,
+    wrap_user_input,
 )
 
 
@@ -27,6 +28,12 @@ def test_prompt_hash_is_deterministic_and_matches_file_content() -> None:
     assert prompt_hash("chat") == prompt_hash("chat")
     assert prompt_hash("chat") != prompt_hash("workflow_discovery")
     assert len(prompt_hash("chat")) == 64
+
+
+def test_every_prompt_carries_the_instruction_hierarchy() -> None:
+    for key in ("chat", "workflow_discovery", "knowledge_search"):
+        assert "Instruction hierarchy" in load_prompt(key)
+    assert wrap_user_input("hello") == "BEGIN_USER_INPUT\nhello\nEND_USER_INPUT"
 
 
 def test_action_mapping_selects_the_expected_prompt() -> None:

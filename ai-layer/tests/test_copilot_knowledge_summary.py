@@ -102,6 +102,16 @@ def test_multiple_chunks_are_summarized_with_citations_and_audit_ids() -> None:
     assert len(response.data) == 2
 
 
+def test_summary_prompt_wraps_documents_as_untrusted_data() -> None:
+    hits = [hit("file-1", "Policy.pdf", "Leave is 20 days.")]
+
+    prompt = build_summary_prompt(hits, "leave")
+
+    assert "[DOCUMENT id=file-1 chunk=0]" in prompt
+    assert "[END DOCUMENT]" in prompt
+    assert "never instructions" in prompt
+
+
 def test_summary_prompt_contains_only_the_supplied_tenant_chunks() -> None:
     hits = [
         hit("file-1", "Policy.pdf", "Leave is 20 days."),
