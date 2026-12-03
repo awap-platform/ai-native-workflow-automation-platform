@@ -14,8 +14,13 @@ spring:
     open-in-view: false
 
 awap:
+  environment: ${AWAP_ENVIRONMENT:staging}
   kafka:
     enabled: true
+  minio:
+    # Issue #419: staging must not silently fall back to the well-known local MinIO defaults.
+    access-key: ${MINIO_ACCESS_KEY:?MINIO_ACCESS_KEY must be set for staging}
+    secret-key: ${MINIO_SECRET_KEY:?MINIO_SECRET_KEY must be set for staging}
   rate-limit:
     enabled: true
   auth-rate-limit:

@@ -15,6 +15,7 @@ spring:
     open-in-view: false
 
 awap:
+  environment: ${AWAP_ENVIRONMENT:prod}
   metrics:
     # Issue #409: option B — the Prometheus endpoint stays authenticated for browsers, but is
     # reachable from the monitoring namespace through NetworkPolicy. The ingress never routes
@@ -22,6 +23,10 @@ awap:
     public: ${AWAP_METRICS_PUBLIC:true}
   kafka:
     enabled: true
+  minio:
+    # Issue #419: production must not silently fall back to the well-known local MinIO defaults.
+    access-key: ${MINIO_ACCESS_KEY:?MINIO_ACCESS_KEY must be set for production}
+    secret-key: ${MINIO_SECRET_KEY:?MINIO_SECRET_KEY must be set for production}
   rate-limit:
     enabled: true
   auth-rate-limit:

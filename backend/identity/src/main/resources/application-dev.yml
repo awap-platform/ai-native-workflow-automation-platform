@@ -1,7 +1,9 @@
 awap:
   security:
     jwt:
-      secret: dev-only-secret-0123456789abcdef0123456789abcdef
+      # Issue #419: never commit a signing key. The Compose stack provides a local-only default
+      # through AWAP_DEV_JWT_SIGNING_KEY; deployed environments read JWT_SECRET from Vault.
+      secret: ${JWT_SECRET}
 
 logging:
   level:
