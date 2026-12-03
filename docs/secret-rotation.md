@@ -59,6 +59,33 @@ tokens** for the tenant/environment. Access tokens signed by the leaked key rema
 their `exp` unless the key is removed; removing the old key invalidates them immediately (users
 re-login).
 
+## Removed committed development credentials (issue #419)
+
+The repository no longer contains a JWT signing key or usable MinIO defaults:
+
+- the `dev` profile reads `JWT_SECRET`; Compose supplies a local-only placeholder through
+  `AWAP_DEV_JWT_SIGNING_KEY`, and [`infra/.env.example`](../infra/.env.example) documents that it
+  must be replaced;
+- staging and production require `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` and fail to start when
+  they are unset;
+- `DevSecretGuard` refuses to start when the `dev` profile is active outside
+  `awap.environment=local` and the signing key is one of the known development placeholders;
+- gitleaks now enables the default ruleset plus generic YAML/env secret, high-entropy secret
+  assignment and PEM private-key rules. The CI scan runs against the working tree
+  (`--no-git`); the pre-commit hook scans staged changes.
+
+The two placeholder values that appeared in Git (`dev-only-secret-...` and the
+`awapadmin` / `awapadmin123` MinIO pair) were development-only; staging and production read
+`jwt-secret`, `minio-access-key` and `minio-secret-key` from Vault. Any environment that may have
+run with the placeholders must rotate `JWT_SECRET` once (see the `kid` procedure above,
+followed by revoking all refresh tokens) and rotate the MinIO credentials. History is
+intentionally not rewritten: the rotation, not a rebase, removes the risk.
+
+The audit of the remaining candidate locations found no live credentials for this system:
+`infra/.env.disabled` (removed; it held a placeholder internal token), `settings/` (branch-protection
+and governance JSON only) and `references/` (vendored third-party repositories that are ignored by
+Git and never built or deployed).
+
 ## Bootstrap
 
 1. Install the External Secrets Operator and its CRDs in the cluster.

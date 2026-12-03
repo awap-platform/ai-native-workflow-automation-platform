@@ -459,6 +459,9 @@ services:
         required: false
     environment:
       SPRING_PROFILES_ACTIVE: dev
+      # Issue #419: no signing key is committed. This local-only default is provided by Compose and
+      # must be replaced in any shared environment; staging/production read JWT_SECRET from Vault.
+      JWT_SECRET: ${AWAP_DEV_JWT_SIGNING_KEY:-dev-only-local-secret-change-me-0123456789abcdef}
       DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-awap}
       DB_USER: ${POSTGRES_USER:-awap}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-awap}

@@ -50,6 +50,9 @@ spring:
       ack-mode: record
 
 awap:
+  # Issue #419: identifies the deployment target for the startup secret guard. Local development
+  # leaves it at "local"; staging and production override it in their profile files.
+  environment: ${AWAP_ENVIRONMENT:local}
   metrics:
     # The Compose full stack sets this to true so Prometheus can scrape /actuator/prometheus
     # without a user token. Production keeps it false and scrapes over an authenticated path.

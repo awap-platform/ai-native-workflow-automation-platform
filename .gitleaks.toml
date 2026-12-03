@@ -1,6 +1,52 @@
+# Issue #419: the previous file contained only an allowlist, so gitleaks ran with no rules and the
+# scan stayed green while a JWT signing key sat in application-dev.yml. Extend the default ruleset
+# and add the missing generic patterns.
+#
+# The generic rules are anchored to YAML/env assignment lines (`key: value` / `KEY=value`) so they
+# do not flag ordinary code such as `const token = localStorage.getItem(...)` or header-name
+# constants such as `SERVICE_TOKEN_HEADER = "x-ai-service-token"`.
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "awap-yaml-secret-assignment"
+description = "Literal value assigned to a secret-like YAML key"
+regex = '''(?im)^\s*(?:-\s*)?(?:secret|password|passwd|token|api[_-]?key|private[_-]?key)\s*:\s*["']?([A-Za-z0-9+/_][A-Za-z0-9+/_\-]{11,})'''
+secretGroup = 1
+keywords = ["secret", "password", "passwd", "token", "key"]
+
+[[rules]]
+id = "awap-env-secret-assignment"
+description = "Literal value assigned to a secret-like environment variable"
+regex = '''(?m)^\s*(?:export\s+)?(?:[A-Z][A-Z0-9_]*)?(?:SECRET|PASSWORD|PASSWD|TOKEN|API_KEY|PRIVATE_KEY)\s*=\s*["']?([A-Za-z0-9+/_][A-Za-z0-9+/_\-]{11,})'''
+secretGroup = 1
+keywords = ["secret", "password", "passwd", "token", "key"]
+
+[[rules]]
+id = "awap-high-entropy-secret"
+description = "High-entropy value assigned to a secret-like YAML key or environment variable"
+regex = '''(?im)^\s*(?:-\s*)?(?:(?:secret|password|passwd|token|api[_-]?key|private[_-]?key)\s*:\s*|(?:export\s+)?(?:[A-Z][A-Z0-9_]*)?(?:SECRET|PASSWORD|PASSWD|TOKEN|API_KEY|PRIVATE_KEY)\s*=\s*)["']?([A-Za-z0-9+/_][A-Za-z0-9+/_\-]{19,})'''
+secretGroup = 1
+entropy = 4.5
+keywords = ["secret", "password", "passwd", "token", "key"]
+
+[[rules]]
+id = "awap-pem-private-key"
+description = "PEM private key block"
+regex = '''-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----'''
+
 [allowlist]
-description = "Test-only fake JWT secrets are not real credentials"
+description = "Reviewed: test fixtures, load-test seeds, documented examples and synthetic benchmark evidence"
 paths = [
-  "backend/identity/src/test/resources/application.yml",
-  "backend/identity/src/test/java/com/awap/identity/infrastructure/security/JwtServiceTest.java",
+  '''(?:^|/)tests?/''',
+  '''(?:^|/)__tests__/''',
+  '''(?:^|/)e2e/''',
+  '''(?:^|/)load-test/''',
+  '''\.example$''',
+  '''\.snap$''',
+  '''docs/benchmarks/''',
+  '''docs/openapi/''',
+  '''docs/knowledge-retrieval\.md$''',
+  '''docs/node-retries\.md$''',
 ]
