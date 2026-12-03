@@ -105,6 +105,47 @@ is deny-by-construction. ADR-0018 records the decision.
 | Alert | `AwapExpressionAbandonedThreads` fires when a timed-out task finishes after the caller gave up |
 | Audit | [`backend/scripts/audit-spel-expressions.sql`](../backend/scripts/audit-spel-expressions.sql) lists legacy-invalid stored expressions |
 
+## Outbound webhook SSRF protection (issue #418)
+
+Webhook delivery must not be usable as a proxy into the cluster or the cloud metadata service.
+`SsrfGuard` resolves the target host exactly once, validates every returned address and returns the
+pinned address. `WebhookClient` then gives the HTTP client a custom `Dns` that can only return that
+address, while the request keeps the original hostname, so the `Host` header and TLS SNI (and thus
+certificate verification) still use the configured receiver name. The stack never resolves the
+hostname a second time, which closes the DNS-rebinding / TOCTOU window.
+
+| Control | Implementation |
+|---|---|
+| Resolve once, connect to the pinned IP | `SsrfGuard.resolveAndValidate` returns `ResolvedTarget(uri, address)`; `WebhookClient` installs a single-address `okhttp3.Dns` on a derived client per attempt |
+| Redirects | `followRedirects(false)` and `followSslRedirects(false)`; a `3xx` is reported as an HTTP delivery failure and never followed to another host |
+| Retries | The guard, allowlist and HMAC signature run again on every attempt, and each attempt re-pins the address it validated |
+| Allowlist | Hosts are normalised (lower-case, IDN → ASCII, IPv6 brackets and trailing dots removed); an entry matches exactly or as an explicit `*.example.com` subdomain wildcard |
+| Trusted hosts | `awap.webhook.ssrf.trusted-hosts` skips only the private-range check for the exact host; the allowlist, signature and per-attempt pinning still apply |
+
+### Block list (RFC 6890)
+
+| Family | Blocked ranges and endpoints |
+|---|---|
+| IPv4 | `0/8`, `10/8`, `127/8`, `169.254/16`, `172.16/12`, `192.168/16`, `100.64/10`, `192.0.0/24`, `192.0.2/24`, `192.88.99/24`, `198.18/15`, `198.51.100/24`, `203.0.113/24`, `224/4` and above, `255.255.255.255` |
+| IPv6 | `::1`, `::`, `fc00::/7` (unique local), `fe80::/10` (link local), `ff00::/8` (multicast) |
+| Encapsulated IPv4 | IPv4-mapped (`::ffff:0:0/96`), IPv4-compatible (`::/96`), NAT64 (`64:ff9b::/96`), 6to4 (`2002::/16`) when the embedded IPv4 address is blocked |
+| Cloud metadata | `169.254.169.254`, IPv6 `fd00:ec2::254` |
+| Non-canonical numeric hosts | `2130706433`, `0x7f000001`, octal and leading-zero octets are rejected before any resolution |
+
+The Docker Compose profile ships `WEBHOOK_ALLOWED_HOSTS=fake-webhook,localhost` and
+`WEBHOOK_SSRF_TRUSTED_HOSTS=fake-webhook`; the fake webhook is the only host exempt from the
+private-range check, and it is still pinned and allowlisted.
+
+### Tests
+
+`SsrfGuardTest`, `OutboundAllowlistTest` and `WebhookClientPinningTest` use an injected resolver so
+rebinding is deterministic: T19-N01 (second answer never used), T19-N02..N06 (ULA/NAT64/6to4/
+metadata), T19-N07 (decimal host), T19-N08 (userinfo), T19-N09 (redirect not followed), T19-N10
+(non-HTTP scheme), T19-N11 (empty/malformed), T19-N12 (overlong host), T19-N13 (re-resolution per
+attempt) and T19-H06 (allowlist normalisation). `WebhookClientPinningTest` also captures the actual
+TCP connect address and the received `Host` header to prove both the pinning and Host/SNI
+preservation.
+
 ## SCRIPT node
 
 | Control | Implementation |

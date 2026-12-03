@@ -2,13 +2,12 @@ package com.awap.webhook.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
 
 import com.awap.common.api.AwapException;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
-import java.net.http.HttpClient;
 import java.util.concurrent.atomic.AtomicReference;
+import okhttp3.OkHttpClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -120,10 +119,10 @@ class WebhookSecurityTest {
     WebhookClient client =
         new WebhookClient(
             signer,
-            mock(SsrfGuard.class),
-            mock(OutboundAllowlist.class),
+            new SsrfGuard("127.0.0.1"),
+            new OutboundAllowlist("127.0.0.1"),
             "s3cret",
-            HttpClient.newHttpClient());
+            new OkHttpClient());
 
     String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/hook";
     String response = client.post(url, "hello");
@@ -155,12 +154,21 @@ class WebhookSecurityTest {
             new SsrfGuard("127.0.0.1"),
             new OutboundAllowlist("127.0.0.1"),
             "s3cret",
-            HttpClient.newHttpClient());
+            new OkHttpClient());
 
     String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/hook";
     String response = client.post(url, "hello");
 
     assertThat(response).isEqualTo("hello");
     assertThat(capturedSignature.get()).matches("^[0-9a-f]{64}$");
+  }
+
+  @Test
+  void theSpringConstructorBuildsADefaultClient() {
+    WebhookClient client =
+        new WebhookClient(
+            new WebhookSigner(), new SsrfGuard(""), new OutboundAllowlist(""), "s3cret");
+
+    assertThat(client).isNotNull();
   }
 }
