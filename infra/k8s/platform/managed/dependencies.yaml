@@ -1,0 +1,112 @@
+# Issue #420: staging/production dependency contract. Each overlay replaces the placeholder
+# externalName with the managed endpoint. The application resolves the stable Service names from
+# infra/k8s/platform/endpoints.env, so no workload embeds a provider hostname.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  annotations:
+    awap.io/dependency: postgres
+    awap.io/managed-in: staging-and-prod
+spec:
+  type: ExternalName
+  externalName: managed.invalid
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  annotations:
+    awap.io/dependency: redis
+    awap.io/managed-in: staging-and-prod
+spec:
+  type: ExternalName
+  externalName: managed.invalid
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka
+  annotations:
+    awap.io/dependency: kafka
+    awap.io/managed-in: staging-and-prod
+spec:
+  type: ExternalName
+  externalName: managed.invalid
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: minio
+  annotations:
+    awap.io/dependency: minio
+    awap.io/managed-in: staging-and-prod
+spec:
+  type: ExternalName
+  externalName: managed.invalid
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: opensearch
+  annotations:
+    awap.io/dependency: opensearch
+    awap.io/managed-in: staging-and-prod
+spec:
+  type: ExternalName
+  externalName: managed.invalid
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: otel-collector
+  annotations:
+    awap.io/dependency: otel-collector
+    awap.io/managed-in: staging-and-prod
+spec:
+  type: ExternalName
+  externalName: managed.invalid
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+  annotations:
+    awap.io/dependency: prometheus
+    awap.io/managed-in: staging-and-prod
+spec:
+  type: ExternalName
+  externalName: managed.invalid
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+  annotations:
+    awap.io/dependency: grafana
+    awap.io/managed-in: staging-and-prod
+spec:
+  type: ExternalName
+  externalName: managed.invalid
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vault
+  annotations:
+    awap.io/dependency: vault
+    awap.io/managed-in: staging-and-prod
+spec:
+  type: ExternalName
+  externalName: managed.invalid
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: debezium
+  annotations:
+    awap.io/dependency: debezium
+    awap.io/managed-in: staging-and-prod
+spec:
+  type: ExternalName
+  externalName: managed.invalid

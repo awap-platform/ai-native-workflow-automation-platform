@@ -72,6 +72,42 @@ export const OVERLAY_EXPECTATIONS = {
 
 const DIGEST = /^[^@]+@sha256:[a-f0-9]{64}$/;
 
+/** Issue #420: keys the application workloads consume from the dependency-endpoint ConfigMap. */
+export const DEPENDENCY_ENDPOINT_KEYS = Object.freeze([
+  "MINIO_ENDPOINT",
+  "KAFKA_BOOTSTRAP_SERVERS",
+  "OTLP_ENDPOINT",
+  "OPENSEARCH_ENDPOINT",
+  "REDIS_URL",
+  "REDIS_HOST",
+  "DB_HOST",
+  "PROMETHEUS_ENDPOINT",
+  "GRAFANA_ENDPOINT",
+  "VAULT_ADDR",
+  "DEBEZIUM_ENDPOINT",
+]);
+
+/** Extracts the host name from a JDBC URL, a scheme URL or a `host:port` pair. */
+export function endpointHost(value) {
+  if (typeof value !== "string" || value.length === 0) {
+    return null;
+  }
+  const jdbc = /^jdbc:[^:]+:\/\/([^/:?]+)/.exec(value);
+  if (jdbc) {
+    return jdbc[1];
+  }
+  const url = /^[a-z][a-z0-9+.-]*:\/\/([^/:?#]+)/i.exec(value);
+  if (url) {
+    return url[1];
+  }
+  const hostPort = /^([A-Za-z0-9._-]+):\d+$/.exec(value);
+  if (hostPort) {
+    return hostPort[1];
+  }
+  // A bare service name such as DB_HOST=postgres.
+  return /^[A-Za-z0-9._-]+$/.test(value) ? value : null;
+}
+
 /** True when the image is either digest-pinned or uses this environment's immutable tag. */
 export function isImmutableImage(image, expectedName, env) {
   if (typeof image !== "string") {
@@ -272,8 +308,67 @@ export function validateOverlay(env, text, options = {}) {
     );
   }
 
-  // Every Service needs a NetworkPolicy selecting the same pods.
+  // Issue #420: dependency Services resolve the names in the endpoint ConfigMap. Every referenced
+  // host must exist as a Service, and every managed ExternalName must be patched per environment.
+  const dependencyServices = new Set(
+    docs
+      .filter((doc) => doc.kind === "Service")
+      .map((service) => service.metadata?.name),
+  );
+  const endpointConfig = findByKindAndName(docs, "ConfigMap", "awap-dependency-endpoints");
+  check(endpointConfig, "ConfigMap awap-dependency-endpoints is missing");
+  for (const key of DEPENDENCY_ENDPOINT_KEYS) {
+    check(
+      endpointConfig?.data?.[key],
+      `dependency endpoint ${key} is missing from awap-dependency-endpoints`,
+    );
+  }
+  for (const [key, value] of Object.entries(endpointConfig?.data ?? {})) {
+    const host = endpointHost(value);
+    check(
+      !host || dependencyServices.has(host),
+      `dependency endpoint ${key}=${value} resolves to a Service ${host} that is not defined`,
+    );
+  }
   for (const service of docs.filter((doc) => doc.kind === "Service")) {
+    if (service.spec?.type !== "ExternalName") {
+      continue;
+    }
+    check(
+      service.spec?.externalName && service.spec.externalName !== "managed.invalid",
+      `Service ${service.metadata?.name} still has the placeholder externalName`,
+    );
+    if (env !== "dev") {
+      check(
+        String(service.spec?.externalName ?? "").includes(`.${env}.`),
+        `Service ${service.metadata?.name} externalName ${service.spec?.externalName} is not ${env}-specific`,
+      );
+    }
+  }
+
+  // Issue #420: a stateful dependency must survive voluntary disruptions and expose probes.
+  for (const stateful of docs.filter((doc) => doc.kind === "StatefulSet")) {
+    const app = stateful.spec?.template?.metadata?.labels?.app;
+    check(
+      docs.some(
+        (doc) =>
+          doc.kind === "PodDisruptionBudget" &&
+          doc.spec?.selector?.matchLabels?.app === app,
+      ),
+      `StatefulSet ${stateful.metadata?.name} has no PodDisruptionBudget`,
+    );
+    for (const container of stateful.spec?.template?.spec?.containers ?? []) {
+      check(
+        container.readinessProbe && container.livenessProbe,
+        `StatefulSet ${stateful.metadata?.name} container ${container.name} is missing probes`,
+      );
+    }
+  }
+
+  // Every non-ExternalName Service needs a NetworkPolicy selecting the same pods.
+  for (const service of docs.filter(
+    (doc) => doc.kind === "Service" && doc.spec?.type !== "ExternalName",
+  )) {
     const app = service.spec?.selector?.app;
     check(
       docs.some(
@@ -352,6 +447,34 @@ export function validateOverlay(env, text, options = {}) {
   return { errors, docs };
 }
 
+/**
+ * Issue #420: every environment must expose the same dependency endpoint keys so a promotion cannot
+ * silently lose a setting. Values may differ (managed endpoints), the key set must not.
+ */
+export function validateOverlayDrift(docsByEnv) {
+  const errors = [];
+  const expected = new Set(DEPENDENCY_ENDPOINT_KEYS);
+  for (const env of ENVIRONMENTS) {
+    const endpoints = findByKindAndName(
+      docsByEnv[env] ?? [],
+      "ConfigMap",
+      "awap-dependency-endpoints",
+    );
+    const keys = new Set(Object.keys(endpoints?.data ?? {}));
+    for (const key of expected) {
+      if (!keys.has(key)) {
+        errors.push(`${env} is missing dependency endpoint ${key}`);
+      }
+    }
+    for (const key of keys) {
+      if (!expected.has(key)) {
+        errors.push(`${env} defines dependency endpoint ${key} that the contract does not`);
+      }
+    }
+  }
+  return errors;
+}
+
 function run(command, args, options) {
   return spawnSync(command, args, { encoding: "utf8", ...options });
 }
@@ -363,6 +486,7 @@ export function main(
   log = console.log,
 ) {
   let failed = false;
+  const docsByEnv = {};
 
   if (argv.includes("--metrics")) {
     const metrics = exec(
@@ -394,6 +518,7 @@ export function main(
     const { errors, docs } = validateOverlay(env, result.stdout, {
       requireDigest: argv.includes("--require-digest"),
     });
+    docsByEnv[env] = docs;
     if (errors.length > 0) {
       for (const error of errors) {
         log(`FAIL: ${env}: ${error}`);
@@ -457,6 +582,11 @@ export function main(
         log(`OK: ${env} overlay is accepted by the kind cluster (server dry-run).`);
       }
     }
+  }
+
+  for (const error of validateOverlayDrift(docsByEnv)) {
+    log(`FAIL: overlay drift: ${error}`);
+    failed = true;
   }
   return failed ? 1 : 0;
 }

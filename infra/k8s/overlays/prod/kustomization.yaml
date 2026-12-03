@@ -4,6 +4,9 @@ namespace: awap-prod
 resources:
   - ../../base
   - namespace.yaml
+  # Issue #420: the dependency-endpoint contract plus managed ExternalName Services.
+  - ../../platform/endpoints
+  - ../../platform/managed
 images:
   - name: ghcr.io/awap-platform/awap-backend
     newTag: prod
@@ -102,6 +105,78 @@ patches:
       - op: replace
         path: /spec/provider/vault/auth/kubernetes/role
         value: awap-prod
+  # Issue #420: managed dependency endpoints per environment. The stable Service names stay the
+  # same; only the CNAME target changes, so the application configuration does not drift.
+  - target:
+      kind: Service
+      name: postgres
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: postgres.managed.prod.awap.example
+  - target:
+      kind: Service
+      name: redis
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: redis.managed.prod.awap.example
+  - target:
+      kind: Service
+      name: kafka
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: kafka.managed.prod.awap.example
+  - target:
+      kind: Service
+      name: minio
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: minio.managed.prod.awap.example
+  - target:
+      kind: Service
+      name: opensearch
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: opensearch.managed.prod.awap.example
+  - target:
+      kind: Service
+      name: otel-collector
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: otel-collector.managed.prod.awap.example
+  - target:
+      kind: Service
+      name: prometheus
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: prometheus.managed.prod.awap.example
+  - target:
+      kind: Service
+      name: grafana
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: grafana.managed.prod.awap.example
+  - target:
+      kind: Service
+      name: vault
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: vault.managed.prod.awap.example
+  - target:
+      kind: Service
+      name: debezium
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: debezium.managed.prod.awap.example
   - target:
       kind: ExternalSecret
       name: awap-backend-secrets

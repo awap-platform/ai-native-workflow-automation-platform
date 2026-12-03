@@ -76,8 +76,13 @@ spec:
             # (see docs/secret-rotation.md). Defaults to k1 in the application config.
             - name: JWT_ACTIVE_KID
               value: k1
+            # Issue #420: dependency endpoints come from the overlay-generated ConfigMap, never from
+            # a hardcoded service name in the base.
             - name: MINIO_ENDPOINT
-              value: http://minio:9000
+              valueFrom:
+                configMapKeyRef:
+                  name: awap-dependency-endpoints
+                  key: MINIO_ENDPOINT
             - name: MINIO_ACCESS_KEY
               valueFrom:
                 secretKeyRef:
@@ -99,9 +104,25 @@ spec:
                   name: awap-ai-secrets
                   key: actor-secret
             - name: KAFKA_BOOTSTRAP_SERVERS
-              value: kafka:9092
+              valueFrom:
+                configMapKeyRef:
+                  name: awap-dependency-endpoints
+                  key: KAFKA_BOOTSTRAP_SERVERS
+            - name: OPENSEARCH_ENDPOINT
+              valueFrom:
+                configMapKeyRef:
+                  name: awap-dependency-endpoints
+                  key: OPENSEARCH_ENDPOINT
             - name: OTLP_ENDPOINT
-              value: http://otel-collector:4318/v1/traces
+              valueFrom:
+                configMapKeyRef:
+                  name: awap-dependency-endpoints
+                  key: OTLP_ENDPOINT
+            - name: SPRING_DATA_REDIS_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: awap-dependency-endpoints
+                  key: REDIS_HOST
             # The root filesystem is read-only; heap dumps go to the writable /tmp emptyDir.
             # Issue #407: size the heap from the container limit instead of the JVM default 25%.
             - name: JAVA_TOOL_OPTIONS

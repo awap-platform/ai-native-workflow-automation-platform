@@ -18,18 +18,42 @@ infra/k8s/
 │   ├── minio-replication-cronjob.yaml
 │   ├── external-secrets.yaml
 │   └── kustomization.yaml
+├── platform/
+│   ├── endpoints/        # awap-dependency-endpoints ConfigMap (stable Service names)
+│   ├── dev/              # real Postgres, Redis, MinIO, OTel collector
+│   └── managed/          # ExternalName Services for staging/prod dependencies
 ├── overlays/
-│   ├── dev/              # awap-dev, dev.awap.local, 1 replica
-│   ├── staging/          # awap-staging, staging.awap.local, 2 replicas
-│   └── prod/             # awap-prod, awap.example.com, 3 replicas
+│   ├── dev/              # awap-dev, dev.awap.local, HPA 1–3
+│   ├── staging/          # awap-staging, staging.awap.local, HPA 2–6
+│   └── prod/             # awap-prod, awap.example.com, HPA 3–12
 ├── argocd/applicationset.yaml
 ├── scripts/validate-overlays.mjs
 └── debezium-connect.yaml
 ```
 
 The base contains only values that are identical everywhere. Namespace, host,
-TLS secret, replicas, HPA bounds, image tags and feature flags live in the
-overlays.
+TLS secret, HPA bounds, image tags, feature flags and managed dependency endpoints live in the
+overlays. Workloads read dependency endpoints from the `awap-dependency-endpoints` ConfigMap, so the
+base never embeds a provider hostname.
+
+## Dependency layer (issue #420)
+
+[ADR-0019](../../docs/adr/0019-kubernetes-dependency-layer.md) records the
+managed-vs-in-cluster decision.
+Dev/kind runs real PostgreSQL, Redis, MinIO and an OTel collector; Kafka, OpenSearch, Prometheus,
+Grafana, Vault and Debezium are managed even in dev. Staging and production use managed services for
+every dependency, exposed through `ExternalName` Services whose target each overlay patches.
+
+The validator proves the contract on every PR:
+
+- every endpoint host in `awap-dependency-endpoints` resolves to a Service in the same overlay;
+- every managed `ExternalName` is patched and environment-specific;
+- every `StatefulSet` has a PDB and probes;
+- no Deployment sets `spec.replicas` while an HPA targets it;
+- all overlays expose the same endpoint keys (no promotion drift).
+
+`make k8s-smoke` runs the same checks locally. The `Kubernetes Overlays` CI job applies the dev
+overlay in kind and waits for the in-cluster Postgres and Redis to become ready.
 
 Workloads declare CPU/memory requests and limits, HPA scale behavior,
 topology-spread constraints and PodDisruptionBudgets. See
@@ -60,10 +84,10 @@ node infra/k8s/scripts/validate-overlays.mjs --kubeconform --require-digest
 
 `kubectl kustomize infra/k8s/overlays/dev` renders an overlay manually. CI runs
 `kustomize build`, `kubeconform`, the production-policy checks (probes,
-`securityContext`, ServiceAccount, NetworkPolicy coverage, HPA ownership, no
-`latest` tag), the secret-key preflight for all three overlays, then installs
-metrics-server and External Secrets in a throwaway kind cluster and applies the
-dev overlay to verify the secret-delivery resources.
+`securityContext`, ServiceAccount, NetworkPolicy coverage, HPA ownership, dependency Services and
+overlay drift, no `latest` tag), the secret-key preflight for all three overlays, then installs
+metrics-server and External Secrets in a throwaway kind cluster, applies the dev overlay and waits
+for the in-cluster PostgreSQL and Redis to become ready.
 
 ## Promotion
 

@@ -73,8 +73,12 @@ spec:
                   key: actor-secret
             # Issue #408: shared budget, cache and job state across replicas. A managed Redis
             # endpoint with TLS/ACL can be supplied by the overlay as a rediss:// URL.
+            # Issue #420: dependency endpoints come from the overlay-generated ConfigMap.
             - name: REDIS_URL
-              value: redis://redis:6379/0
+              valueFrom:
+                configMapKeyRef:
+                  name: awap-dependency-endpoints
+                  key: REDIS_URL
             - name: AI_USAGE_STORE
               value: redis
             - name: AI_CACHE_BACKEND
