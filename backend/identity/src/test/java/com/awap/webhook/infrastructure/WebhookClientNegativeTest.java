@@ -2,12 +2,11 @@ package com.awap.webhook.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
 
 import com.awap.common.api.AwapException;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
-import java.net.http.HttpClient;
+import okhttp3.OkHttpClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -27,10 +26,10 @@ class WebhookClientNegativeTest {
   private WebhookClient client() {
     return new WebhookClient(
         new WebhookSigner(),
-        mock(SsrfGuard.class),
-        mock(OutboundAllowlist.class),
+        new SsrfGuard("127.0.0.1"),
+        new OutboundAllowlist("127.0.0.1"),
         "s3cret",
-        HttpClient.newHttpClient());
+        new OkHttpClient());
   }
 
   @Test

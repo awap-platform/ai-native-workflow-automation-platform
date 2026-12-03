@@ -2,16 +2,15 @@ package com.awap.webhook.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
 
 import com.awap.common.api.AwapException;
 import com.awap.webhook.application.WebhookAttemptResult;
 import com.sun.net.httpserver.HttpServer;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicInteger;
+import okhttp3.OkHttpClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -27,11 +26,11 @@ class WebhookClientAttemptTest {
     }
   }
 
-  private WebhookClient client(HttpClient httpClient) {
+  private WebhookClient client(OkHttpClient httpClient) {
     return new WebhookClient(
         new WebhookSigner(),
-        mock(SsrfGuard.class),
-        mock(OutboundAllowlist.class),
+        new SsrfGuard("127.0.0.1"),
+        new OutboundAllowlist("127.0.0.1"),
         "s3cret",
         httpClient);
   }
@@ -56,7 +55,7 @@ class WebhookClientAttemptTest {
     server.start();
 
     WebhookAttemptResult result =
-        client(HttpClient.newHttpClient()).attempt(url(), "{}", "key-1", Duration.ofSeconds(2));
+        client(new OkHttpClient()).attempt(url(), "{}", "key-1", Duration.ofSeconds(2));
 
     assertThat(result.success()).isFalse();
     assertThat(result.transportFailure()).isFalse();
@@ -77,7 +76,7 @@ class WebhookClientAttemptTest {
     server.start();
 
     WebhookAttemptResult result =
-        client(HttpClient.newHttpClient()).attempt(url(), "{}", "key-1", Duration.ofSeconds(2));
+        client(new OkHttpClient()).attempt(url(), "{}", "key-1", Duration.ofSeconds(2));
 
     assertThat(result.statusCode()).isEqualTo(429);
     assertThat(result.retryAfterHeader()).contains("30");
@@ -97,7 +96,7 @@ class WebhookClientAttemptTest {
     server.start();
 
     WebhookAttemptResult result =
-        client(HttpClient.newHttpClient()).attempt(url(), "{}", "key-1", Duration.ofSeconds(2));
+        client(new OkHttpClient()).attempt(url(), "{}", "key-1", Duration.ofSeconds(2));
 
     assertThat(result.success()).isTrue();
     assertThat(result.body()).isEqualTo("{\"ok\":true}");
@@ -121,8 +120,7 @@ class WebhookClientAttemptTest {
 
     long started = System.nanoTime();
     WebhookAttemptResult result =
-        client(HttpClient.newHttpClient())
-            .attempt(url("/slow"), "{}", "key-1", Duration.ofMillis(300));
+        client(new OkHttpClient()).attempt(url("/slow"), "{}", "key-1", Duration.ofMillis(300));
     long elapsedMs = (System.nanoTime() - started) / 1_000_000L;
 
     assertThat(result.transportFailure()).isTrue();
@@ -139,19 +137,29 @@ class WebhookClientAttemptTest {
     server = null;
 
     WebhookAttemptResult result =
-        client(HttpClient.newHttpClient())
+        client(new OkHttpClient())
             .attempt("http://127.0.0.1:" + port + "/hook", "{}", "key-1", Duration.ofSeconds(2));
 
     assertThat(result.transportFailure()).isTrue();
   }
 
   @Test
-  void ssrfGuardAndAllowlistRunOnEveryAttempt() throws Exception {
-    SsrfGuard guard = mock(SsrfGuard.class);
-    OutboundAllowlist allowlist = mock(OutboundAllowlist.class);
+  void ssrfGuardResolvesAgainOnEveryAttempt() throws Exception {
+    AtomicInteger lookups = new AtomicInteger();
+    SsrfGuard guard =
+        new SsrfGuard(
+            "127.0.0.1",
+            host -> {
+              lookups.incrementAndGet();
+              return InetAddress.getAllByName(host);
+            });
     WebhookClient client =
         new WebhookClient(
-            new WebhookSigner(), guard, allowlist, "s3cret", HttpClient.newHttpClient());
+            new WebhookSigner(),
+            guard,
+            new OutboundAllowlist("127.0.0.1"),
+            "s3cret",
+            new OkHttpClient());
     server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     server.createContext(
         "/hook",
@@ -165,8 +173,7 @@ class WebhookClientAttemptTest {
     client.attempt(url, "{}", "key-1", Duration.ofSeconds(2));
     client.attempt(url, "{}", "key-1", Duration.ofSeconds(2));
 
-    verify(guard, times(2)).assertSafe(url);
-    verify(allowlist, times(2)).assertAllowed(url);
+    assertThat(lookups).hasValue(2);
   }
 
   @Test
@@ -177,7 +184,7 @@ class WebhookClientAttemptTest {
             new SsrfGuard(""),
             new OutboundAllowlist("hooks.example.com"),
             "s3cret",
-            HttpClient.newHttpClient());
+            new OkHttpClient());
 
     assertThatThrownBy(
             () ->
@@ -200,7 +207,7 @@ class WebhookClientAttemptTest {
         });
     server.start();
 
-    assertThatThrownBy(() -> client(HttpClient.newHttpClient()).post(url(), "{}"))
+    assertThatThrownBy(() -> client(new OkHttpClient()).post(url(), "{}"))
         .isInstanceOf(AwapException.class)
         .hasMessageContaining("status 503");
   }
@@ -219,7 +226,7 @@ class WebhookClientAttemptTest {
         });
     server.start();
 
-    client(HttpClient.newHttpClient()).attempt(url(), "{}", "", Duration.ofSeconds(2));
+    client(new OkHttpClient()).attempt(url(), "{}", "", Duration.ofSeconds(2));
 
     assertThat(header.get()).isNull();
   }
