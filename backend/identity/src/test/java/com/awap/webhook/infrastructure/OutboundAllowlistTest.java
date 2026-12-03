@@ -75,8 +75,8 @@ class OutboundAllowlistTest {
   }
 
   @Test
-  void keepsAnInvalidPunycodeEntryUnmatchable() {
-    OutboundAllowlist allowlist = new OutboundAllowlist("exa mple.com");
+  void keepsAnOversizedLabelUnmatchable() {
+    OutboundAllowlist allowlist = new OutboundAllowlist("a".repeat(64) + ".example");
 
     assertThatThrownBy(() -> allowlist.assertAllowed("https://example.com/hook"))
         .isInstanceOf(AwapException.class);

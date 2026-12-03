@@ -162,4 +162,13 @@ class WebhookSecurityTest {
     assertThat(response).isEqualTo("hello");
     assertThat(capturedSignature.get()).matches("^[0-9a-f]{64}$");
   }
+
+  @Test
+  void theSpringConstructorBuildsADefaultClient() {
+    WebhookClient client =
+        new WebhookClient(
+            new WebhookSigner(), new SsrfGuard(""), new OutboundAllowlist(""), "s3cret");
+
+    assertThat(client).isNotNull();
+  }
 }

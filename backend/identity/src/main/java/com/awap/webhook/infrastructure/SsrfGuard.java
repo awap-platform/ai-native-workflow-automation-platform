@@ -154,7 +154,7 @@ public class SsrfGuard {
    * <p>The argument is already normalised (lower-case, IPv6 brackets stripped), so an IPv6 literal
    * is recognised by its colon and validated by the resolver.
    */
-  private static boolean isCanonicalHost(String host) {
+  static boolean isCanonicalHost(String host) {
     if (host.contains(":")) {
       return true;
     }
@@ -163,9 +163,6 @@ public class SsrfGuard {
     }
     if (host.matches("\\d+")) {
       return false; // decimal integer form of an IPv4 address
-    }
-    if (host.matches("0[0-7]+")) {
-      return false; // octal form of a single number
     }
     String[] parts = host.split("\\.");
     boolean numeric = true;

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.awap.common.api.AwapException;
+import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -216,5 +217,50 @@ class SsrfGuardTest {
         guardReturning(address).resolveAndValidate("http://[" + address + "]/hook");
 
     assertThat(target.address()).isEqualTo(InetAddress.getByName(address));
+  }
+
+  @Test
+  void canonicalHostCheckRejectsEveryAlternateIpv4Encoding() {
+    assertThat(SsrfGuard.isCanonicalHost("1.2.3.4")).isTrue();
+    assertThat(SsrfGuard.isCanonicalHost("example.com")).isTrue();
+    assertThat(SsrfGuard.isCanonicalHost("::1")).isTrue();
+    assertThat(SsrfGuard.isCanonicalHost("2130706433")).isFalse();
+    assertThat(SsrfGuard.isCanonicalHost("0x7f000001")).isFalse();
+    assertThat(SsrfGuard.isCanonicalHost("01.2.3.4")).isFalse();
+    assertThat(SsrfGuard.isCanonicalHost("1.2.3.256")).isFalse();
+    assertThat(SsrfGuard.isCanonicalHost("1.2.3.4444")).isFalse();
+  }
+
+  @Test
+  void blocksIpv6FormsThatEmbedPrivateIpv4Addresses() throws Exception {
+    assertBlockedAddress(ipv6(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 127, 0, 0, 1));
+    assertBlockedAddress(ipv6(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 127, 0, 0, 1));
+    assertBlockedAddress(ipv6(0, 0x64, 0xff, 0x9b, 0, 0, 0, 0, 0, 0, 0, 0, 169, 254, 1, 1));
+    assertBlockedAddress(ipv6(0x20, 0x02, 10, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
+    assertBlockedAddress(ipv6(0xfd, 0, 0x0e, 0xc2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02, 0x54));
+  }
+
+  @Test
+  void allowsANat64AddressOutsideTheBlockedPrefix() throws Exception {
+    String address = "64:ff9b:1::1";
+
+    assertThat(guardReturning(address).resolveAndValidate("http://example.com/").address())
+        .isEqualTo(InetAddress.getByName(address));
+  }
+
+  private static void assertBlockedAddress(InetAddress address) {
+    assertThatThrownBy(
+            () ->
+                new SsrfGuard("", host -> new InetAddress[] {address})
+                    .assertSafe("http://example.com/"))
+        .isInstanceOf(AwapException.class);
+  }
+
+  private static InetAddress ipv6(int... octets) throws UnknownHostException {
+    byte[] raw = new byte[16];
+    for (int index = 0; index < 16; index++) {
+      raw[index] = (byte) octets[index];
+    }
+    return Inet6Address.getByAddress(null, raw, null);
   }
 }
