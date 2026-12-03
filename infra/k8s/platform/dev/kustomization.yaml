@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Issue #420: the dev/kind data layer provides real in-cluster Postgres, Redis, MinIO and an OTel
+# collector. Kafka, OpenSearch, Prometheus, Grafana, Vault and Debezium stay managed (ExternalName)
+# even in dev because running them locally is operationally heavy; the ADR records the decision.
+namespace: awap-dev
+resources:
+  - postgres.yaml
+  - redis.yaml
+  - minio.yaml
+  - otel-collector.yaml
+  - managed-dependencies.yaml

@@ -1,0 +1,7 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Issue #420: staging and production use managed services. The overlay patches every externalName
+# to the environment-specific managed endpoint; the placeholder renders but never resolves.
+namespace: awap-staging
+resources:
+  - dependencies.yaml

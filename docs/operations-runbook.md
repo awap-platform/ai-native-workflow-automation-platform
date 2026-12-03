@@ -1514,3 +1514,32 @@ Trigger: `AwapRumLcpP75Slow`, `AwapRumLcpP75Critical`, `AwapRumInpP75Slow`, `Awa
    the allowlist (or a real cardinality leak worth a postmortem).
 9. Roll back with the normal release procedure when the flag persists for two windows; record the
    canary-versus-stable numbers in the incident.
+
+## O16 — Dependency layer outages (issue #420)
+
+The application owns three Deployments; every dependency is a Service in the same namespace
+(real in dev/kind, `ExternalName` to a managed endpoint in staging/prod). Readiness includes
+`db`, `redis`, `kafka`, `outboxRelay` and `aiLayer`, so a dependency outage removes replicas from
+the Service without restarting them (liveness is process-only).
+
+1. Identify the failing dependency:
+   `kubectl -n <ns> get endpoints postgres redis kafka opensearch otel-collector` and
+   `kubectl -n <ns> describe pod -l app=awap-backend`.
+2. PostgreSQL: in dev check `kubectl -n awap-dev get statefulset,pvc`; in staging/prod open the
+   managed-instance incident. The backend cannot serve writes until the database recovers.
+3. Redis: the JWT denylist and rate-limit budgets fail closed. Expect 503/429 while Redis is down;
+   restore Redis before rolling the backend.
+4. Kafka/OpenSearch: managed SLO-owned. In dev they are disabled by the overlay flags
+   (`FEATURE_CDC=false`, `KAFKA_ENABLED=false`, `OPENSEARCH_ENABLED=false`); an outage degrades
+   CDC/analytics, not request serving.
+5. MinIO/object storage: uploads fail with `FILE_*` errors; readiness stays UP because file storage
+   is not in the readiness group. Verify `awap-backend-secrets` and `awap-infra-secrets` are
+   `SecretSynced`.
+6. Prometheus/Grafana/OTel: request serving continues. If metrics are missing, check the
+   `awap-prometheus-config` target and the OTel collector Service endpoint.
+7. Vault/ESO: a pod keeps the last mounted Secret until it restarts when an ExternalSecret is not
+   synced. Rotate per [`secret-rotation.md`](secret-rotation.md); never create a plaintext Secret
+   to "fix" it.
+8. A PVC above 80% fires the capacity alert; expand or move the data before 90%.
+9. After recovery run `make k8s-smoke` and
+   `node infra/k8s/scripts/validate-overlays.mjs` to prove the dependency contract still resolves.

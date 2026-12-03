@@ -4,6 +4,10 @@ namespace: awap-dev
 resources:
   - ../../base
   - namespace.yaml
+  # Issue #420: the dependency-endpoint contract and the dev/kind data layer (real Postgres,
+  # Redis, MinIO and OTel collector; the rest is managed).
+  - ../../platform/endpoints
+  - ../../platform/dev
 images:
   - name: ghcr.io/awap-platform/awap-backend
     newTag: dev

@@ -1158,6 +1158,13 @@ jobs:
           kubectl -n external-secrets rollout status deployment/external-secrets --timeout=180s
       - name: Apply the dev overlay with the ESO CRDs present
         run: kubectl kustomize infra/k8s/overlays/dev | kubectl apply -f -
+      - name: Wait for the dev dependency layer
+        # Issue #420: the dev overlay now ships real PostgreSQL and Redis. The application images
+        # are not published in PR CI, so the smoke proves the data layer becomes ready and the
+        # dependency Services resolve.
+        run: |
+          kubectl -n awap-dev wait --for=condition=Available deployment/redis --timeout=300s
+          kubectl -n awap-dev wait --for=condition=Ready pod/postgres-0 --timeout=300s
       - name: Verify secret delivery resources
         run: |
           kubectl -n awap-dev get secretstore awap-vault

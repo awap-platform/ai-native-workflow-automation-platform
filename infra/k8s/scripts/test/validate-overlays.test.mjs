@@ -4,12 +4,15 @@ import { stringify } from "yaml";
 
 import {
   applicationSetElements,
+  DEPENDENCY_ENDPOINT_KEYS,
+  endpointHost,
   ENVIRONMENTS,
   isImmutableImage,
   main,
   OVERLAY_EXPECTATIONS,
   parseDocuments,
   validateOverlay,
+  validateOverlayDrift,
   WORKLOAD_EXPECTATIONS,
 } from "../validate-overlays.mjs";
 
@@ -122,6 +125,72 @@ function docsForEnv(env) {
       spec: { podSelector: { matchLabels: { app: name } }, policyTypes: ["Ingress"] },
     });
   }
+
+  // Issue #420: dependency contract (Services + endpoint ConfigMap + a stateful dev dependency).
+  for (const name of [
+    "postgres",
+    "redis",
+    "kafka",
+    "minio",
+    "opensearch",
+    "otel-collector",
+    "prometheus",
+    "grafana",
+    "vault",
+    "debezium",
+  ]) {
+    docs.push({
+      apiVersion: "v1",
+      kind: "Service",
+      metadata: { name, namespace, annotations: { "awap.io/dependency": name } },
+      spec: { type: "ExternalName", externalName: `${name}.managed.${env}.example` },
+    });
+  }
+  docs.push({
+    apiVersion: "v1",
+    kind: "ConfigMap",
+    metadata: { name: "awap-dependency-endpoints", namespace },
+    data: {
+      MINIO_ENDPOINT: "http://minio:9000",
+      KAFKA_BOOTSTRAP_SERVERS: "kafka:9092",
+      OTLP_ENDPOINT: "http://otel-collector:4318/v1/traces",
+      OPENSEARCH_ENDPOINT: "http://opensearch:9200",
+      REDIS_URL: "redis://redis:6379/0",
+      REDIS_HOST: "redis",
+      DB_HOST: "postgres",
+      PROMETHEUS_ENDPOINT: "http://prometheus:9090",
+      GRAFANA_ENDPOINT: "http://grafana:3000",
+      VAULT_ADDR: "http://vault:8200",
+      DEBEZIUM_ENDPOINT: "http://debezium:8083",
+    },
+  });
+  docs.push({
+    apiVersion: "apps/v1",
+    kind: "StatefulSet",
+    metadata: { name: "postgres", namespace },
+    spec: {
+      serviceName: "postgres",
+      selector: { matchLabels: { app: "postgres" } },
+      template: {
+        metadata: { labels: { app: "postgres" } },
+        spec: {
+          containers: [
+            {
+              name: "postgres",
+              readinessProbe: { exec: { command: ["pg_isready"] } },
+              livenessProbe: { exec: { command: ["pg_isready"] } },
+            },
+          ],
+        },
+      },
+    },
+  });
+  docs.push({
+    apiVersion: "policy/v1",
+    kind: "PodDisruptionBudget",
+    metadata: { name: "postgres-pdb", namespace },
+    spec: { minAvailable: 1, selector: { matchLabels: { app: "postgres" } } },
+  });
 
   docs.push({
     apiVersion: "networking.k8s.io/v1",
@@ -489,4 +558,90 @@ test("a failed kind namespace creation fails the run", () => {
     return { status: 0, stdout: render(docsForEnv(env)), stderr: "" };
   };
   assert.equal(main(["--kind"], process.cwd(), exec, () => {}), 1);
+});
+
+test("a dependency endpoint that points at a missing Service is rejected", () => {
+  const result = mutateDev((docs) => {
+    const index = docs.findIndex(
+      (doc) => doc.kind === "Service" && doc.metadata?.name === "postgres",
+    );
+    docs.splice(index, 1);
+  });
+  assert.ok(result.errors.some((error) => error.includes("Service postgres that is not defined")));
+});
+
+test("a managed placeholder externalName is rejected", () => {
+  const docs = docsForEnv("staging");
+  find(docs, "Service", "postgres").spec.externalName = "managed.invalid";
+  const result = validateOverlay("staging", render(docs));
+  assert.ok(result.errors.some((error) => error.includes("placeholder externalName")));
+});
+
+test("a managed externalName from the wrong environment is rejected", () => {
+  const docs = docsForEnv("prod");
+  find(docs, "Service", "kafka").spec.externalName = "kafka.managed.staging.example";
+  const result = validateOverlay("prod", render(docs));
+  assert.ok(result.errors.some((error) => error.includes("not prod-specific")));
+});
+
+test("a StatefulSet without a PDB or probes is rejected", () => {
+  const result = mutateDev((docs) => {
+    const index = docs.findIndex(
+      (doc) => doc.kind === "PodDisruptionBudget" && doc.metadata?.name === "postgres-pdb",
+    );
+    docs.splice(index, 1);
+    delete find(docs, "StatefulSet", "postgres").spec.template.spec.containers[0].readinessProbe;
+  });
+  assert.ok(
+    result.errors.some((error) => error.includes("StatefulSet postgres has no PodDisruptionBudget")),
+  );
+  assert.ok(
+    result.errors.some((error) =>
+      error.includes("StatefulSet postgres container postgres is missing probes"),
+    ),
+  );
+});
+
+test("overlay drift in the dependency endpoint keys is detected", () => {
+  const docs = {
+    dev: docsForEnv("dev"),
+    staging: docsForEnv("staging"),
+    prod: docsForEnv("prod"),
+  };
+  delete find(docs.staging, "ConfigMap", "awap-dependency-endpoints").data.VAULT_ADDR;
+  find(docs.dev, "ConfigMap", "awap-dependency-endpoints").data.EXTRA_ENDPOINT =
+    "http://extra:9000";
+  const errors = validateOverlayDrift(docs);
+  assert.ok(
+    errors.some((error) => error.includes("staging is missing dependency endpoint VAULT_ADDR")),
+  );
+  assert.ok(
+    errors.some((error) =>
+      error.includes("dev defines dependency endpoint EXTRA_ENDPOINT that the contract does not"),
+    ),
+  );
+});
+
+test("endpointHost understands JDBC, scheme and host:port values", () => {
+  assert.equal(endpointHost("jdbc:postgresql://postgres:5432/awap"), "postgres");
+  assert.equal(endpointHost("redis://redis:6379/0"), "redis");
+  assert.equal(endpointHost("kafka:9092"), "kafka");
+  assert.equal(endpointHost("not a url"), null);
+  assert.equal(endpointHost(""), null);
+});
+
+test("the dependency endpoint key list is stable", () => {
+  assert.deepEqual([...DEPENDENCY_ENDPOINT_KEYS], [
+    "MINIO_ENDPOINT",
+    "KAFKA_BOOTSTRAP_SERVERS",
+    "OTLP_ENDPOINT",
+    "OPENSEARCH_ENDPOINT",
+    "REDIS_URL",
+    "REDIS_HOST",
+    "DB_HOST",
+    "PROMETHEUS_ENDPOINT",
+    "GRAFANA_ENDPOINT",
+    "VAULT_ADDR",
+    "DEBEZIUM_ENDPOINT",
+  ]);
 });

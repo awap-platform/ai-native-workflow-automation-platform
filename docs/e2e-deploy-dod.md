@@ -34,6 +34,12 @@ a green pipeline.
       as successful.
 - [ ] `kubectl -n awap get pods` shows `awap-backend` and `awap-frontend` in
       `Running` with `2/2` ready for the backend.
+- [ ] The dependency layer is ready: `kubectl -n awap get statefulset/postgres`,
+      `deployment/redis`, `deployment/minio` and `deployment/otel-collector` are
+      Available, and every endpoint in `awap-dependency-endpoints` resolves to a Service
+      (`make k8s-smoke`).
+- [ ] No Deployment declares `spec.replicas`; `kubectl -n awap get hpa` owns scaling and all
+      three HPAs report a current replica count.
 - [ ] `curl -fsS https://dev.awap.dev/actuator/health` returns `{"status":"UP"}`.
 - [ ] A `TaskService` approve/reject increments `awap_task_decisions_total`
       (visible at `/actuator/prometheus`).
@@ -51,7 +57,10 @@ Run against a reachable dev cluster:
 
 ```bash
 kubectl -n awap get pods
+kubectl -n awap get hpa
 kubectl -n awap wait --for=condition=Available deployment/awap-backend --timeout=300s
+kubectl -n awap wait --for=condition=Ready statefulset/postgres --timeout=300s
+make k8s-smoke
 curl -fsS https://dev.awap.dev/actuator/health
 ```
 

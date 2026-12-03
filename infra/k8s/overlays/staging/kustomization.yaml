@@ -4,6 +4,9 @@ namespace: awap-staging
 resources:
   - ../../base
   - namespace.yaml
+  # Issue #420: the dependency-endpoint contract plus managed ExternalName Services.
+  - ../../platform/endpoints
+  - ../../platform/managed
 images:
   - name: ghcr.io/awap-platform/awap-backend
     newTag: staging
@@ -95,6 +98,78 @@ patches:
       - op: replace
         path: /spec/data/5/remoteRef/key
         value: awap-staging/backend
+  # Issue #420: managed dependency endpoints per environment. The stable Service names stay the
+  # same; only the CNAME target changes, so the application configuration does not drift.
+  - target:
+      kind: Service
+      name: postgres
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: postgres.managed.staging.awap.example
+  - target:
+      kind: Service
+      name: redis
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: redis.managed.staging.awap.example
+  - target:
+      kind: Service
+      name: kafka
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: kafka.managed.staging.awap.example
+  - target:
+      kind: Service
+      name: minio
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: minio.managed.staging.awap.example
+  - target:
+      kind: Service
+      name: opensearch
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: opensearch.managed.staging.awap.example
+  - target:
+      kind: Service
+      name: otel-collector
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: otel-collector.managed.staging.awap.example
+  - target:
+      kind: Service
+      name: prometheus
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: prometheus.managed.staging.awap.example
+  - target:
+      kind: Service
+      name: grafana
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: grafana.managed.staging.awap.example
+  - target:
+      kind: Service
+      name: vault
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: vault.managed.staging.awap.example
+  - target:
+      kind: Service
+      name: debezium
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: debezium.managed.staging.awap.example
   - target:
       kind: ExternalSecret
       name: awap-infra-secrets

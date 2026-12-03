@@ -16,6 +16,32 @@ Requests are the HPA denominator: a CPU utilization target of 70% is 70% of
 the request, not of the node. Limits leave headroom for bursts while keeping
 OOM kills and throttling observable.
 
+## Dependency layer (issue #420)
+
+ADR-0019 decides managed versus in-cluster per dependency. The application always resolves the
+stable Service names from `infra/k8s/platform/endpoints`; staging/production ExternalName Services
+point at the managed endpoints.
+
+| Dependency | dev / kind | staging / prod | CPU / memory request (dev) | Storage |
+|---|---|---|---|---|
+| PostgreSQL | StatefulSet, 1 replica | managed HA | 100m / 256Mi | 1 Gi `standard` (dev) |
+| Redis | Deployment, 1 replica | managed | 50m / 64Mi | `emptyDir` (dev) |
+| MinIO / object storage | Deployment, 1 replica | managed bucket | 100m / 256Mi | 5 Gi `standard` (dev) |
+| OTel collector | Deployment, 1 replica | managed collector | 50m / 128Mi | – |
+| Kafka / OpenSearch / Prometheus / Grafana / Vault / Debezium | managed `ExternalName` | managed | – | provider-managed |
+
+Storage classes: dev/kind uses `standard` (local-path provisioner); staging/production use the
+provider classes (`gp3`, `premium-rwo` or equivalent) with encryption at rest. Managed services
+carry their own backup/restore and HA policy.
+
+Capacity alerts:
+
+- PVC usage above 80% for 15 minutes:
+  `kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes > 0.8`; page at 90%.
+- PostgreSQL connections above 80% of `max_connections`.
+- Redis `evicted_keys > 0` or `used_memory` above 80% of the limit.
+- Managed Kafka consumer lag and OpenSearch JVM heap (85%) are owned by the platform SLOs.
+
 ## Container image sizing (issue #407)
 
 All three images run as UID 10001 and declare an image `HEALTHCHECK` (Compose/Swarm; Kubernetes

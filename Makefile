@@ -11,7 +11,7 @@ NODE ?= node
 KIND_VERSION ?= v0.20.0
 KIND ?= .bin/kind
 
-.PHONY: help install-deps setup-local-infra up up-minimal down reset seed provision wait logs ps config ai-shell test-infra coverage-baseline coverage-baseline-check
+.PHONY: help install-deps setup-local-infra up up-minimal down reset seed provision wait logs ps config ai-shell test-infra coverage-baseline coverage-baseline-check k8s-smoke
 
 help:
 	@echo "AWAP local targets:"
@@ -22,6 +22,7 @@ help:
 	@echo "  make seed         Idempotently create the local tenant and verify login."
 	@echo "  make provision    Idempotently create buckets, Kafka topics and the Debezium connector."
 	@echo "  make test-infra   Run the provisioning/compose node:test suite and shell checks."
+	@echo "  make k8s-smoke    Render every overlay and validate the Kubernetes dependency contract (issue #420)."
 	@echo "  make coverage-baseline        Regenerate docs/coverage-baseline.md from the JaCoCo reports (issue #197)."
 	@echo "  make coverage-baseline-check  Fail when the committed baseline document is stale."
 
@@ -88,6 +89,19 @@ test-infra:
 		shellcheck infra/debezium/register-connector.sh; \
 	else \
 		echo "shellcheck not installed; skipping (CI installs it)"; \
+	fi
+
+# Issue #420: deterministic dependency-contract smoke. The CI Kubernetes Overlays job installs kind,
+# applies the dev overlay and waits for the in-cluster dependency layer; this target is the local
+# equivalent and needs only kubectl.
+k8s-smoke:
+	$(NODE) --test "infra/k8s/scripts/test/*.test.mjs"
+	$(NODE) infra/k8s/scripts/validate-overlays.mjs
+	$(NODE) infra/k8s/scripts/check-secret-keys.mjs
+	@if command -v kubectl >/dev/null 2>&1; then \
+		kubectl kustomize infra/k8s/overlays/dev >/dev/null && echo "OK: dev overlay renders"; \
+	else \
+		echo "kubectl not installed; skipping the local render check (CI runs it)"; \
 	fi
 
 ## Downloads the missing kind binary into the project-local .bin/ folder.
