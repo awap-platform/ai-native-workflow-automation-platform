@@ -1,9 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Check, Eye, EyeOff, X } from "lucide-react";
 import { ApiError, correlationIdOf } from "../../lib/api";
+import {
+  DEFAULT_PASSWORD_POLICY,
+  fetchPasswordPolicy,
+  type PasswordPolicyDto,
+} from "../../lib/api/passwordPolicy";
 import { useRegisterTenant } from "../../lib/hooks/resources";
 import { useI18n } from "../../lib/locale";
 import {
@@ -55,9 +60,26 @@ export default function RegisterWizard() {
   const [stepError, setStepError] = useState<string | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [passwordPolicy, setPasswordPolicy] =
+    useState<PasswordPolicyDto>(DEFAULT_PASSWORD_POLICY);
   const submittingRef = useRef(false);
 
-  const assessment = assessPassword(adminPassword);
+  // The rules come from the API so the hint, the strength meter and the server agree.
+  useEffect(() => {
+    let active = true;
+    fetchPasswordPolicy()
+      .then((policy) => {
+        if (active) {
+          setPasswordPolicy(policy);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const assessment = assessPassword(adminPassword, passwordPolicy);
   const steps = STEP_KEYS.map((key) => ({ label: t(key) }));
 
   const focus = (id: string) => {
@@ -89,7 +111,7 @@ export default function RegisterWizard() {
     }
     if (current === 2) {
       if (!assessment.valid) {
-        const problem = firstPasswordProblem(adminPassword);
+        const problem = firstPasswordProblem(adminPassword, passwordPolicy);
         return {
           message: t("register.errorPassword", {
             rule: t(`register.rule.${problem ?? "length"}`),

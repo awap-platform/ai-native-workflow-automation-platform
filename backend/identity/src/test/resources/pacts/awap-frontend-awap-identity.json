@@ -395,7 +395,7 @@
         "body": {
           "adminEmail": "admin@acme-corp.com",
           "adminFullName": "Ada Lovelace",
-          "adminPassword": "s3cret-pass",
+          "adminPassword": "Str0ng-Passw0rd!",
           "name": "Acme Corporation",
           "slug": "acme-corp"
         },

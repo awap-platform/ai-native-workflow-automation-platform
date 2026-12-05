@@ -235,6 +235,60 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /api/v1/auth/password-policy:
+    get:
+      operationId: getPasswordPolicy
+      summary: Read the server-side password policy
+      description: >-
+        Returns the rules the backend enforces when a password is set (issue #422). The UI renders
+        its hints and its client-side check from this document so the browser and the API cannot
+        drift. The endpoint is public because it is read before an account exists.
+      tags: [Auth]
+      responses:
+        "200":
+          description: The active password policy.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  [minLength, maxLength, minClasses, passphraseMinLength, historyDepth,
+                   weakPasswordCount, rules]
+                properties:
+                  minLength:
+                    type: integer
+                    minimum: 1
+                  maxLength:
+                    type: integer
+                    minimum: 1
+                  minClasses:
+                    type: integer
+                    minimum: 1
+                    maximum: 4
+                  passphraseMinLength:
+                    type: integer
+                    minimum: 1
+                  historyDepth:
+                    type: integer
+                    minimum: 0
+                  weakPasswordCount:
+                    type: integer
+                    minimum: 0
+                  rules:
+                    type: array
+                    items:
+                      type: object
+                      required: [code, message]
+                      properties:
+                        code:
+                          type: string
+                          description: Stable reason code, for example `password.too_short`.
+                        message:
+                          type: string
+                          description: User-facing explanation; never echoes the password.
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /api/v1/tenants:
     post:
       operationId: createTenant

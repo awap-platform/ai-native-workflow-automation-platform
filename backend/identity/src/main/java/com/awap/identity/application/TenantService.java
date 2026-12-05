@@ -21,6 +21,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -35,16 +36,19 @@ public class TenantService {
   private final UserRepository userRepository;
   private final PasswordEncoder passwordEncoder;
   private final InvitationRepository invitationRepository;
+  private final PasswordPolicyService passwordPolicyService;
 
   public TenantService(
       TenantRepository tenantRepository,
       UserRepository userRepository,
       PasswordEncoder passwordEncoder,
-      InvitationRepository invitationRepository) {
+      InvitationRepository invitationRepository,
+      PasswordPolicyService passwordPolicyService) {
     this.tenantRepository = tenantRepository;
     this.userRepository = userRepository;
     this.passwordEncoder = passwordEncoder;
     this.invitationRepository = invitationRepository;
+    this.passwordPolicyService = passwordPolicyService;
   }
 
   @Transactional
@@ -55,16 +59,28 @@ public class TenantService {
           HttpStatus.CONFLICT,
           "A tenant with this slug already exists.");
     }
+    // Issue #422: the policy is enforced before anything is persisted or hashed, so a direct API
+    // caller cannot create an account with a weak password.
+    passwordPolicyService.enforce(
+        "adminPassword",
+        request.adminPassword(),
+        null,
+        null,
+        request.slug(),
+        request.adminEmail(),
+        request.adminFullName());
     Tenant tenant = new Tenant(request.slug(), request.name(), "FREE", 100, 50, 1000);
     tenantRepository.save(tenant);
+    String passwordHash = passwordEncoder.encode(request.adminPassword());
     User admin =
         new User(
             tenant.getId(),
             request.adminEmail(),
-            passwordEncoder.encode(request.adminPassword()),
+            passwordHash,
             request.adminFullName(),
             Role.TENANT_ADMIN);
     userRepository.save(admin);
+    passwordPolicyService.remember(tenant.getId(), admin.getId(), passwordHash);
     return toResponse(tenant);
   }
 
@@ -143,23 +159,37 @@ public class TenantService {
       throw new AwapException(
           ErrorCode.VALIDATION_FAILED, HttpStatus.CONFLICT, "Tenant user quota exceeded.");
     }
-    User user =
-        userRepository
-            .findByTenantIdAndEmailRls(tenant.getId(), invitation.getEmail())
-            .map(
-                existing -> {
-                  existing.assignRole(invitation.getRole());
-                  return existing;
-                })
-            .orElseGet(
-                () ->
-                    new User(
-                        tenant.getId(),
-                        invitation.getEmail(),
-                        passwordEncoder.encode(requirePassword(request)),
-                        request.fullName() == null ? invitation.getEmail() : request.fullName(),
-                        invitation.getRole()));
+    Optional<User> existingUser =
+        userRepository.findByTenantIdAndEmailRls(tenant.getId(), invitation.getEmail());
+    User user;
+    String newHash = null;
+    if (existingUser.isPresent()) {
+      user = existingUser.get();
+      user.assignRole(invitation.getRole());
+    } else {
+      String password = requirePassword(request);
+      // Issue #422: a new account's password must satisfy the policy before it is hashed.
+      passwordPolicyService.enforce(
+          "password",
+          password,
+          tenant.getId(),
+          null,
+          tenant.getSlug(),
+          invitation.getEmail(),
+          request.fullName());
+      newHash = passwordEncoder.encode(password);
+      user =
+          new User(
+              tenant.getId(),
+              invitation.getEmail(),
+              newHash,
+              request.fullName() == null ? invitation.getEmail() : request.fullName(),
+              invitation.getRole());
+    }
     userRepository.save(user);
+    if (newHash != null) {
+      passwordPolicyService.remember(tenant.getId(), user.getId(), newHash);
+    }
     return toResponse(tenant);
   }
 

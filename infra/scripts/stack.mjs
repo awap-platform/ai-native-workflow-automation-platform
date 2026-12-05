@@ -38,7 +38,7 @@ export const SEED = {
   slug: "awap-local",
   name: "AWAP Local",
   adminEmail: "admin@awap.local",
-  adminPassword: "Local-Stack-123!",
+  adminPassword: "Str0ng-Passw0rd!",
   adminFullName: "Local Admin",
 };
 

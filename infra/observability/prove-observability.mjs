@@ -68,7 +68,7 @@ async function json(response) {
 export async function createSession({ baseUrl, fetchImpl = fetch, suffix = `${Date.now()}` }) {
   const slug = `observability-${suffix}`;
   const email = `observability+${suffix}@awap.dev`;
-  const password = "Observability-Proof-1!";
+  const password = "Str0ng-Passw0rd!";
 
   const registration = await fetchImpl(`${baseUrl}/api/v1/tenants`, {
     method: "POST",

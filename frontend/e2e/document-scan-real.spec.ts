@@ -324,7 +324,7 @@ test("rejects oversized and unsupported uploads and keeps tenants isolated", asy
     slug: `${plan.slug}-b-${suffix}`,
     name: `E2E Tenant B ${suffix}`,
     adminEmail: `admin+${suffix}@e2e.awap.dev`,
-    adminPassword: "E2e-Password-123!",
+    adminPassword: "Str0ng-Passw0rd!",
     adminFullName: "E2E Tenant B Admin",
   };
   const bContext = await request.newContext({ baseURL: API_URL });

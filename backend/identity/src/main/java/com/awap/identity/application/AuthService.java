@@ -87,6 +87,7 @@ public class AuthService {
       throw invalidCredentials();
     }
     userRepository.resetFailedLogin(user.getId());
+    upgradePasswordHashIfNeeded(user, password);
     return issueTokens(user);
   }
 
@@ -120,6 +121,24 @@ public class AuthService {
             () ->
                 new AwapException(
                     ErrorCode.UNAUTHORIZED, HttpStatus.UNAUTHORIZED, "User not found."));
+  }
+
+  /**
+   * Re-encodes a legacy hash once, on a successful login (issue #422).
+   *
+   * <p>A bare BCrypt hash from before the migration is reported as upgradable, so the first login
+   * writes an Argon2id hash and every later login is a plain comparison. The clear-text password is
+   * only used for the encode call; nothing about it is logged.
+   */
+  private void upgradePasswordHashIfNeeded(User user, String password) {
+    if (!passwordEncoder.upgradeEncoding(user.getPasswordHash())) {
+      return;
+    }
+    userRepository.updatePasswordHash(user.getId(), passwordEncoder.encode(password));
+    LOGGER.info(
+        "Upgraded the password hash for tenant '{}' user '{}'",
+        user.getTenantId(),
+        mask(user.getEmail()));
   }
 
   private TokenPair issueTokens(User user) {

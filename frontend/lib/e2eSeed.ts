@@ -38,7 +38,7 @@ export function seedPlan(suffix: string, slugPrefix = "e2e"): SeedPlan {
     name: `E2E Tenant ${normalized}`,
     adminFullName: "E2E Admin",
     adminEmail: `admin+${normalized}@e2e.awap.dev`,
-    adminPassword: "E2e-Password-123!",
+    adminPassword: "Str0ng-Passw0rd!",
   };
 }
 
