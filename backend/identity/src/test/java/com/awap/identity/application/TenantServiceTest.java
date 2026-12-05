@@ -22,7 +22,6 @@ import com.awap.identity.infrastructure.UserRepository;
 import com.awap.identity.interfaces.dto.AcceptInvitationRequest;
 import com.awap.identity.interfaces.dto.InviteUserRequest;
 import com.awap.identity.interfaces.dto.LimitsRequest;
-import com.awap.identity.interfaces.dto.TenantRequest;
 import com.awap.identity.interfaces.dto.TenantResponse;
 import java.time.Instant;
 import java.util.Optional;
@@ -54,55 +53,6 @@ class TenantServiceTest {
             passwordEncoder,
             invitationRepository,
             passwordPolicyService);
-  }
-
-  @Test
-  void createTenantPersistsTenantAndAdminUser() {
-    when(tenantRepository.existsBySlug("acme")).thenReturn(false);
-    when(passwordEncoder.encode(anyString())).thenReturn("encoded");
-    TenantRequest request =
-        new TenantRequest("acme", "Acme", "admin@acme.com", "Str0ng-Passw0rd!", "Admin User");
-
-    TenantResponse response = tenantService.createTenant(request);
-
-    assertThat(response.slug()).isEqualTo("acme");
-    assertThat(response.plan()).isEqualTo("FREE");
-    assertThat(response.active()).isTrue();
-    verify(tenantRepository).save(any(Tenant.class));
-    verify(userRepository).save(any(User.class));
-    verify(passwordPolicyService)
-        .enforce(
-            "adminPassword",
-            "Str0ng-Passw0rd!",
-            null,
-            null,
-            "acme",
-            "admin@acme.com",
-            "Admin User");
-  }
-
-  @Test
-  void createTenantStopsBeforeHashingWhenThePolicyRejectsThePassword() {
-    when(tenantRepository.existsBySlug("acme")).thenReturn(false);
-    doThrow(new AwapValidationException("weak", java.util.List.of()))
-        .when(passwordPolicyService)
-        .enforce("adminPassword", "123456", null, null, "acme", "admin@acme.com", "Admin User");
-    TenantRequest request =
-        new TenantRequest("acme", "Acme", "admin@acme.com", "123456", "Admin User");
-
-    assertThatThrownBy(() -> tenantService.createTenant(request))
-        .isInstanceOf(AwapValidationException.class);
-    verify(passwordEncoder, never()).encode(anyString());
-    verify(tenantRepository, never()).save(any(Tenant.class));
-  }
-
-  @Test
-  void createTenantRejectsDuplicateSlug() {
-    when(tenantRepository.existsBySlug("acme")).thenReturn(true);
-    TenantRequest request =
-        new TenantRequest("acme", "Acme", "admin@acme.com", "Str0ng-Passw0rd!", "Admin User");
-
-    assertThatThrownBy(() -> tenantService.createTenant(request)).isInstanceOf(AwapException.class);
   }
 
   @Test

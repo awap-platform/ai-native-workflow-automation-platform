@@ -12,7 +12,7 @@ import {
 } from "./client";
 import type {
   TenantMembershipDto,
-  TenantDto,
+  TenantSignupDto,
   RegisterTenantPayload,
   TokenDto,
   CurrentUserDto,
@@ -35,7 +35,13 @@ export async function fetchTenants(): Promise<TenantMembershipDto[]> {
   return (await response.json()) as TenantMembershipDto[];
 }
 
-export async function registerTenant(payload: RegisterTenantPayload): Promise<TenantDto> {
+/**
+ * Public signup answers `202 Accepted` with a pending tenant (issue #424); the admin can log in only
+ * after the verification link has been opened.
+ */
+export async function registerTenant(
+  payload: RegisterTenantPayload,
+): Promise<TenantSignupDto> {
   const started = performance.now();
   const response = await fetch(`${apiBase()}/api/v1/tenants`, {
     method: "POST",
@@ -51,7 +57,29 @@ export async function registerTenant(payload: RegisterTenantPayload): Promise<Te
       correlationHeader(response),
     );
   }
-  return (await response.json()) as TenantDto;
+  return (await response.json()) as TenantSignupDto;
+}
+
+/** Re-sends the signup verification e-mail; throttled to one per minute per address. */
+export async function resendSignupVerification(
+  slug: string,
+  email: string,
+): Promise<TenantSignupDto> {
+  const response = await fetch(`${apiBase()}/api/v1/tenants/signup/resend`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ slug, email }),
+  });
+  if (!response.ok) {
+    throw new ApiError(
+      response.status,
+      await readErrorDetail(response, "Could not resend the verification e-mail"),
+      correlationHeader(response),
+      parseRetryAfter(response),
+    );
+  }
+  return (await response.json()) as TenantSignupDto;
 }
 
 /** Extracts the RFC 7807 `detail` (or `title`) from a failed response, if present. */

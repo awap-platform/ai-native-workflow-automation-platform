@@ -268,6 +268,19 @@ awap:
   # Brute-force protection for /auth/login|register|refresh, keyed by client IP. Deployed
   # environments keep enabled=true and the 10/60s default; only the synthetic multi-tenant
   # load-test stack disables it (1000 logins from one host would otherwise be throttled).
+  tenant-signup:
+    # Issue #424: prod keeps verification on; the local stack and CI turn it off so the seeded
+    # tenants stay immediately usable.
+    verification-required: ${TENANT_VERIFICATION_REQUIRED:true}
+    log-verification-link: ${TENANT_VERIFICATION_LINK_LOGGING:false}
+    rate-limit:
+      enabled: ${TENANT_SIGNUP_RATE_LIMIT_ENABLED:true}
+      ip-per-hour: ${TENANT_SIGNUP_IP_PER_HOUR:3}
+      ip-burst: ${TENANT_SIGNUP_IP_BURST:5}
+      redis: ${TENANT_SIGNUP_RATE_LIMIT_REDIS:false}
+    proof-of-work:
+      enabled: ${TENANT_SIGNUP_PROOF_OF_WORK:false}
+      difficulty-bits: ${TENANT_SIGNUP_PROOF_DIFFICULTY:20}
   auth-rate-limit:
     enabled: ${AUTH_RATE_LIMIT_ENABLED:true}
     limit: ${AUTH_RATE_LIMIT_LIMIT:10}

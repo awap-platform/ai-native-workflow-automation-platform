@@ -92,6 +92,9 @@ export type CompanyDto = RequireDeep<Schemas["CompanyResponse"], "id" | "name">;
 
 export type TenantMembershipDto = DeepRequired<Schemas["TenantMembershipResponse"]>;
 export type TenantDto = DeepRequired<Schemas["TenantResponse"]>;
+
+/** `POST /api/v1/tenants` answers 202 with a pending signup (issue #424). */
+export type TenantSignupDto = DeepRequired<Schemas["TenantSignupResponse"]>;
 export type RegisterTenantPayload = DeepRequired<Body<"createTenant">>;
 export type TokenDto = DeepRequired<Schemas["TokenResponse"]>;
 export type CurrentUserDto = DeepRequired<Schemas["UserResponse"]>;

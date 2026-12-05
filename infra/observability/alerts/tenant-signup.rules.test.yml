@@ -1,0 +1,59 @@
+# promtool test rules infra/observability/alerts/tenant-signup.rules.test.yml
+rule_files:
+  - tenant-signup.rules.yml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'awap_tenant_signup_total{outcome="rejected",reason="duplicate_slug"}'
+        values: "0 0 25 25 25 25 25 25 25 25 25"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: AwapTenantSignupRejectionSpike
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: awap-identity
+            exp_annotations:
+              summary: "Tenant signup rejection spike (possible abuse)"
+
+  - interval: 1m
+    input_series:
+      - series: 'awap_tenant_signup_total{outcome="rejected",reason="invalid_format"}'
+        values: "3 3 3 3 3"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: AwapTenantSignupRejectionSpike
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'awap_tenant_signup_total{outcome="requested",reason="none"}'
+        values: "0+0x5"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: AwapTenantSignupSilent
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: awap-identity
+            exp_annotations:
+              summary: "No tenant signups for seven days (funnel may be broken)"
+
+  - interval: 1m
+    input_series:
+      - series: 'awap_tenant_signup_total{outcome="requested",reason="none"}'
+        values: "1+1x10"
+      - series: 'awap_tenant_signup_total{outcome="verified",reason="none"}'
+        values: "0+0x10"
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: AwapTenantVerificationStalled
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: awap-identity
+            exp_annotations:
+              summary: "Signups are requested but never verified"

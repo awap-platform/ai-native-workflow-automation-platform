@@ -103,17 +103,16 @@ describe("awap-identity tenant registration contract", () => {
         },
       })
       .willRespondWith({
-        status: 201,
+        status: 202,
         headers: { "Content-Type": "application/json" },
         body: {
           id: M.uuid("00000000-0000-0000-0000-000000000000"),
           slug: M.string("acme-corp"),
-          name: M.string("Acme Corporation"),
-          plan: M.string("FREE"),
-          maxUsers: M.integer(100),
-          maxWorkflows: M.integer(50),
-          maxAiCallsPerMonth: M.integer(1000),
-          active: M.boolean(true),
+          status: M.string("PENDING_VERIFICATION"),
+          maxUsers: M.integer(10),
+          maxWorkflows: M.integer(5),
+          maxAiCallsPerMonth: M.integer(100),
+          verificationExpiresAt: M.string("2026-12-06T10:00:00Z"),
         },
       });
 
@@ -128,12 +127,11 @@ describe("awap-identity tenant registration contract", () => {
       });
       expect(tenant.id).toBeDefined();
       expect(tenant.slug).toBe("acme-corp");
-      expect(tenant.name).toBe("Acme Corporation");
-      expect(tenant.plan).toBe("FREE");
-      expect(tenant.maxUsers).toBe(100);
-      expect(tenant.maxWorkflows).toBe(50);
-      expect(tenant.maxAiCallsPerMonth).toBe(1000);
-      expect(tenant.active).toBe(true);
+      expect(tenant.status).toBe("PENDING_VERIFICATION");
+      expect(tenant.maxUsers).toBe(10);
+      expect(tenant.maxWorkflows).toBe(5);
+      expect(tenant.maxAiCallsPerMonth).toBe(100);
+      expect(tenant.verificationExpiresAt).toBe("2026-12-06T10:00:00Z");
     });
   });
 });

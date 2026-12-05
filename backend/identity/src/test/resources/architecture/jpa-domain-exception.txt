@@ -31,6 +31,7 @@ com.awap.form.domain.FormSubmission
 com.awap.identity.domain.IdempotencyRecord
 com.awap.identity.domain.Invitation
 com.awap.identity.domain.PasswordHistoryEntry
+com.awap.identity.domain.TenantVerificationToken
 com.awap.identity.domain.RefreshToken
 com.awap.identity.domain.Tenant
 com.awap.identity.domain.User

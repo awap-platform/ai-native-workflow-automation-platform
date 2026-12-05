@@ -22,6 +22,18 @@ public class GlobalExceptionHandler {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+  /** Rate limits always answer with the {@code Retry-After} hint (issue #424). */
+  @ExceptionHandler(RateLimitedException.class)
+  public ResponseEntity<ProblemDetails> handleRateLimited(
+      RateLimitedException ex, HttpServletRequest request) {
+    String detail = ex.getMessage() == null ? ex.errorCode().defaultTitle() : ex.getMessage();
+    ProblemDetails body = build(ex.errorCode(), ex.status(), detail, request.getRequestURI());
+    return ResponseEntity.status(ex.status())
+        .header("Retry-After", String.valueOf(ex.retryAfterSeconds()))
+        .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+        .body(body);
+  }
+
   @ExceptionHandler(AwapException.class)
   public ResponseEntity<ProblemDetails> handleAwapException(
       AwapException ex, HttpServletRequest request) {

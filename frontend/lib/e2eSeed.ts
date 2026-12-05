@@ -86,7 +86,7 @@ export async function seedTenant(
       adminFullName: plan.adminFullName,
     }),
   });
-  if (response.status === 201) {
+  if (response.status === 201 || response.status === 202) {
     return { slug: plan.slug, created: true };
   }
   if (response.status === 409) {
