@@ -64,7 +64,7 @@ export default function RegisterWizard() {
     useState<PasswordPolicyDto>(DEFAULT_PASSWORD_POLICY);
   const submittingRef = useRef(false);
 
-  // Issue #422: the rules come from the API so the hint, the strength meter and the server agree.
+  // The rules come from the API so the hint, the strength meter and the server agree.
   useEffect(() => {
     let active = true;
     fetchPasswordPolicy()
