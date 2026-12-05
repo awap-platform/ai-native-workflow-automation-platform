@@ -102,9 +102,9 @@ class TenantSignupServiceTest {
     assertThat(tenant.getValue().isPendingVerification()).isTrue();
     assertThat(tenant.getValue().getPlan()).isEqualTo(PlanQuotas.FREE);
     assertThat(response.status()).isEqualTo("PENDING_VERIFICATION");
-    assertThat(response.maxUsers()).isEqualTo(10);
-    assertThat(response.maxWorkflows()).isEqualTo(5);
-    assertThat(response.maxAiCallsPerMonth()).isEqualTo(100);
+    assertThat(response.maxUsers()).isEqualTo(100);
+    assertThat(response.maxWorkflows()).isEqualTo(50);
+    assertThat(response.maxAiCallsPerMonth()).isEqualTo(1_000);
     assertThat(response.verificationExpiresAt()).isEqualTo(NOW.plusSeconds(86_400));
     verify(verificationRepository).save(any(TenantVerificationToken.class));
     verify(verificationRepository).recordSignupAudit(any(), eq("TENANT_SIGNUP_REQUESTED"), any());

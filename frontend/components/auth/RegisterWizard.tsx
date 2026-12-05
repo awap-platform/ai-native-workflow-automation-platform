@@ -58,7 +58,7 @@ export default function RegisterWizard() {
   const [showPassword, setShowPassword] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
   const [stepError, setStepError] = useState<string | null>(null);
-  // Issue #424: a public signup is pending until the admin proves control of the mailbox.
+  // A public signup is pending until the admin proves control of the mailbox (issue 424).
   const [pendingVerification, setPendingVerification] = useState(false);
   const [resendState, setResendState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [serverError, setServerError] = useState<string | null>(null);

@@ -14,9 +14,11 @@ public record PlanQuotas(int maxUsers, int maxWorkflows, long maxAiCallsPerMonth
   public static final String PRO = "PRO";
   public static final String ENTERPRISE = "ENTERPRISE";
 
-  private static final PlanQuotas FREE_QUOTAS = new PlanQuotas(10, 5, 100L);
-  private static final PlanQuotas PRO_QUOTAS = new PlanQuotas(50, 100, 5_000L);
-  private static final PlanQuotas ENTERPRISE_QUOTAS = new PlanQuotas(500, 1_000, 100_000L);
+  // FREE keeps the values public signup used before the hardening (issue #424); lowering them would
+  // break every existing workspace that onboarded through the old hard-coded row.
+  private static final PlanQuotas FREE_QUOTAS = new PlanQuotas(100, 50, 1_000L);
+  private static final PlanQuotas PRO_QUOTAS = new PlanQuotas(500, 250, 10_000L);
+  private static final PlanQuotas ENTERPRISE_QUOTAS = new PlanQuotas(5_000, 2_000, 100_000L);
 
   /**
    * Quotas for {@code plan}; unknown or missing plans fall back to FREE, never to a bigger tier.

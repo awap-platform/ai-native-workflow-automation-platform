@@ -16,8 +16,7 @@ class RateLimitedExceptionTest {
 
     ResponseEntity<ProblemDetails> response =
         new GlobalExceptionHandler()
-            .handleRateLimited(
-                exception, new MockHttpServletRequest("POST", "/api/v1/tenants"));
+            .handleRateLimited(exception, new MockHttpServletRequest("POST", "/api/v1/tenants"));
 
     assertThat(response.getStatusCode().value()).isEqualTo(429);
     assertThat(response.getHeaders().getFirst("Retry-After")).isEqualTo("60");

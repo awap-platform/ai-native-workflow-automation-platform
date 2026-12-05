@@ -10,14 +10,15 @@ class SignupRulesTest {
   @Test
   void freeIsThePublicSignupPlan() {
     assertThat(PlanQuotas.publicSignupPlan()).isEqualTo(PlanQuotas.FREE);
-    assertThat(PlanQuotas.forPlan("FREE")).isEqualTo(new PlanQuotas(10, 5, 100L));
-    assertThat(PlanQuotas.forPlan("free").maxUsers()).isEqualTo(10);
+    assertThat(PlanQuotas.forPlan("FREE")).isEqualTo(new PlanQuotas(100, 50, 1_000L));
+    assertThat(PlanQuotas.forPlan("free").maxUsers()).isEqualTo(100);
   }
 
   @Test
   void knownPlansGetTheirOwnQuotas() {
-    assertThat(PlanQuotas.forPlan("pro")).isEqualTo(new PlanQuotas(50, 100, 5_000L));
-    assertThat(PlanQuotas.forPlan(" ENTERPRISE ")).isEqualTo(new PlanQuotas(500, 1_000, 100_000L));
+    assertThat(PlanQuotas.forPlan("pro")).isEqualTo(new PlanQuotas(500, 250, 10_000L));
+    assertThat(PlanQuotas.forPlan(" ENTERPRISE "))
+        .isEqualTo(new PlanQuotas(5_000, 2_000, 100_000L));
   }
 
   @Test

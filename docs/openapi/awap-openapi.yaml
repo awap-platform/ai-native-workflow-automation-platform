@@ -371,6 +371,10 @@ paths:
           $ref: "#/components/responses/Conflict"
         "410":
           description: The verification token expired.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
 
   /api/v1/tenants/signup/resend:
     post:
