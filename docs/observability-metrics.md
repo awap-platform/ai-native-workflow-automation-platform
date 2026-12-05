@@ -170,6 +170,17 @@ instrumentation is required:
 | `AwapReleaseCanaryLatencyP95` | `awap_process_duration_seconds_bucket` | p95 ≤ 1.5 s |
 | `AwapReleaseCanaryDlqGrowth` | `awap_dlq_messages_total` | zero new dead letters |
 
+## Session metrics (issue #423)
+
+| Metric | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `awap_auth_refresh_reuse_total` | counter | `tenant` | Refresh token presented after rotation outside the grace window; the family is revoked. Alert on `> 0`. |
+| `awap_auth_refresh_grace_reissue_total` | counter | `tenant` | Concurrent refreshes absorbed by `awap.auth.refresh-grace-seconds`; a warning signal, not a compromise. |
+
+Alert rules live in [`infra/observability/alerts/auth-session.rules.yml`](../infra/observability/alerts/auth-session.rules.yml)
+and are covered by [`auth-session.rules.test.yml`](../infra/observability/alerts/auth-session.rules.test.yml)
+(`promtool test rules infra/observability/alerts/auth-session.rules.test.yml`).
+
 Real-user monitoring is separate: browser Web Vitals arrive at
 `POST /api/rum` as a structured `rum-vital` log line. The schema, redaction,
 flag (`rum_vitals`) and the step-by-step integration with Prometheus/Grafana are

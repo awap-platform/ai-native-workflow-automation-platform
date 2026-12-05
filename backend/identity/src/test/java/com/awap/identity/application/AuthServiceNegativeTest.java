@@ -125,10 +125,17 @@ class AuthServiceNegativeTest {
   }
 
   @Test
-  void logoutRevokesTokenByHash() {
+  void logoutRevokesTheFamilyOfThePresentedToken() {
+    UUID tenantId = UUID.randomUUID();
+    RefreshToken stored =
+        RefreshToken.issued(
+            tenantId, UUID.randomUUID(), "hash", Instant.now().plusSeconds(60), UUID.randomUUID());
+    when(refreshTokenRepository.findByTokenHashRls(any(String.class)))
+        .thenReturn(Optional.of(stored));
+
     authService.logout("raw-token");
 
-    verify(refreshTokenRepository).revokeByTokenHash(any(String.class));
+    verify(refreshTokenRepository).revokeFamily(stored.getFamilyId(), false);
   }
 
   @Test

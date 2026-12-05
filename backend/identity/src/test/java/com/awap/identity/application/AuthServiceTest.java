@@ -3,6 +3,7 @@ package com.awap.identity.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -20,9 +21,11 @@ import com.awap.identity.infrastructure.security.JwtService;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -126,13 +129,16 @@ class AuthServiceTest {
   }
 
   @Test
-  void refreshRotatesValidToken() {
+  void refreshRotatesValidTokenAndKeepsTheFamily() {
     Tenant tenant = new Tenant("acme", "Acme", "FREE", 10, 5, 100);
     User user = new User(tenant.getId(), "admin@acme.com", "hash", "Admin", Role.TENANT_ADMIN);
+    UUID familyId = UUID.randomUUID();
     RefreshToken stored =
-        new RefreshToken(tenant.getId(), user.getId(), "hash", Instant.now().plusSeconds(60));
+        RefreshToken.issued(
+            tenant.getId(), user.getId(), "hash", Instant.now().plusSeconds(60), familyId);
     when(refreshTokenRepository.findByTokenHashRls(any(String.class)))
         .thenReturn(Optional.of(stored));
+    when(refreshTokenRepository.claimRotation(any(), any(), any())).thenReturn(true);
     when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
     when(jwtService.generateAccessToken(
             user.getId(), tenant.getId(), user.getEmail(), user.getRole()))
@@ -143,6 +149,116 @@ class AuthServiceTest {
     TokenPair pair = authService.refresh("raw-refresh-token");
 
     assertThat(pair.accessToken()).isEqualTo("new-access");
-    verify(refreshTokenRepository).revokeByTokenHash(any(String.class));
+    ArgumentCaptor<RefreshToken> storedTokens = ArgumentCaptor.forClass(RefreshToken.class);
+    verify(refreshTokenRepository).save(storedTokens.capture());
+    assertThat(storedTokens.getValue().getFamilyId()).isEqualTo(familyId);
+    assertThat(storedTokens.getValue().isRevoked()).isFalse();
+    verify(refreshTokenRepository, never()).revokeFamily(any(), anyBoolean());
+  }
+
+  @Test
+  void refreshOfARotatedTokenOutsideTheGraceWindowRevokesTheFamily() {
+    Tenant tenant = new Tenant("acme", "Acme", "FREE", 10, 5, 100);
+    User user = new User(tenant.getId(), "admin@acme.com", "hash", "Admin", Role.TENANT_ADMIN);
+    RefreshToken stored =
+        RefreshToken.issued(
+            tenant.getId(), user.getId(), "hash", Instant.now().plusSeconds(60), UUID.randomUUID());
+    stored.rotateInto(UUID.randomUUID(), Instant.now().minusSeconds(600));
+    when(refreshTokenRepository.findByTokenHashRls(any(String.class)))
+        .thenReturn(Optional.of(stored));
+
+    assertThatThrownBy(() -> authService.refresh("stolen-token"))
+        .isInstanceOf(AwapException.class)
+        .hasMessageContaining("invalid or expired");
+
+    verify(refreshTokenRepository).revokeFamily(stored.getFamilyId(), true);
+    verify(refreshTokenRepository, never()).save(any(RefreshToken.class));
+  }
+
+  @Test
+  void refreshOfARotatedTokenInsideTheGraceWindowReissuesWithoutPunishment() {
+    Tenant tenant = new Tenant("acme", "Acme", "FREE", 10, 5, 100);
+    User user = new User(tenant.getId(), "admin@acme.com", "hash", "Admin", Role.TENANT_ADMIN);
+    RefreshToken stored =
+        RefreshToken.issued(
+            tenant.getId(), user.getId(), "hash", Instant.now().plusSeconds(60), UUID.randomUUID());
+    stored.rotateInto(UUID.randomUUID(), Instant.now().minusSeconds(1));
+    when(refreshTokenRepository.findByTokenHashRls(any(String.class)))
+        .thenReturn(Optional.of(stored));
+    when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+    when(jwtService.generateAccessToken(
+            user.getId(), tenant.getId(), user.getEmail(), user.getRole()))
+        .thenReturn("tabs-access");
+    when(jwtService.accessTokenTtl()).thenReturn(Duration.ofMinutes(15));
+    when(jwtService.refreshTokenTtl()).thenReturn(Duration.ofDays(7));
+
+    TokenPair pair = authService.refresh("second-tab-token");
+
+    assertThat(pair.accessToken()).isEqualTo("tabs-access");
+    verify(refreshTokenRepository, never()).revokeFamily(any(), anyBoolean());
+    ArgumentCaptor<RefreshToken> saved = ArgumentCaptor.forClass(RefreshToken.class);
+    verify(refreshTokenRepository).save(saved.capture());
+    assertThat(saved.getValue().getFamilyId()).isEqualTo(stored.getFamilyId());
+  }
+
+  @Test
+  void refreshThatLosesTheClaimRaceIsTreatedAsReuse() {
+    Tenant tenant = new Tenant("acme", "Acme", "FREE", 10, 5, 100);
+    User user = new User(tenant.getId(), "admin@acme.com", "hash", "Admin", Role.TENANT_ADMIN);
+    RefreshToken stored =
+        RefreshToken.issued(
+            tenant.getId(), user.getId(), "hash", Instant.now().plusSeconds(60), UUID.randomUUID());
+    RefreshToken reloaded =
+        RefreshToken.issued(
+            tenant.getId(), user.getId(), "hash", Instant.now().plusSeconds(60), UUID.randomUUID());
+    reloaded.rotateInto(UUID.randomUUID(), Instant.now().minusSeconds(600));
+    when(refreshTokenRepository.findByTokenHashRls(any(String.class)))
+        .thenReturn(Optional.of(stored), Optional.of(reloaded));
+    when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+    when(refreshTokenRepository.claimRotation(any(), any(), any())).thenReturn(false);
+    when(jwtService.generateAccessToken(any(), any(), any(), any())).thenReturn("access");
+    when(jwtService.accessTokenTtl()).thenReturn(Duration.ofMinutes(15));
+    when(jwtService.refreshTokenTtl()).thenReturn(Duration.ofDays(7));
+
+    assertThatThrownBy(() -> authService.refresh("raced-token")).isInstanceOf(AwapException.class);
+
+    verify(refreshTokenRepository).revokeFamily(reloaded.getFamilyId(), true);
+  }
+
+  @Test
+  void refreshOfAnExpiredTokenIsRejectedWithoutTouchingTheFamily() {
+    Tenant tenant = new Tenant("acme", "Acme", "FREE", 10, 5, 100);
+    RefreshToken stored =
+        RefreshToken.issued(
+            tenant.getId(),
+            UUID.randomUUID(),
+            "hash",
+            Instant.now().minusSeconds(5),
+            UUID.randomUUID());
+    when(refreshTokenRepository.findByTokenHashRls(any(String.class)))
+        .thenReturn(Optional.of(stored));
+
+    assertThatThrownBy(() -> authService.refresh("expired")).isInstanceOf(AwapException.class);
+
+    verify(refreshTokenRepository, never()).revokeFamily(any(), anyBoolean());
+    verify(refreshTokenRepository, never()).claimRotation(any(), any(), any());
+  }
+
+  @Test
+  void logoutRevokesTheWholeFamilyOfThePresentedToken() {
+    Tenant tenant = new Tenant("acme", "Acme", "FREE", 10, 5, 100);
+    RefreshToken stored =
+        RefreshToken.issued(
+            tenant.getId(),
+            UUID.randomUUID(),
+            "hash",
+            Instant.now().plusSeconds(60),
+            UUID.randomUUID());
+    when(refreshTokenRepository.findByTokenHashRls(any(String.class)))
+        .thenReturn(Optional.of(stored));
+
+    authService.logout("raw-token");
+
+    verify(refreshTokenRepository).revokeFamily(stored.getFamilyId(), false);
   }
 }

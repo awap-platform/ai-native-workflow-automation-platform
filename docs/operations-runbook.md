@@ -1543,3 +1543,28 @@ the Service without restarting them (liveness is process-only).
 8. A PVC above 80% fires the capacity alert; expand or move the data before 90%.
 9. After recovery run `make k8s-smoke` and
    `node infra/k8s/scripts/validate-overlays.mjs` to prove the dependency contract still resolves.
+
+## Session compromise handling
+
+Refresh tokens are grouped into **families**, one family per login (issue #423). Every rotation
+keeps the family, and presenting a token that was already rotated is a replay: the whole family is
+revoked, the user must log in again, and the event is counted.
+
+1. **Symptom.** `AwapRefreshTokenReuseDetected` fires (`increase(awap_auth_refresh_reuse_total[5m]) > 0`).
+   The response to the caller is a plain `401` with the same body as an invalid token — by design,
+   so an attacker learns nothing.
+2. **What already happened.** `awap_revoke_refresh_family(family, true)` revoked every active token
+   of that login session and set `reuse_detected` on the family rows. Access tokens keep working
+   until they expire (15 minutes); there is no server-side access-token denylist entry for this
+   path, so treat the 15-minute window as part of the blast radius.
+3. **Evidence.** Search the logs for `Refresh token reuse detected`; the line carries `tenantId`,
+   `userId`, `familyId` and the number of revoked tokens, never token material. Correlate with
+   `awap_auth_refresh_grace_reissue_total` to separate a real replay from a two-tab race.
+4. **Contact the tenant.** Use the tenant id from the log line and the break-glass procedure only
+   if the tenant owner cannot be reached.
+5. **Legitimate concurrent refreshes** (two tabs, a retry loop) land inside
+   `awap.auth.refresh-grace-seconds` (default 10 s). They get a fresh token in the same family and
+   are counted in `awap_auth_refresh_grace_reissue_total`; `AwapRefreshGraceReissueSpike` warns when
+   that becomes abnormal.
+6. **Logout** revokes the whole family of the presented token, so a logged-out session cannot be
+   replayed from another device.
