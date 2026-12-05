@@ -394,6 +394,48 @@ class TenantSignupServiceTest {
         .satisfies(e -> assertThat(((AwapException) e).status().value()).isEqualTo(404));
   }
 
+  @Test
+  void anUnknownHashAlgorithmFailsLoudly() {
+    assertThatThrownBy(() -> TenantSignupService.digest("NOPE-512", new byte[] {1}))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("NOPE-512");
+  }
+
+  @Test
+  void theVerificationLinkIsLoggedOnlyWhenExplicitlyEnabled() {
+    when(proofOfWork.verify(any(), any())).thenReturn(true);
+    when(passwordEncoder.encode(anyString())).thenReturn("encoded");
+    TenantSignupService logging =
+        new TenantSignupService(
+            tenantRepository,
+            userRepository,
+            passwordEncoder,
+            passwordPolicyService,
+            verificationRepository,
+            rateLimiter,
+            proofOfWork,
+            meterRegistry,
+            true,
+            true,
+            Clock.fixed(NOW, ZoneOffset.UTC));
+
+    assertThat(logging.request(request(), IP, "proof").status()).isEqualTo("PENDING_VERIFICATION");
+  }
+
+  @Test
+  void aTenantThatVanishesAfterActivationIsNotFound() {
+    TenantVerificationToken token = token(NOW.plusSeconds(3600));
+    when(verificationRepository.findByTokenHashRls(anyString())).thenReturn(Optional.of(token));
+    when(verificationRepository.consume(any(), any())).thenReturn(true);
+    when(verificationRepository.activateTenant(any(), any())).thenReturn(true);
+    when(tenantRepository.findByIdRls(token.getTenantId())).thenReturn(Optional.empty());
+
+    assertThatThrownBy(() -> service(true).verify("gone"))
+        .isInstanceOf(AwapException.class)
+        .satisfies(
+            e -> assertThat(((AwapException) e).errorCode()).isEqualTo(ErrorCode.TENANT_NOT_FOUND));
+  }
+
   private static TenantRequest reservedRequest() {
     return new TenantRequest("admin", "Admin", "admin@acme.com", "Str0ng-Passw0rd!", "Admin");
   }

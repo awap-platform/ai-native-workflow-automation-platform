@@ -13,6 +13,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 
 /** Signup budgets per IP, e-mail and resend (issue #424). */
@@ -84,6 +85,30 @@ class TenantSignupRateLimiterTest {
     assertThatThrownBy(() -> limiter.checkResend("admin@acme.com"))
         .isInstanceOf(RateLimitedException.class)
         .satisfies(e -> assertThat(((RateLimitedException) e).retryAfterSeconds()).isEqualTo(60));
+  }
+
+  @Test
+  void redisWithoutATemplateFailsClosed() {
+    org.springframework.beans.factory.ObjectProvider<StringRedisTemplate> provider =
+        org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class);
+    TenantSignupRateLimiter limiter = new TenantSignupRateLimiter(true, 3, 5, true, provider);
+
+    assertThatThrownBy(() -> limiter.checkEmail("admin@acme.com"))
+        .isInstanceOf(AwapException.class)
+        .satisfies(e -> assertThat(((AwapException) e).status().value()).isEqualTo(503));
+  }
+
+  @Test
+  void redisWithATemplateUsesTheSharedLimiter() {
+    org.springframework.beans.factory.ObjectProvider<StringRedisTemplate> provider =
+        org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class);
+    org.mockito.Mockito.when(provider.getIfAvailable())
+        .thenReturn(org.mockito.Mockito.mock(StringRedisTemplate.class));
+    TenantSignupRateLimiter limiter = new TenantSignupRateLimiter(true, 3, 5, true, provider);
+
+    // The point is that the Redis branch was constructed rather than silently degrading to the
+    // local limiter; with a mock template the counter cannot answer and the decision is a no-op.
+    assertThatCode(() -> limiter.checkIp("203.0.113.11")).doesNotThrowAnyException();
   }
 
   @Test

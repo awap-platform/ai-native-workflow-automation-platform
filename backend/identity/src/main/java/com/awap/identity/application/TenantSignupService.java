@@ -131,16 +131,28 @@ public class TenantSignupService {
     String email = normaliseEmail(request.adminEmail());
     String slug = normaliseSlug(request.slug());
     if (DisposableEmailDomains.isDisposable(email)) {
-      throw reject(slug, "disposable_email", null);
+      recordRejection("disposable_email", slug);
+      throw new AwapException(
+          ErrorCode.VALIDATION_FAILED,
+          HttpStatus.BAD_REQUEST,
+          "Disposable e-mail domains are not accepted.");
     }
     rateLimiter.checkIp(clientIp == null ? "unknown" : clientIp);
     rateLimiter.checkEmail(email);
     if (!proofOfWork.verify(email, proof)) {
-      throw reject(slug, "missing_proof", null);
+      recordRejection("missing_proof", slug);
+      throw new AwapException(
+          ErrorCode.TENANT_SIGNUP_PROOF_REQUIRED,
+          HttpStatus.BAD_REQUEST,
+          "The signup proof-of-work is missing or invalid.");
     }
     if (tenantRepository.existsBySlug(slug)) {
       // Generic wording: the response must not confirm whether the tenant exists (T25-N11).
-      throw reject(slug, "duplicate_slug", null);
+      recordRejection("duplicate_slug", slug);
+      throw new AwapException(
+          ErrorCode.TENANT_ALREADY_EXISTS,
+          HttpStatus.CONFLICT,
+          "The signup could not be completed with these details.");
     }
     // Issue #422: the policy runs before anything is hashed or persisted.
     passwordPolicyService.enforce(
@@ -344,32 +356,11 @@ public class TenantSignupService {
         .increment();
   }
 
-  private AwapException reject(String slug, String reason, UUID tenantId) {
-    if (tenantId != null) {
-      audit(tenantId, AUDIT_REJECTED, "reason=" + reason);
-    }
+  /** Metric, audit trail and structured log for a rejected attempt; the caller throws. */
+  private void recordRejection(String reason, String slug) {
     count("rejected", reason);
+    audit(null, AUDIT_REJECTED, "reason=" + reason);
     LOGGER.info("Tenant signup rejected: reason={} slug={}", reason, mask(slug));
-    return switch (reason) {
-      case "duplicate_slug" ->
-          new AwapException(
-              ErrorCode.TENANT_ALREADY_EXISTS,
-              HttpStatus.CONFLICT,
-              "The signup could not be completed with these details.");
-      case "disposable_email" ->
-          new AwapException(
-              ErrorCode.VALIDATION_FAILED,
-              HttpStatus.BAD_REQUEST,
-              "Disposable e-mail domains are not accepted.");
-      case "missing_proof" ->
-          new AwapException(
-              ErrorCode.TENANT_SIGNUP_PROOF_REQUIRED,
-              HttpStatus.BAD_REQUEST,
-              "The signup proof-of-work is missing or invalid.");
-      default ->
-          new AwapException(
-              ErrorCode.VALIDATION_FAILED, HttpStatus.BAD_REQUEST, "The signup was rejected.");
-    };
   }
 
   private String normaliseSlug(String raw) {
@@ -393,23 +384,20 @@ public class TenantSignupService {
   }
 
   private static String mask(String value) {
-    if (value == null || value.isBlank()) {
-      return "";
-    }
     int at = value.indexOf('@');
-    if (at <= 1) {
-      return value.length() <= 2 ? "**" : value.charAt(0) + "***";
-    }
-    return value.charAt(0) + "***" + value.substring(at);
+    return at > 1 ? value.charAt(0) + "***" + value.substring(at) : "**";
   }
 
   private static String hash(String value) {
+    return HexFormat.of().formatHex(digest("SHA-256", value.getBytes(StandardCharsets.UTF_8)));
+  }
+
+  /** Extracted so the unreachable-in-practice "unknown algorithm" path stays testable. */
+  static byte[] digest(String algorithm, byte[] input) {
     try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
+      return MessageDigest.getInstance(algorithm).digest(input);
     } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException("SHA-256 is required by the JLS.", e);
+      throw new IllegalStateException("The JVM must ship " + algorithm + ".", e);
     }
   }
 

@@ -56,10 +56,6 @@ public class TenantVerificationToken {
     return tenantId;
   }
 
-  public String getTokenHash() {
-    return tokenHash;
-  }
-
   public String getEmail() {
     return email;
   }
@@ -68,25 +64,12 @@ public class TenantVerificationToken {
     return expiresAt;
   }
 
-  public Instant getUsedAt() {
-    return usedAt;
-  }
-
-  public Instant getCreatedAt() {
-    return createdAt;
-  }
-
   public boolean isUsed() {
     return usedAt != null;
   }
 
   public boolean isExpired(Instant now) {
     return !expiresAt.isAfter(now);
-  }
-
-  /** True only for a token that was never consumed and is still inside its TTL. */
-  public boolean isUsable(Instant now) {
-    return !isUsed() && !isExpired(now);
   }
 
   public void markUsed(Instant now) {

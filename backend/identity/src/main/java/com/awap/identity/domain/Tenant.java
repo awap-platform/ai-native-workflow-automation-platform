@@ -108,20 +108,8 @@ public class Tenant {
     return signupStatus;
   }
 
-  public Instant getVerifiedAt() {
-    return verifiedAt;
-  }
-
   public boolean isPendingVerification() {
     return signupStatus == TenantSignupStatus.PENDING_VERIFICATION;
-  }
-
-  /** Marks the tenant verified; the database path uses {@code awap_activate_tenant} instead. */
-  public void markVerified(Instant now) {
-    this.signupStatus = TenantSignupStatus.ACTIVE;
-    this.verifiedAt = now;
-    this.active = true;
-    this.updatedAt = now;
   }
 
   public void updateLimits(String plan, int maxUsers, int maxWorkflows, long maxAiCallsPerMonth) {

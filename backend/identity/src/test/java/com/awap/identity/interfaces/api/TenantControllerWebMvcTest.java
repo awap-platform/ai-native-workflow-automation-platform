@@ -96,6 +96,23 @@ class TenantControllerWebMvcTest {
   }
 
   @Test
+  void resendAnswers202() throws Exception {
+    when(signupService.resend("acme", "a@b.c"))
+        .thenReturn(
+            new TenantSignupResponse(
+                UUID.randomUUID(), "acme", "PENDING_VERIFICATION", 10, 5, 100, Instant.now()));
+
+    MockMvc mockMvc = MockMvcBuilders.webAppContextSetup(context).build();
+    mockMvc
+        .perform(
+            post("/api/v1/tenants/signup/resend")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"slug\":\"acme\",\"email\":\"a@b.c\"}"))
+        .andExpect(status().isAccepted())
+        .andExpect(jsonPath("$.status").value("PENDING_VERIFICATION"));
+  }
+
+  @Test
   void signupRejectsAWeakPasswordWithAFieldViolation() throws Exception {
     MockMvc mockMvc = MockMvcBuilders.webAppContextSetup(context).build();
     mockMvc

@@ -1,6 +1,7 @@
 package com.awap.identity.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -56,6 +57,13 @@ class SignupProofOfWorkTest {
     assertThat(SignupProofOfWork.leadingZeroBits(new byte[] {0x00, 0x0f})).isEqualTo(12);
     assertThat(SignupProofOfWork.leadingZeroBits(new byte[] {0x00, 0x00})).isEqualTo(16);
     assertThat(SignupProofOfWork.hex(new byte[] {0x01, 0x0a})).isEqualTo("010a");
+  }
+
+  @Test
+  void anUnknownAlgorithmFailsLoudly() {
+    assertThatThrownBy(() -> SignupProofOfWork.digest("NOPE-512", new byte[] {1}))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("NOPE-512");
   }
 
   private static String mine(String email, int bits) {

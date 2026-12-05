@@ -70,10 +70,15 @@ public class SignupProofOfWork {
   }
 
   static byte[] sha256(String value) {
+    return digest("SHA-256", value.getBytes(StandardCharsets.UTF_8));
+  }
+
+  /** Extracted so the unreachable-in-practice "unknown algorithm" path stays testable. */
+  static byte[] digest(String algorithm, byte[] input) {
     try {
-      return MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
+      return MessageDigest.getInstance(algorithm).digest(input);
     } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException("SHA-256 is required by the JLS.", e);
+      throw new IllegalStateException("The JVM must ship " + algorithm + ".", e);
     }
   }
 
