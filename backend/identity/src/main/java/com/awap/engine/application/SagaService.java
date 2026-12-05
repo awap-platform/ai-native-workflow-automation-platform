@@ -2,6 +2,7 @@ package com.awap.engine.application;
 
 import com.awap.common.api.AwapException;
 import com.awap.common.api.ErrorCode;
+import com.awap.common.resilience.RetryPolicy;
 import com.awap.engine.domain.ExecutionLog;
 import com.awap.engine.domain.NodeExecution;
 import com.awap.engine.domain.SagaInstance;
@@ -443,7 +444,7 @@ public class SagaService {
 
     int nextAttempt = step.getAttempts() + 1;
     if (nextAttempt < step.getMaxAttempts()) {
-      Instant next = now.plusMillis(Math.max(1L, step.getRetryBackoffMs()));
+      Instant next = nextCompensationAttemptAt(step, nextAttempt, now);
       step.recordCompensationFailure(result.error(), next, now);
       stepRepository.save(step);
       saga.scheduleCompensation(next, now);
@@ -464,6 +465,22 @@ public class SagaService {
     metrics.recordStepFailed();
     failSaga(saga, step, result.error(), now);
     return false;
+  }
+
+  /**
+   * Next schedule for a failed compensation attempt (issue #421).
+   *
+   * <p>The saga always used a constant backoff ({@code awap.saga.retry-backoff-ms}, overridable per
+   * compensation block). That shape is now expressed as a linear policy with factor {@code 1.0} in
+   * the shared retry kernel, so the delay arithmetic exists once; the configuration keys and the
+   * resulting instants are unchanged.
+   */
+  private static Instant nextCompensationAttemptAt(SagaStep step, int attempt, Instant now) {
+    RetryPolicy policy =
+        RetryPolicy.fixed(
+            Duration.ofMillis(Math.max(1L, step.getRetryBackoffMs())),
+            Math.max(1, step.getMaxAttempts()));
+    return policy.nextAttemptAt(now, now, attempt);
   }
 
   private SagaCompensationResult executeCompensation(
