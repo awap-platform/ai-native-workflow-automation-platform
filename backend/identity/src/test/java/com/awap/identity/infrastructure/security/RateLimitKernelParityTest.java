@@ -1,6 +1,7 @@
 package com.awap.identity.infrastructure.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
@@ -171,6 +172,13 @@ class RateLimitKernelParityTest {
       assertThat(localLimiter.acquire("k")).isEqualTo(Decision.ALLOWED);
     }
     assertThat(localLimiter.acquire("k")).isEqualTo(Decision.LIMITED);
+  }
+
+  @Test
+  void redisWindowCounterRejectsAMissingTemplate() {
+    assertThatThrownBy(() -> new RedisWindowCounter(null))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("redisTemplate");
   }
 
   @Test

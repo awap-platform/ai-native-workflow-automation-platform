@@ -40,9 +40,4 @@ public class AiRateLimiter {
   public int limitPerMinute() {
     return limitPerMinute;
   }
-
-  /** Hits recorded for the tenant inside the current window; for metrics and tests. */
-  int recordedFor(UUID tenantId) {
-    return counter.count(tenantId.toString());
-  }
 }

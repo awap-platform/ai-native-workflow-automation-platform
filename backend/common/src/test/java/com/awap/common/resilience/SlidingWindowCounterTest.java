@@ -73,6 +73,17 @@ class SlidingWindowCounterTest {
   }
 
   @Test
+  void prunesExpiredHitsWhenTheNextAcquireArrives() {
+    MutableClock clock = new MutableClock();
+    SlidingWindowCounter counter = new SlidingWindowCounter(WINDOW, clock);
+    counter.tryAcquire("tenant", 1);
+
+    clock.advance(Duration.ofSeconds(61));
+
+    assertThat(counter.tryAcquire("tenant", 1)).isTrue();
+  }
+
+  @Test
   void keepsAHitThatSitsExactlyOnTheCutoff() {
     MutableClock clock = new MutableClock();
     SlidingWindowCounter counter = new SlidingWindowCounter(WINDOW, clock);

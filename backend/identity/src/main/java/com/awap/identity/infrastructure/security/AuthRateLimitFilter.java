@@ -148,10 +148,6 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     return redisEnabled;
   }
 
-  int limit() {
-    return limit;
-  }
-
   private void reject(HttpServletResponse response) throws IOException {
     response.setStatus(429);
     response.setHeader("Retry-After", String.valueOf(WINDOW_SECONDS));

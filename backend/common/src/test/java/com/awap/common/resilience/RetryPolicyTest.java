@@ -177,6 +177,27 @@ class RetryPolicyTest {
   }
 
   @Test
+  void rejectsANullElementInsideTheDelayList() {
+    List<Duration> delays = java.util.Arrays.asList(Duration.ofSeconds(1), null);
+
+    assertThatThrownBy(() -> RetryPolicy.exact(3, delays))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("null");
+  }
+
+  @Test
+  void linearBackoffSaturatesInsteadOfOverflowing() {
+    RetryPolicy policy = RetryPolicy.linear(Duration.ofMillis(Long.MAX_VALUE / 2), 3.0d, 3);
+
+    assertThat(policy.delays()).hasSize(3);
+    // The second step would overflow; the factory saturates instead of wrapping to a negative
+    // delay, so every produced delay stays usable.
+    assertThat(policy.delays().get(1)).isEqualTo(policy.delays().get(0));
+    assertThat(policy.delays().get(2)).isEqualTo(policy.delays().get(0));
+    assertThat(policy.delays()).allSatisfy(delay -> assertThat(delay.toMillis()).isPositive());
+  }
+
+  @Test
   void rejectsInvalidLinearParameters() {
     assertThatThrownBy(() -> RetryPolicy.linear(Duration.ZERO, 1.0d, 3))
         .isInstanceOf(IllegalArgumentException.class);

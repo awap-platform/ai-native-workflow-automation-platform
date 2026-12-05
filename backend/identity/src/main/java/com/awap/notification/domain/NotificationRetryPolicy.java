@@ -51,11 +51,6 @@ public final class NotificationRetryPolicy {
     return new NotificationRetryPolicy(RetryPolicy.fromCommaSeparated(spec, maxAttempts));
   }
 
-  /** The shared kernel behind this policy; exposed for characterisation tests. */
-  public RetryPolicy kernel() {
-    return kernel;
-  }
-
   public int maxAttempts() {
     return kernel.maxAttempts();
   }

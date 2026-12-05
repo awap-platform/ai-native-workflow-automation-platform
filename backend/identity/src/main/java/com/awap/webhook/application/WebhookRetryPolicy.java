@@ -62,11 +62,6 @@ public final class WebhookRetryPolicy {
     return maxAttempts;
   }
 
-  /** The shared kernel behind this policy; exposed for characterisation tests. */
-  public RetryPolicy kernel() {
-    return kernel;
-  }
-
   /** 4xx is permanent except 408 and 429; 3xx/5xx/transport failures stay retryable. */
   public boolean isPermanent(int statusCode) {
     return statusCode >= 400 && statusCode < 500 && statusCode != 408 && statusCode != 429;
