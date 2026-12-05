@@ -1,10 +1,13 @@
 package com.awap.webhook.application;
 
+import com.awap.common.resilience.RetryPolicy;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.DoubleSupplier;
 
@@ -15,6 +18,10 @@ import java.util.function.DoubleSupplier;
  * configures a larger attempt budget, capped at 10) reuses the longest delay. 4xx responses are
  * permanent except 408 (request timeout) and 429 (rate limited); 429 honours {@code Retry-After}.
  * Transport failures and 5xx are retryable.
+ *
+ * <p>The delay sequence and the jitter arithmetic come from the shared {@link RetryPolicy} kernel
+ * (issue #421); this class keeps the webhook vocabulary (status classification, {@code Retry-After}
+ * parsing and the positive-only jitter roll) unchanged.
  */
 public final class WebhookRetryPolicy {
 
@@ -24,8 +31,7 @@ public final class WebhookRetryPolicy {
   private static final long[] DEFAULT_DELAYS_MS = {1_000L, 5_000L, 25_000L, 120_000L, 600_000L};
 
   private final int maxAttempts;
-  private final long[] delaysMs;
-  private final double jitterRatio;
+  private final RetryPolicy kernel;
   private final DoubleSupplier random;
 
   public WebhookRetryPolicy() {
@@ -44,8 +50,11 @@ public final class WebhookRetryPolicy {
       throw new IllegalArgumentException("jitterRatio must be within [0, 1].");
     }
     this.maxAttempts = Math.min(maxAttempts, MAX_ATTEMPTS);
-    this.delaysMs = delaysMs.clone();
-    this.jitterRatio = jitterRatio;
+    List<Duration> delays = new ArrayList<>(delaysMs.length);
+    for (long delayMs : delaysMs) {
+      delays.add(Duration.ofMillis(delayMs));
+    }
+    this.kernel = RetryPolicy.of(this.maxAttempts, delays, jitterRatio, Duration.ZERO);
     this.random = random;
   }
 
@@ -68,14 +77,18 @@ public final class WebhookRetryPolicy {
    * @param attemptsMade number of attempts already performed (including the synchronous first one)
    */
   public Duration delayBeforeRetry(int attemptsMade) {
-    int index = Math.max(0, Math.min(attemptsMade - 1, delaysMs.length - 1));
-    return Duration.ofMillis(delaysMs[index]);
+    return kernel.nextDelay(attemptsMade);
   }
 
-  /** Applies up to {@code jitterRatio} of positive jitter to the base delay. */
+  /**
+   * Applies up to {@code jitterRatio} of positive jitter to the base delay.
+   *
+   * <p>The webhook path always drew its roll from {@code [0, 1)}, which never shortens a delay. The
+   * kernel supports the full {@code [-1, 1]} range for callers that want symmetric jitter; this
+   * caller keeps the positive-only roll.
+   */
   public Duration applyJitter(Duration base) {
-    long jittered = base.toMillis() + (long) (base.toMillis() * jitterRatio * random.getAsDouble());
-    return Duration.ofMillis(Math.max(1L, jittered));
+    return kernel.applyJitter(base, random.getAsDouble());
   }
 
   /** Parses {@code Retry-After} as delta-seconds or an RFC 1123 HTTP date. */
@@ -114,7 +127,7 @@ public final class WebhookRetryPolicy {
     if (isPermanent(result.statusCode())) {
       return RetryDecision.stop("permanent status " + result.statusCode());
     }
-    if (attemptsMade >= maxAttempts) {
+    if (!kernel.hasAttemptsLeft(attemptsMade)) {
       return RetryDecision.stop("attempt budget exhausted after " + attemptsMade);
     }
     Optional<Instant> retryAfter =
@@ -131,7 +144,7 @@ public final class WebhookRetryPolicy {
 
   /** Whether another attempt is allowed for a delivery that has already failed {@code attempts}. */
   public boolean hasAttemptsLeft(int attemptsMade) {
-    return attemptsMade < maxAttempts;
+    return kernel.hasAttemptsLeft(attemptsMade);
   }
 
   /** Retry decision: either stop (dead) or retry at a concrete instant. */

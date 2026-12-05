@@ -37,7 +37,7 @@ class GeneralRateLimitFilterTest {
   void overLimitReturns429() throws Exception {
     when(request.getRemoteAddr()).thenReturn("127.0.0.1");
     when(response.getWriter()).thenReturn(new PrintWriter(new StringWriter()));
-    when(redisTemplate.execute(any(), anyList(), any(), any())).thenReturn(301L);
+    when(redisTemplate.execute(any(), anyList(), any(Object[].class))).thenReturn(301L);
 
     filter.doFilter(request, response, filterChain);
 
@@ -49,7 +49,7 @@ class GeneralRateLimitFilterTest {
   @Test
   void underLimitContinuesChain() throws Exception {
     when(request.getRemoteAddr()).thenReturn("127.0.0.1");
-    when(redisTemplate.execute(any(), anyList(), any(), any())).thenReturn(1L);
+    when(redisTemplate.execute(any(), anyList(), any(Object[].class))).thenReturn(1L);
 
     filter.doFilter(request, response, filterChain);
 
