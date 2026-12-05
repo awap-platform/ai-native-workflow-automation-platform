@@ -1,0 +1,33 @@
+# Issue #423: refresh-token reuse is the strongest available signal that a session was hijacked.
+# Any single reuse revokes the whole family, so one event already deserves a page.
+
+groups:
+  - name: awap-auth-session
+    rules:
+      - alert: AwapRefreshTokenReuseDetected
+        expr: increase(awap_auth_refresh_reuse_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          service: awap-identity
+        annotations:
+          summary: "Refresh-token reuse detected (possible session hijack)"
+          description: >-
+            A refresh token was presented after rotation outside the grace window. The affected
+            token family has been revoked; the tenant tag identifies the account tenant. Check the
+            security audit log for "Refresh token reuse detected" and contact the tenant owner.
+          runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#session-compromise-handling"
+
+      - alert: AwapRefreshGraceReissueSpike
+        expr: increase(awap_auth_refresh_grace_reissue_total[15m]) > 20
+        for: 5m
+        labels:
+          severity: warning
+          service: awap-identity
+        annotations:
+          summary: "Unusual number of concurrent refresh re-issues"
+          description: >-
+            Many refresh requests landed inside the grace window. Usually two tabs refreshing at
+            once; a sustained spike can also mean a client retry loop or token theft probing the
+            window.
+          runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#session-compromise-handling"

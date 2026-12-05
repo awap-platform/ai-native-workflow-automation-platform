@@ -1,0 +1,45 @@
+# promtool test rules infra/observability/alerts/auth-session.rules.test.yml
+rule_files:
+  - auth-session.rules.yml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'awap_auth_refresh_reuse_total{tenant="11111111-1111-1111-1111-111111111111"}'
+        values: "0 0 1 1 1"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: AwapRefreshTokenReuseDetected
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: awap-identity
+              tenant: "11111111-1111-1111-1111-111111111111"
+            exp_annotations:
+              summary: "Refresh-token reuse detected (possible session hijack)"
+
+  - interval: 1m
+    input_series:
+      - series: 'awap_auth_refresh_reuse_total{tenant="22222222-2222-2222-2222-222222222222"}'
+        values: "0 0 0 0 0"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: AwapRefreshTokenReuseDetected
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'awap_auth_refresh_grace_reissue_total{tenant="33333333-3333-3333-3333-333333333333"}'
+        values: "0 10 30 60 90 120 150 180"
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: AwapRefreshGraceReissueSpike
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: awap-identity
+              tenant: "33333333-3333-3333-3333-333333333333"
+            exp_annotations:
+              summary: "Unusual number of concurrent refresh re-issues"

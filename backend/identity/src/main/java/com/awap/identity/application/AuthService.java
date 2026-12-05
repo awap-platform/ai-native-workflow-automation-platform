@@ -37,6 +37,7 @@ public class AuthService {
   private final JwtService jwtService;
   private final PasswordEncoder passwordEncoder;
   private final AuthAccountRateLimiter accountRateLimiter;
+  private final RefreshTokenRotationService rotationService;
 
   @org.springframework.beans.factory.annotation.Autowired
   public AuthService(
@@ -45,13 +46,15 @@ public class AuthService {
       RefreshTokenRepository refreshTokenRepository,
       JwtService jwtService,
       PasswordEncoder passwordEncoder,
-      AuthAccountRateLimiter accountRateLimiter) {
+      AuthAccountRateLimiter accountRateLimiter,
+      RefreshTokenRotationService rotationService) {
     this.tenantRepository = tenantRepository;
     this.userRepository = userRepository;
     this.refreshTokenRepository = refreshTokenRepository;
     this.jwtService = jwtService;
     this.passwordEncoder = passwordEncoder;
     this.accountRateLimiter = accountRateLimiter;
+    this.rotationService = rotationService;
   }
 
   public AuthService(
@@ -66,7 +69,12 @@ public class AuthService {
         refreshTokenRepository,
         jwtService,
         passwordEncoder,
-        AuthAccountRateLimiter.disabled());
+        AuthAccountRateLimiter.disabled(),
+        new RefreshTokenRotationService(
+            refreshTokenRepository,
+            new io.micrometer.core.instrument.simple.SimpleMeterRegistry(),
+            java.time.Duration.ofSeconds(10L),
+            java.time.Clock.systemUTC()));
   }
 
   @Transactional(noRollbackFor = AwapException.class)
@@ -88,21 +96,40 @@ public class AuthService {
     }
     userRepository.resetFailedLogin(user.getId());
     upgradePasswordHashIfNeeded(user, password);
-    return issueTokens(user);
+    IssuedTokens issued = issueTokens(user, UUID.randomUUID());
+    refreshTokenRepository.save(issued.entity());
+    return issued.pair();
   }
 
+  /**
+   * Rotates a refresh token inside its family (issue #423).
+   *
+   * <p>A token that was already rotated is either a concurrent refresh from another tab (inside the
+   * grace window, absorbed) or a replay of a stolen token (outside it, the whole family is
+   * revoked).
+   */
   @Transactional
   public TokenPair refresh(String rawRefreshToken) {
-    String tokenHash = hashToken(rawRefreshToken);
     RefreshToken stored =
         refreshTokenRepository
-            .findByTokenHashRls(tokenHash)
-            .filter(token -> !token.isRevoked())
-            .filter(token -> token.getExpiresAt().isAfter(Instant.now()))
+            .findByTokenHashRls(hashToken(rawRefreshToken))
             .orElseThrow(this::invalidRefreshToken);
-    refreshTokenRepository.revokeByTokenHash(tokenHash);
+    if (stored.isRevoked()) {
+      return handleRotatedToken(stored);
+    }
+    if (stored.isExpired(Instant.now())) {
+      throw invalidRefreshToken();
+    }
     User user = userRepository.findById(stored.getUserId()).orElseThrow(this::invalidRefreshToken);
-    return issueTokens(user);
+    IssuedTokens issued = issueTokens(user, stored.getFamilyId());
+    if (!refreshTokenRepository.claimRotation(
+        stored.getId(), issued.entity().getId(), Instant.now())) {
+      // Lost the race between the read and the claim: decide on the freshly loaded row.
+      return handleRotatedToken(
+          refreshTokenRepository.findByTokenHashRls(stored.getTokenHash()).orElse(stored));
+    }
+    refreshTokenRepository.save(issued.entity());
+    return issued.pair();
   }
 
   @Transactional
@@ -110,7 +137,25 @@ public class AuthService {
     if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
       return;
     }
-    refreshTokenRepository.revokeByTokenHash(hashToken(rawRefreshToken));
+    refreshTokenRepository
+        .findByTokenHashRls(hashToken(rawRefreshToken))
+        .ifPresent(token -> rotationService.revokeFamilyOnLogout(token.getFamilyId()));
+  }
+
+  /**
+   * Handles a token that has already been rotated: absorb a concurrent refresh, or revoke the
+   * family when the presentation looks like a replay.
+   */
+  private TokenPair handleRotatedToken(RefreshToken stored) {
+    if (!rotationService.isGraceReissue(stored)) {
+      rotationService.revokeFamilyAfterReuse(stored);
+      throw invalidRefreshToken();
+    }
+    User user = userRepository.findById(stored.getUserId()).orElseThrow(this::invalidRefreshToken);
+    IssuedTokens issued = issueTokens(user, stored.getFamilyId());
+    rotationService.rotateWithinFamily(stored, issued.entity());
+    rotationService.recordGraceReissue(stored);
+    return issued.pair();
   }
 
   @Transactional(readOnly = true)
@@ -141,20 +186,29 @@ public class AuthService {
         mask(user.getEmail()));
   }
 
-  private TokenPair issueTokens(User user) {
+  /**
+   * Builds a token pair inside {@code familyId}; the caller persists the entity so a rotation can
+   * claim the old row first (issue #423).
+   */
+  private IssuedTokens issueTokens(User user, UUID familyId) {
     String accessToken =
         jwtService.generateAccessToken(
             user.getId(), user.getTenantId(), user.getEmail(), user.getRole());
     String refreshToken = generateOpaqueToken();
     RefreshToken entity =
-        new RefreshToken(
+        RefreshToken.issued(
             user.getTenantId(),
             user.getId(),
             hashToken(refreshToken),
-            Instant.now().plus(jwtService.refreshTokenTtl()));
-    refreshTokenRepository.save(entity);
-    return new TokenPair(accessToken, refreshToken, jwtService.accessTokenTtl().toSeconds());
+            Instant.now().plus(jwtService.refreshTokenTtl()),
+            familyId);
+    TokenPair pair =
+        new TokenPair(accessToken, refreshToken, jwtService.accessTokenTtl().toSeconds());
+    return new IssuedTokens(pair, entity);
   }
+
+  /** A freshly built token pair together with the refresh-token row that backs it. */
+  private record IssuedTokens(TokenPair pair, RefreshToken entity) {}
 
   private String generateOpaqueToken() {
     byte[] bytes = new byte[32];
