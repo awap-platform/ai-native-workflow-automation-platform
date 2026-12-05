@@ -6,6 +6,7 @@ export * from "./api/client";
 export * from "./api/types";
 export * from "./api/health";
 export * from "./api/auth";
+export * from "./api/passwordPolicy";
 export * from "./api/tasks";
 export * from "./api/workflows";
 export * from "./api/form";

@@ -15,7 +15,6 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
@@ -52,9 +51,12 @@ public class SecurityConfig {
     this.publicMetrics = publicMetrics;
   }
 
+  /**
+   * Writes Argon2id, reads the legacy BCrypt hashes and reports them as upgradable (issue #422).
+   */
   @Bean
   public PasswordEncoder passwordEncoder() {
-    return new BCryptPasswordEncoder();
+    return new MigratingPasswordEncoder();
   }
 
   /** Disables the auto-configured in-memory basic-auth user. */
@@ -109,6 +111,9 @@ public class SecurityConfig {
               auth.requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info")
                   .permitAll()
                   .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/refresh")
+                  .permitAll()
+                  // Issue #422: the UI renders the policy from this document, so it is public.
+                  .requestMatchers(HttpMethod.GET, "/api/v1/auth/password-policy")
                   .permitAll()
                   .requestMatchers(HttpMethod.POST, "/api/v1/tenants")
                   .permitAll()

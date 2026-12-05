@@ -144,6 +144,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/password-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the server-side password policy
+         * @description Returns the rules the backend enforces when a password is set (issue #422). The UI renders its hints and its client-side check from this document so the browser and the API cannot drift. The endpoint is public because it is read before an account exists.
+         */
+        get: operations["getPasswordPolicy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants": {
         parameters: {
             query?: never;
@@ -3971,6 +3991,40 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getPasswordPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The active password policy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        minLength: number;
+                        maxLength: number;
+                        minClasses: number;
+                        passphraseMinLength: number;
+                        historyDepth: number;
+                        weakPasswordCount: number;
+                        rules: {
+                            /** @description Stable reason code, for example `password.too_short`. */
+                            code: string;
+                            /** @description User-facing explanation; never echoes the password. */
+                            message: string;
+                        }[];
+                    };
+                };
+            };
             429: components["responses"]["TooManyRequests"];
         };
     };

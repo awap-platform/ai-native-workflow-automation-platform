@@ -32,6 +32,22 @@ public class GlobalExceptionHandler {
         .body(body);
   }
 
+  /**
+   * Field-level business validation (issue #422 / WP-29).
+   *
+   * <p>Same problem shape as bean validation so a client handles both the same way.
+   */
+  @ExceptionHandler(AwapValidationException.class)
+  public ResponseEntity<ProblemDetails> handleAwapValidation(
+      AwapValidationException ex, HttpServletRequest request) {
+    String detail = ex.getMessage() == null ? ex.errorCode().defaultTitle() : ex.getMessage();
+    ProblemDetails body =
+        build(ex.errorCode(), ex.status(), detail, request.getRequestURI(), ex.errors());
+    return ResponseEntity.status(ex.status())
+        .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+        .body(body);
+  }
+
   @ExceptionHandler(MethodArgumentNotValidException.class)
   public ResponseEntity<ProblemDetails> handleValidation(
       MethodArgumentNotValidException ex, HttpServletRequest request) {

@@ -3,6 +3,8 @@ package com.awap.identity.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -63,6 +65,51 @@ class AuthServiceTest {
     assertThat(pair.refreshToken()).isNotBlank();
     assertThat(pair.expiresIn()).isEqualTo(900L);
     verify(refreshTokenRepository).save(any(RefreshToken.class));
+  }
+
+  @Test
+  void loginUpgradesALegacyHashOnceAfterASuccessfulMatch() {
+    Tenant tenant = new Tenant("acme", "Acme", "FREE", 10, 5, 100);
+    User user =
+        new User(tenant.getId(), "admin@acme.com", "legacy-hash", "Admin", Role.TENANT_ADMIN);
+    when(tenantRepository.findBySlugRls("acme")).thenReturn(Optional.of(tenant));
+    when(userRepository.findByTenantIdAndEmailRls(tenant.getId(), "admin@acme.com"))
+        .thenReturn(Optional.of(user));
+    when(passwordEncoder.matches("secret123", "legacy-hash")).thenReturn(true);
+    when(passwordEncoder.upgradeEncoding("legacy-hash")).thenReturn(true);
+    when(passwordEncoder.encode("secret123")).thenReturn("{argon2}upgraded");
+    when(jwtService.generateAccessToken(
+            user.getId(), tenant.getId(), user.getEmail(), user.getRole()))
+        .thenReturn("access-token");
+    when(jwtService.accessTokenTtl()).thenReturn(Duration.ofMinutes(15));
+    when(jwtService.refreshTokenTtl()).thenReturn(Duration.ofDays(7));
+
+    authService.login("acme", "admin@acme.com", "secret123");
+
+    verify(userRepository).updatePasswordHash(user.getId(), "{argon2}upgraded");
+    verify(passwordEncoder).upgradeEncoding("legacy-hash");
+  }
+
+  @Test
+  void loginDoesNotTouchAnAlreadyCurrentHash() {
+    Tenant tenant = new Tenant("acme", "Acme", "FREE", 10, 5, 100);
+    User user =
+        new User(tenant.getId(), "admin@acme.com", "{argon2}current", "Admin", Role.TENANT_ADMIN);
+    when(tenantRepository.findBySlugRls("acme")).thenReturn(Optional.of(tenant));
+    when(userRepository.findByTenantIdAndEmailRls(tenant.getId(), "admin@acme.com"))
+        .thenReturn(Optional.of(user));
+    when(passwordEncoder.matches("secret123", "{argon2}current")).thenReturn(true);
+    when(passwordEncoder.upgradeEncoding("{argon2}current")).thenReturn(false);
+    when(jwtService.generateAccessToken(
+            user.getId(), tenant.getId(), user.getEmail(), user.getRole()))
+        .thenReturn("access-token");
+    when(jwtService.accessTokenTtl()).thenReturn(Duration.ofMinutes(15));
+    when(jwtService.refreshTokenTtl()).thenReturn(Duration.ofDays(7));
+
+    authService.login("acme", "admin@acme.com", "secret123");
+
+    verify(userRepository, never()).updatePasswordHash(any(), anyString());
+    verify(passwordEncoder, never()).encode(anyString());
   }
 
   @Test

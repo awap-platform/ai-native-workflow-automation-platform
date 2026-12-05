@@ -98,7 +98,7 @@ describe("awap-identity tenant registration contract", () => {
           slug: "acme-corp",
           name: "Acme Corporation",
           adminEmail: "admin@acme-corp.com",
-          adminPassword: "s3cret-pass",
+          adminPassword: "Str0ng-Passw0rd!",
           adminFullName: "Ada Lovelace",
         },
       })
@@ -123,7 +123,7 @@ describe("awap-identity tenant registration contract", () => {
         slug: "acme-corp",
         name: "Acme Corporation",
         adminEmail: "admin@acme-corp.com",
-        adminPassword: "s3cret-pass",
+        adminPassword: "Str0ng-Passw0rd!",
         adminFullName: "Ada Lovelace",
       });
       expect(tenant.id).toBeDefined();

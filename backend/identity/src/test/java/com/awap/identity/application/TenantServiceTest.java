@@ -4,10 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.awap.common.api.AwapException;
+import com.awap.common.api.AwapValidationException;
 import com.awap.identity.domain.Invitation;
 import com.awap.identity.domain.Role;
 import com.awap.identity.domain.Tenant;
@@ -37,13 +41,19 @@ class TenantServiceTest {
   @Mock private UserRepository userRepository;
   @Mock private PasswordEncoder passwordEncoder;
   @Mock private InvitationRepository invitationRepository;
+  @Mock private PasswordPolicyService passwordPolicyService;
 
   private TenantService tenantService;
 
   @BeforeEach
   void setUp() {
     tenantService =
-        new TenantService(tenantRepository, userRepository, passwordEncoder, invitationRepository);
+        new TenantService(
+            tenantRepository,
+            userRepository,
+            passwordEncoder,
+            invitationRepository,
+            passwordPolicyService);
   }
 
   @Test
@@ -51,7 +61,7 @@ class TenantServiceTest {
     when(tenantRepository.existsBySlug("acme")).thenReturn(false);
     when(passwordEncoder.encode(anyString())).thenReturn("encoded");
     TenantRequest request =
-        new TenantRequest("acme", "Acme", "admin@acme.com", "password123", "Admin User");
+        new TenantRequest("acme", "Acme", "admin@acme.com", "Str0ng-Passw0rd!", "Admin User");
 
     TenantResponse response = tenantService.createTenant(request);
 
@@ -60,13 +70,37 @@ class TenantServiceTest {
     assertThat(response.active()).isTrue();
     verify(tenantRepository).save(any(Tenant.class));
     verify(userRepository).save(any(User.class));
+    verify(passwordPolicyService)
+        .enforce(
+            "adminPassword",
+            "Str0ng-Passw0rd!",
+            null,
+            null,
+            "acme",
+            "admin@acme.com",
+            "Admin User");
+  }
+
+  @Test
+  void createTenantStopsBeforeHashingWhenThePolicyRejectsThePassword() {
+    when(tenantRepository.existsBySlug("acme")).thenReturn(false);
+    doThrow(new AwapValidationException("weak", java.util.List.of()))
+        .when(passwordPolicyService)
+        .enforce("adminPassword", "123456", null, null, "acme", "admin@acme.com", "Admin User");
+    TenantRequest request =
+        new TenantRequest("acme", "Acme", "admin@acme.com", "123456", "Admin User");
+
+    assertThatThrownBy(() -> tenantService.createTenant(request))
+        .isInstanceOf(AwapValidationException.class);
+    verify(passwordEncoder, never()).encode(anyString());
+    verify(tenantRepository, never()).save(any(Tenant.class));
   }
 
   @Test
   void createTenantRejectsDuplicateSlug() {
     when(tenantRepository.existsBySlug("acme")).thenReturn(true);
     TenantRequest request =
-        new TenantRequest("acme", "Acme", "admin@acme.com", "password123", "Admin User");
+        new TenantRequest("acme", "Acme", "admin@acme.com", "Str0ng-Passw0rd!", "Admin User");
 
     assertThatThrownBy(() -> tenantService.createTenant(request)).isInstanceOf(AwapException.class);
   }
@@ -142,5 +176,67 @@ class TenantServiceTest {
 
     assertThat(existing.getRole()).isEqualTo(Role.MANAGER);
     verify(userRepository).save(existing);
+  }
+
+  @Test
+  void acceptInvitationCreatesANewUserAfterThePolicyAcceptsThePassword() {
+    Tenant tenant = new Tenant("acme", "Acme", "FREE", 10, 10, 1000);
+    Invitation invitation =
+        new Invitation(
+            tenant.getId(),
+            "new@acme.com",
+            Role.EMPLOYEE,
+            "hash",
+            Instant.now().plusSeconds(3600),
+            null);
+    when(invitationRepository.findByTokenHash(anyString())).thenReturn(Optional.of(invitation));
+    when(tenantRepository.findByIdRls(tenant.getId())).thenReturn(Optional.of(tenant));
+    when(userRepository.countByTenantIdAndDeletedFalseRls(tenant.getId())).thenReturn(0L);
+    when(userRepository.findByTenantIdAndEmailRls(tenant.getId(), "new@acme.com"))
+        .thenReturn(Optional.empty());
+    when(passwordEncoder.encode("Str0ng-Passw0rd!")).thenReturn("{argon2}hash");
+
+    tenantService.acceptInvitation(
+        "raw-token", new AcceptInvitationRequest("New User", "Str0ng-Passw0rd!"));
+
+    verify(passwordPolicyService)
+        .enforce(
+            "password",
+            "Str0ng-Passw0rd!",
+            tenant.getId(),
+            null,
+            "acme",
+            "new@acme.com",
+            "New User");
+    verify(userRepository).save(any(User.class));
+    verify(passwordPolicyService).remember(eq(tenant.getId()), any(UUID.class), eq("{argon2}hash"));
+  }
+
+  @Test
+  void acceptInvitationStopsBeforeHashingWhenThePolicyRejectsThePassword() {
+    Tenant tenant = new Tenant("acme", "Acme", "FREE", 10, 10, 1000);
+    Invitation invitation =
+        new Invitation(
+            tenant.getId(),
+            "new@acme.com",
+            Role.EMPLOYEE,
+            "hash",
+            Instant.now().plusSeconds(3600),
+            null);
+    when(invitationRepository.findByTokenHash(anyString())).thenReturn(Optional.of(invitation));
+    when(tenantRepository.findByIdRls(tenant.getId())).thenReturn(Optional.of(tenant));
+    when(userRepository.countByTenantIdAndDeletedFalseRls(tenant.getId())).thenReturn(0L);
+    when(userRepository.findByTenantIdAndEmailRls(tenant.getId(), "new@acme.com"))
+        .thenReturn(Optional.empty());
+    doThrow(new AwapValidationException("weak", java.util.List.of()))
+        .when(passwordPolicyService)
+        .enforce("password", "123456", tenant.getId(), null, "acme", "new@acme.com", null);
+
+    assertThatThrownBy(
+            () ->
+                tenantService.acceptInvitation(
+                    "raw-token", new AcceptInvitationRequest(null, "123456")))
+        .isInstanceOf(AwapValidationException.class);
+    verify(passwordEncoder, never()).encode(anyString());
   }
 }

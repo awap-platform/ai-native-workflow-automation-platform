@@ -56,4 +56,15 @@ public interface UserRepository extends JpaRepository<User, UUID> {
       value = "SELECT awap_reset_failed_login(:userId)",
       nativeQuery = true)
   void resetFailedLogin(UUID userId);
+
+  /**
+   * Replaces the stored password hash via the SECURITY DEFINER helper (issue #422).
+   *
+   * <p>The login upgrade runs before the tenant context is established, so a plain JPA write would
+   * be hidden by row-level security.
+   */
+  @org.springframework.data.jpa.repository.Query(
+      value = "SELECT awap_update_password_hash(:userId, :passwordHash)",
+      nativeQuery = true)
+  void updatePasswordHash(UUID userId, String passwordHash);
 }

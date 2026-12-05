@@ -3,6 +3,7 @@ package com.awap.identity.interfaces.api;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.awap.identity.IdentityApplication;
@@ -37,7 +38,22 @@ class TenantControllerWebMvcTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     "{\"slug\":\"acme\",\"name\":\"Acme\",\"adminEmail\":\"a@b.c\","
-                        + "\"adminPassword\":\"password123\",\"adminFullName\":\"Admin\"}"))
+                        + "\"adminPassword\":\"Str0ng-Passw0rd!\","
+                        + "\"adminFullName\":\"Admin\"}"))
         .andExpect(status().isCreated());
+  }
+
+  @Test
+  void createTenantRejectsAWeakPasswordWithAFieldViolation() throws Exception {
+    MockMvc mockMvc = MockMvcBuilders.webAppContextSetup(context).build();
+    mockMvc
+        .perform(
+            post("/api/v1/tenants")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"slug\":\"acme\",\"name\":\"Acme\",\"adminEmail\":\"a@b.c\","
+                        + "\"adminPassword\":\"123456\",\"adminFullName\":\"Admin\"}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.errors[0].field").value("adminPassword"));
   }
 }
