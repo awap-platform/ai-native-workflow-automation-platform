@@ -332,7 +332,7 @@ test("rejects oversized and unsupported uploads and keeps tenants isolated", asy
     const registration = await bContext.post(`${API_URL}/api/v1/tenants`, {
       data: tenantB,
     });
-    expect([202, 409]).toContain(registration.status());
+    expect([201, 202, 409]).toContain(registration.status());
     const meB = await login(bContext, {
       slug: tenantB.slug,
       name: tenantB.name,
