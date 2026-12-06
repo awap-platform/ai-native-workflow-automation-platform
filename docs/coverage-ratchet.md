@@ -150,3 +150,29 @@ regressed input:
 
 CI runs these tests in the Backend job before the gates, and uploads the
 `jacoco-report`, `coverage-trend` and `pit-report` artifacts.
+
+## Gate ownership matrix (issue #425)
+
+Splitting the backend job and moving mutation testing to a nightly run is only acceptable while every
+gate keeps running on some trigger. `scripts/ci/gate-matrix.mjs` encodes the matrix below and fails
+when a marker disappears from **both** workflows.
+
+| Gate | Trigger | Where |
+| --- | --- | --- |
+| Build + unit + integration tests, Pact provider verification | every PR and push | `ci.yml` → Backend |
+| JaCoCo bundle minimums, changed-line coverage, coverage baseline ratchet | every PR and push | `ci.yml` → Backend |
+| Spotless, Jackson BOM floor, SBOM | every PR and push | `ci.yml` → Backend |
+| PIT mutation, **changed profile only** | every PR that touches `backend/**` | `ci.yml` → Backend mutation |
+| PIT mutation, all six profiles | nightly 02:00 UTC and `workflow_dispatch` | `nightly.yml` → Mutation (full suite) |
+| Gate ownership + feedback-time budget | nightly and `workflow_dispatch` | `nightly.yml` → Gate ownership |
+| Frontend lint, types, jest, Playwright E2E | every PR and push | `ci.yml` → Frontend / End-to-end |
+| OpenAPI lint, controller coverage, breaking-change gate | every PR and push | `ci.yml` → OpenAPI |
+| Secrets, dependencies, containers | every PR and push | `ci.yml` → Gitleaks / OWASP / Trivy |
+
+`scripts/ci/select-pit-profile.mjs` maps a change set onto the profile that owns it
+(`identity/**` → `-Ppit`, `common/**/knowledge/**` → `-Ppit-knowledge`, notification/saga/organization
+packages to theirs). A pom change or an unknown backend path falls back to **all** profiles, and a
+frontend-only or docs-only change runs none — the fallback is deliberately the safe direction.
+
+Feedback-time budget (`scripts/ci/report-durations.mjs`): PR P50 < 20 min, P95 < 30 min, nightly
+P95 < 60 min. The nightly job prints the table and fails when a budget is missed.
