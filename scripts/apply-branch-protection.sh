@@ -95,6 +95,10 @@ ALLOWED_UNREQUIRED_CHECKS=(
   "Contract Verification"
   # Caller job of the reusable Docker workflow; the real checks are the matrix entries above.
   "Docker Build"
+  # Issue #425: the pact generator gates Backend through `needs`, and the PR mutation job is a
+  # scoped preview of the nightly suite; neither is a merge blocker on its own.
+  "Pact Consumer"
+  "Backend mutation"
 )
 
 # Every executable branch/error path. The node:test suite runs each scenario
