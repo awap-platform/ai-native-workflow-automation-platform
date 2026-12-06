@@ -60,7 +60,8 @@ class ActuatorProfileMatrixTest {
     Map<String, String> properties = properties("application-dev.yml");
 
     assertThat(exposure(properties)).contains("health", "info", "prometheus", "httpexchanges");
-    assertThat(properties.get("management.endpoint.health.show-details")).isEqualTo("${HEALTH_SHOW_DETAILS:never}");
+    assertThat(properties.get("management.endpoint.health.show-details"))
+        .isEqualTo("${HEALTH_SHOW_DETAILS:never}");
     assertThat(properties.get("logging.level.com.awap")).isEqualTo("DEBUG");
   }
 
@@ -108,7 +109,8 @@ class ActuatorProfileMatrixTest {
         .isEqualTo("ping");
     assertThat(properties.get("management.endpoint.health.group.readiness.include"))
         .contains("db", "redis", "kafka", "outboxRelay", "aiLayer");
-    assertThat(properties.get("management.endpoint.health.validate-group-membership")).isEqualTo("false");
+    assertThat(properties.get("management.endpoint.health.validate-group-membership"))
+        .isEqualTo("false");
     assertThat(properties.get("management.endpoint.health.probes.enabled")).isEqualTo("true");
   }
 }
