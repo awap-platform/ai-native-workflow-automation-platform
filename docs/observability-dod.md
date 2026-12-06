@@ -61,3 +61,23 @@ the job instead of being skipped. Local run:
 make up
 node infra/observability/prove-observability.mjs
 ```
+
+## Actuator and log-level matrix per profile (issue #427)
+
+`ActuatorProfileMatrixTest` reads the shipped YAML files and asserts this matrix, so a profile can no
+longer drift behind review:
+
+| Setting | dev (local stack) | staging | prod |
+| --- | --- | --- | --- |
+| `management.endpoints.web.exposure.include` | `health,info,prometheus,httpexchanges` | `health,info,prometheus` | `health,info,prometheus` |
+| `management.endpoint.health.show-details` | `${HEALTH_SHOW_DETAILS:never}` (compose sets `always`) | `never` | `never` |
+| `management.endpoint.health.show-components` | inherited | `never` | `never` |
+| `awap.metrics.public` | `true` in compose | `false` | `false` |
+| `logging.level.com.awap` | `DEBUG` | `INFO` | `INFO` |
+
+`httpexchanges`, `env`, `beans`, `configprops`, `heapdump` and `threaddump` must not appear in a
+deployed profile (`noDeployedProfileExposesADetailRichEndpoint`). Liveness stays a process check
+(`ping`); readiness owns `db,redis,kafka,outboxRelay,aiLayer`, and `validate-group-membership: false`
+keeps startup working when an optional integration is absent.
+
+Changing a row means changing the test and this table in the same PR.
