@@ -36,6 +36,15 @@ awap:
     enabled: true
 
 management:
+  endpoints:
+    web:
+      exposure:
+        # Issue #427: staging inherits nothing detail-rich from the base profile.
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
   tracing:
     sampling:
       probability: 0.5
