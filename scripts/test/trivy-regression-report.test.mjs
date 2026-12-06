@@ -149,7 +149,7 @@ test("the CLI fails closed on a malformed report shape", async () => {
   );
 });
 
-test("a clean Trivy report with null or absent Results passes the gate", async () => {
+test("a report with null or absent Results is undecidable, not clean (issue #426)", async () => {
   const directory = await mkdtemp(join(tmpdir(), "awap-trivy-clean-"));
   const nullResults = join(directory, "null-results.json");
   const absentResults = join(directory, "absent-results.json");
@@ -159,10 +159,19 @@ test("a clean Trivy report with null or absent Results passes the gate", async (
 
   assert.equal(
     await run({ argv: ["--input", nullResults, "--summary", "false"], env: {}, stdout: sink }),
-    0,
+    2,
   );
   assert.equal(
     await run({ argv: ["--input", absentResults, "--summary", "false"], env: {}, stdout: sink }),
+    2,
+  );
+  // The opt-out exists for callers that scan an intentionally empty target, not for CI.
+  assert.equal(
+    await run({
+      argv: ["--input", absentResults, "--summary", "false", "--allow-empty-results", "true"],
+      env: {},
+      stdout: sink,
+    }),
     0,
   );
 });

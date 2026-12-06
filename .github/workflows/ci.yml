@@ -679,13 +679,28 @@ jobs:
           output: trivy-fs-results.json
           # The report step owns the gate so it can emit the summary/annotations first.
           exit-code: 0
+      - name: Both scans must have produced a report
+        # Issue #426: `jq -s` happily merges two empty files into an empty Results array.
+        run: |
+          for report in trivy-fs-results.json trivy-sbom-results.json; do
+            if [ ! -s "$report" ]; then
+              echo "::error::$report is missing or empty; the scan did not run."
+              exit 2
+            fi
+          done
+      - name: Security gate tooling tests
+        run: |
+          node scripts/ci/check-workflow-safety.mjs
+          node --test scripts/test/security-gates.test.mjs
       - name: Merge the SBOM and filesystem reports
         run: |
           jq -s '.[0].Results = ((.[0].Results // []) + (.[1].Results // [])) | .[0]' \
             trivy-fs-results.json trivy-sbom-results.json > trivy-results.json
           jq '.Results | length' trivy-results.json
       - name: Report results and enforce the gate
+        # Issue #426: exit 2 (cannot evaluate) is a failure; a transient one is retried once.
         run: >-
+          node scripts/ci/run-gate.mjs --retries 1 --
           node scripts/trivy-regression-report.mjs
           --input trivy-results.json
           --fail-on CRITICAL,HIGH
