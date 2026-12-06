@@ -7,7 +7,7 @@ dependencies = [
     "fastapi>=0.135",
     "uvicorn>=0.35",
     "httpx>=0.28",
-    "langgraph==1.2.15",
+    "langgraph==1.2.25",
     "grpcio>=1.85.1",
     "protobuf>=7.36.2",
     "redis>=6.0",
