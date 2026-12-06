@@ -52,12 +52,28 @@ public class TenantController {
    * {@code 202 Accepted} rather than {@code 201 Created} — nothing is usable yet.
    */
   @PostMapping
-  public ResponseEntity<TenantSignupResponse> create(
+  public ResponseEntity<?> create(
       @Valid @RequestBody TenantRequest request,
       @RequestHeader(value = SignupProofOfWork.HEADER, required = false) String proof,
       HttpServletRequest httpRequest) {
-    return ResponseEntity.status(HttpStatus.ACCEPTED)
-        .body(signupService.request(request, clientIpResolver.rateLimitKey(httpRequest), proof));
+    TenantSignupResponse signup =
+        signupService.request(request, clientIpResolver.rateLimitKey(httpRequest), proof);
+    if (signup.active()) {
+      // Verification is disabled for this environment (local stack, CI): keep the historical
+      // 201/TenantResponse contract instead of breaking existing clients.
+      return ResponseEntity.status(HttpStatus.CREATED)
+          .body(
+              new TenantResponse(
+                  signup.id(),
+                  signup.slug(),
+                  signup.name(),
+                  signup.plan(),
+                  signup.maxUsers(),
+                  signup.maxWorkflows(),
+                  signup.maxAiCallsPerMonth(),
+                  true));
+    }
+    return ResponseEntity.status(HttpStatus.ACCEPTED).body(signup);
   }
 
   /** Activates a pending signup with the single-use token from the verification e-mail. */

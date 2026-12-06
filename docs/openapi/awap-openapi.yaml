@@ -330,6 +330,14 @@ paths:
                 adminFullName:
                   type: string
       responses:
+        "201":
+          description: |
+            Tenant created and immediately usable — only when e-mail verification is disabled for the
+            environment (`TENANT_VERIFICATION_REQUIRED=false`, e.g. the local stack and CI).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantResponse"
         "202":
           description: Signup accepted; the tenant waits for e-mail verification.
           content:
@@ -7024,13 +7032,19 @@ components:
 
     TenantSignupResponse:
       type: object
-      required: [id, slug, status]
+      required: [id, slug, name, plan, active, status]
       properties:
         id:
           type: string
           format: uuid
         slug:
           type: string
+        name:
+          type: string
+        plan:
+          type: string
+        active:
+          type: boolean
         status:
           type: string
           enum: [PENDING_VERIFICATION, ACTIVE]

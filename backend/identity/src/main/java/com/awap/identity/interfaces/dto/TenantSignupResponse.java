@@ -12,6 +12,9 @@ import java.util.UUID;
 public record TenantSignupResponse(
     UUID id,
     String slug,
+    String name,
+    String plan,
+    boolean active,
     String status,
     int maxUsers,
     int maxWorkflows,

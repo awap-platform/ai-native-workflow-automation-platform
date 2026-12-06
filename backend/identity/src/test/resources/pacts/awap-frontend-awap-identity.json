@@ -407,19 +407,28 @@
       },
       "response": {
         "body": {
+          "active": true,
           "id": "00000000-0000-0000-0000-000000000000",
-          "maxAiCallsPerMonth": 100,
-          "maxUsers": 10,
-          "maxWorkflows": 5,
-          "slug": "acme-corp",
-          "status": "PENDING_VERIFICATION",
-          "verificationExpiresAt": "2026-12-06T10:00:00Z"
+          "maxAiCallsPerMonth": 1000,
+          "maxUsers": 100,
+          "maxWorkflows": 50,
+          "name": "Acme Corporation",
+          "plan": "FREE",
+          "slug": "acme-corp"
         },
         "headers": {
           "Content-Type": "application/json"
         },
         "matchingRules": {
           "body": {
+            "$.active": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
             "$.id": {
               "combine": "AND",
               "matchers": [
@@ -453,23 +462,23 @@
                 }
               ]
             },
+            "$.name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.plan": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
             "$.slug": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                }
-              ]
-            },
-            "$.status": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                }
-              ]
-            },
-            "$.verificationExpiresAt": {
               "combine": "AND",
               "matchers": [
                 {
@@ -479,7 +488,7 @@
             }
           }
         },
-        "status": 202
+        "status": 201
       }
     },
     {

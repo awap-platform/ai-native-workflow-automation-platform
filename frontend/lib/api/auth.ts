@@ -12,6 +12,7 @@ import {
 } from "./client";
 import type {
   TenantMembershipDto,
+  TenantDto,
   TenantSignupDto,
   RegisterTenantPayload,
   TokenDto,
@@ -41,7 +42,7 @@ export async function fetchTenants(): Promise<TenantMembershipDto[]> {
  */
 export async function registerTenant(
   payload: RegisterTenantPayload,
-): Promise<TenantSignupDto> {
+): Promise<TenantSignupDto | TenantDto> {
   const started = performance.now();
   const response = await fetch(`${apiBase()}/api/v1/tenants`, {
     method: "POST",
@@ -57,7 +58,7 @@ export async function registerTenant(
       correlationHeader(response),
     );
   }
-  return (await response.json()) as TenantSignupDto;
+  return (await response.json()) as TenantSignupDto | TenantDto;
 }
 
 /** Re-sends the signup verification e-mail; throttled to one per minute per address. */

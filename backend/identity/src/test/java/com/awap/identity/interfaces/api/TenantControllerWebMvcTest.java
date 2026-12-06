@@ -40,6 +40,9 @@ class TenantControllerWebMvcTest {
             new TenantSignupResponse(
                 tenantId,
                 "acme",
+                "Acme",
+                "FREE",
+                false,
                 "PENDING_VERIFICATION",
                 10,
                 5,
@@ -65,7 +68,16 @@ class TenantControllerWebMvcTest {
     when(signupService.request(any(), anyString(), any()))
         .thenReturn(
             new TenantSignupResponse(
-                UUID.randomUUID(), "acme", "PENDING_VERIFICATION", 10, 5, 100, Instant.now()));
+                UUID.randomUUID(),
+                "acme",
+                "Acme",
+                "FREE",
+                false,
+                "PENDING_VERIFICATION",
+                10,
+                5,
+                100,
+                Instant.now()));
 
     MockMvc mockMvc = MockMvcBuilders.webAppContextSetup(context).build();
     mockMvc
@@ -100,7 +112,16 @@ class TenantControllerWebMvcTest {
     when(signupService.resend("acme", "a@b.c"))
         .thenReturn(
             new TenantSignupResponse(
-                UUID.randomUUID(), "acme", "PENDING_VERIFICATION", 10, 5, 100, Instant.now()));
+                UUID.randomUUID(),
+                "acme",
+                "Acme",
+                "FREE",
+                false,
+                "PENDING_VERIFICATION",
+                10,
+                5,
+                100,
+                Instant.now()));
 
     MockMvc mockMvc = MockMvcBuilders.webAppContextSetup(context).build();
     mockMvc
@@ -110,6 +131,27 @@ class TenantControllerWebMvcTest {
                 .content("{\"slug\":\"acme\",\"email\":\"a@b.c\"}"))
         .andExpect(status().isAccepted())
         .andExpect(jsonPath("$.status").value("PENDING_VERIFICATION"));
+  }
+
+  @Test
+  void signupWithoutVerificationKeepsTheCreatedContract() throws Exception {
+    when(signupService.request(any(), anyString(), any()))
+        .thenReturn(
+            new TenantSignupResponse(
+                UUID.randomUUID(), "acme", "Acme", "FREE", true, "ACTIVE", 100, 50, 1000, null));
+
+    MockMvc mockMvc = MockMvcBuilders.webAppContextSetup(context).build();
+    mockMvc
+        .perform(
+            post("/api/v1/tenants")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"slug\":\"acme\",\"name\":\"Acme\",\"adminEmail\":\"a@b.c\","
+                        + "\"adminPassword\":\"Str0ng-Passw0rd!\","
+                        + "\"adminFullName\":\"Admin\"}"))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.active").value(true))
+        .andExpect(jsonPath("$.plan").value("FREE"));
   }
 
   @Test

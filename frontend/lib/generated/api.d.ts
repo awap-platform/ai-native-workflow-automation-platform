@@ -3161,6 +3161,9 @@ export interface components {
             /** Format: uuid */
             id: string;
             slug: string;
+            name: string;
+            plan: string;
+            active: boolean;
             /** @enum {string} */
             status: "PENDING_VERIFICATION" | "ACTIVE";
             maxUsers?: number;
@@ -4113,6 +4116,18 @@ export interface operations {
             };
         };
         responses: {
+            /**
+             * @description Tenant created and immediately usable — only when e-mail verification is disabled for the
+             *     environment (`TENANT_VERIFICATION_REQUIRED=false`, e.g. the local stack and CI).
+             */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantResponse"];
+                };
+            };
             /** @description Signup accepted; the tenant waits for e-mail verification. */
             202: {
                 headers: {
@@ -4154,7 +4169,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
         };
     };

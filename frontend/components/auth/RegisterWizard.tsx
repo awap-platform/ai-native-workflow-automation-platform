@@ -175,7 +175,7 @@ export default function RegisterWizard() {
         adminPassword,
         adminFullName: adminFullName.trim(),
       });
-      if (signup.status === "PENDING_VERIFICATION") {
+      if ("status" in signup && signup.status === "PENDING_VERIFICATION") {
         setPendingVerification(true);
         return;
       }

@@ -188,6 +188,9 @@ public class TenantSignupService {
     return new TenantSignupResponse(
         tenant.getId(),
         slug,
+        tenant.getName(),
+        tenant.getPlan(),
+        tenant.isActive(),
         tenant.getSignupStatus().name(),
         quotas.maxUsers(),
         quotas.maxWorkflows(),
@@ -283,6 +286,9 @@ public class TenantSignupService {
       return new TenantSignupResponse(
           tenant.getId(),
           tenant.getSlug(),
+          tenant.getName(),
+          tenant.getPlan(),
+          tenant.isActive(),
           tenant.getSignupStatus().name(),
           tenant.getMaxUsers(),
           tenant.getMaxWorkflows(),
@@ -304,6 +310,9 @@ public class TenantSignupService {
     return new TenantSignupResponse(
         tenant.getId(),
         tenant.getSlug(),
+        tenant.getName(),
+        tenant.getPlan(),
+        tenant.isActive(),
         tenant.getSignupStatus().name(),
         tenant.getMaxUsers(),
         tenant.getMaxWorkflows(),
