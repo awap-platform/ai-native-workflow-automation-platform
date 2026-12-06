@@ -293,6 +293,20 @@ export async function run(options = {}) {
     return 2;
   }
 
+  // Issue #426: a crashed scanner still writes valid JSON, usually with an empty or missing
+  // Results array. Treating that as "clean" is how a green build ends up with an unscanned image.
+  const results = Array.isArray(report.Results) ? report.Results : null;
+  if (results === null || results.length === 0) {
+    const allowEmpty = args["allow-empty-results"] === "true";
+    if (!allowEmpty) {
+      console.error(
+        `The Trivy report at ${input} has no Results entries; the scan did not cover any target. ` +
+          "Re-run the scan (this is exit 2, not a pass).",
+      );
+      return 2;
+    }
+  }
+
   const findings = findingsFromReport(report);
   const gated = gatedFindings(findings, failOn);
   const summary = renderSummary(findings, { failOn });
