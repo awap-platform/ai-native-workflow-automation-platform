@@ -13,7 +13,6 @@ import com.awap.identity.interfaces.dto.AcceptInvitationRequest;
 import com.awap.identity.interfaces.dto.InvitationResponse;
 import com.awap.identity.interfaces.dto.InviteUserRequest;
 import com.awap.identity.interfaces.dto.LimitsRequest;
-import com.awap.identity.interfaces.dto.TenantRequest;
 import com.awap.identity.interfaces.dto.TenantResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -49,39 +48,6 @@ public class TenantService {
     this.passwordEncoder = passwordEncoder;
     this.invitationRepository = invitationRepository;
     this.passwordPolicyService = passwordPolicyService;
-  }
-
-  @Transactional
-  public TenantResponse createTenant(TenantRequest request) {
-    if (tenantRepository.existsBySlug(request.slug())) {
-      throw new AwapException(
-          ErrorCode.TENANT_ALREADY_EXISTS,
-          HttpStatus.CONFLICT,
-          "A tenant with this slug already exists.");
-    }
-    // Issue #422: the policy is enforced before anything is persisted or hashed, so a direct API
-    // caller cannot create an account with a weak password.
-    passwordPolicyService.enforce(
-        "adminPassword",
-        request.adminPassword(),
-        null,
-        null,
-        request.slug(),
-        request.adminEmail(),
-        request.adminFullName());
-    Tenant tenant = new Tenant(request.slug(), request.name(), "FREE", 100, 50, 1000);
-    tenantRepository.save(tenant);
-    String passwordHash = passwordEncoder.encode(request.adminPassword());
-    User admin =
-        new User(
-            tenant.getId(),
-            request.adminEmail(),
-            passwordHash,
-            request.adminFullName(),
-            Role.TENANT_ADMIN);
-    userRepository.save(admin);
-    passwordPolicyService.remember(tenant.getId(), admin.getId(), passwordHash);
-    return toResponse(tenant);
   }
 
   public TenantResponse getTenant(UUID id, UUID callerTenantId, String callerRole) {

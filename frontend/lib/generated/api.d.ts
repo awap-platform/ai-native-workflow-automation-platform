@@ -174,10 +174,54 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * On-board a new tenant
-         * @description Creates a tenant together with its administrator account.
+         * Request a tenant signup
+         * @description Creates a tenant in `PENDING_VERIFICATION` together with its administrator account.
+         *     The answer is `202 Accepted` because nothing is usable until the verification link has
+         *     been opened. Rate limited per client IP (3 per hour, 5 per 10 minutes burst) and per
+         *     e-mail address (1 per day); a rejected attempt never reveals whether a tenant exists.
          */
         post: operations["createTenant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/signup/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Verify a tenant signup
+         * @description Activates a pending tenant with the single-use token from the verification e-mail.
+         *     An unknown token is a `404`, a consumed token a `409`, an expired token a `410`.
+         */
+        get: operations["verifyTenantSignup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/signup/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resend the signup verification e-mail
+         * @description Throttled to one request per minute per address.
+         */
+        post: operations["resendTenantSignupVerification"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3113,6 +3157,22 @@ export interface components {
             tenantId?: string;
             role?: string;
         };
+        TenantSignupResponse: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            plan: string;
+            active: boolean;
+            /** @enum {string} */
+            status: "PENDING_VERIFICATION" | "ACTIVE";
+            maxUsers?: number;
+            maxWorkflows?: number;
+            /** Format: int64 */
+            maxAiCallsPerMonth?: number;
+            /** Format: date-time */
+            verificationExpiresAt?: string | null;
+        };
         TenantResponse: {
             /** Format: uuid */
             id: string;
@@ -4031,13 +4091,20 @@ export interface operations {
     createTenant: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Proof-of-work nonce; required only when the challenge is enabled. */
+                "X-Awap-Signup-Proof"?: string;
+            };
             path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
                 "application/json": {
+                    /**
+                     * @description 3-40 lower-case alphanumerics with inner hyphens.
+                     * @example acme-corp
+                     */
                     slug: string;
                     name: string;
                     /** Format: email */
@@ -4049,7 +4116,10 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Tenant created. */
+            /**
+             * @description Tenant created and immediately usable — only when e-mail verification is disabled for the
+             *     environment (`TENANT_VERIFICATION_REQUIRED=false`, e.g. the local stack and CI).
+             */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -4058,7 +4128,80 @@ export interface operations {
                     "application/json": components["schemas"]["TenantResponse"];
                 };
             };
+            /** @description Signup accepted; the tenant waits for e-mail verification. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantSignupResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    verifyTenantSignup: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tenant activated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantResponse"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description The verification token expired. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    resendTenantSignupVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    slug: string;
+                    /** Format: email */
+                    email: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Verification e-mail re-sent (or already verified). */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantSignupResponse"];
+                };
+            };
+            404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
         };
     };

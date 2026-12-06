@@ -95,6 +95,14 @@ public class AuthService {
       throw invalidCredentials();
     }
     userRepository.resetFailedLogin(user.getId());
+    // Issue #424: a pending signup must not log in, even with the correct password. The check runs
+    // after the password so it cannot be used to probe whether a tenant exists.
+    if (tenant.isPendingVerification()) {
+      throw new AwapException(
+          ErrorCode.TENANT_NOT_VERIFIED,
+          HttpStatus.FORBIDDEN,
+          "Verify the admin e-mail address before signing in.");
+    }
     upgradePasswordHashIfNeeded(user, password);
     IssuedTokens issued = issueTokens(user, UUID.randomUUID());
     refreshTokenRepository.save(issued.entity());

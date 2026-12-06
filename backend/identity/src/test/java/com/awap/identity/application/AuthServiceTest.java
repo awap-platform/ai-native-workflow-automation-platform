@@ -245,6 +245,22 @@ class AuthServiceTest {
   }
 
   @Test
+  void loginIsRefusedForAPendingSignupAfterThePasswordMatches() {
+    Tenant tenant =
+        Tenant.pendingSignup("acme", "Acme", com.awap.identity.domain.PlanQuotas.forPlan("FREE"));
+    User user = new User(tenant.getId(), "admin@acme.com", "hash", "Admin", Role.TENANT_ADMIN);
+    when(tenantRepository.findBySlugRls("acme")).thenReturn(Optional.of(tenant));
+    when(userRepository.findByTenantIdAndEmailRls(tenant.getId(), "admin@acme.com"))
+        .thenReturn(Optional.of(user));
+    when(passwordEncoder.matches("Str0ng-Passw0rd!", "hash")).thenReturn(true);
+
+    assertThatThrownBy(() -> authService.login("acme", "admin@acme.com", "Str0ng-Passw0rd!"))
+        .isInstanceOf(AwapException.class)
+        .satisfies(e -> assertThat(((AwapException) e).status().value()).isEqualTo(403));
+    verify(refreshTokenRepository, never()).save(any(RefreshToken.class));
+  }
+
+  @Test
   void logoutRevokesTheWholeFamilyOfThePresentedToken() {
     Tenant tenant = new Tenant("acme", "Acme", "FREE", 10, 5, 100);
     RefreshToken stored =

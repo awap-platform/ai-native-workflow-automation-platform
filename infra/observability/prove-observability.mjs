@@ -81,7 +81,7 @@ export async function createSession({ baseUrl, fetchImpl = fetch, suffix = `${Da
       adminFullName: "Observability Proof",
     }),
   });
-  if (registration.status !== 201) {
+  if (registration.status !== 201 && registration.status !== 202) {
     throw new Error(`Tenant registration failed with status ${registration.status}`);
   }
 

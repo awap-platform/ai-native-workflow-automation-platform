@@ -42,7 +42,7 @@ exception **narrow and time-boxed**. Only the classes named in
 [`jpa-domain-exception.txt`](../backend/identity/src/test/resources/architecture/jpa-domain-exception.txt)
 may carry JPA mapping annotations (`jakarta.persistence.Entity`, `Table`,
 `Column`, ...) or the Spring Data / Hibernate mapping annotations. Every other
-domain class fails ArchUnit if it imports them. The inventory is 38 classes and
+domain class fails ArchUnit if it imports them. The inventory is 48 classes and
 the exception expires on **2027-06-30**; the migration plan is in ADR-0007.
 
 The 38th entry is `com.awap.notification.domain.NotificationSuppression` (issue
@@ -66,6 +66,11 @@ Adding a JPA-annotated domain class therefore requires: an ADR-0007 review, a
 new line in the exception file, and an inventory entry in this document. A stale
 entry, a class outside the list and an expired review date all fail the
 `JpaDomainExceptionTest`.
+
+Issue #424 added `com.awap.identity.domain.TenantVerificationToken`: the signup verification token
+is a tenant-scoped, single-use, append-only record whose TTL and consumption must be enforced by the
+database, so it is a durable domain record rather than a cache entry. Its raw value is never stored —
+only the SHA-256 hash.
 
 Issue #370 added `com.awap.form.domain.FormSchemaSnapshot`, an immutable
 per-version schema row. It is part of the reviewed exception because the

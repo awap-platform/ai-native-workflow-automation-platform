@@ -528,6 +528,9 @@ services:
       OUTBOX_RELAY_INITIAL_DELAY_MS: ${OUTBOX_RELAY_INITIAL_DELAY_MS:-5000}
       # Issue #201: the 1000-tenant seed logs in from one host, so the per-IP auth budget must be
       # lifted for the load-test stack only. Deployed environments keep the defaults.
+      # Issue #424: the local stack seeds tenants through the public endpoint and logs in at once.
+      TENANT_VERIFICATION_REQUIRED: ${TENANT_VERIFICATION_REQUIRED:-false}
+      TENANT_SIGNUP_RATE_LIMIT_ENABLED: ${TENANT_SIGNUP_RATE_LIMIT_ENABLED:-false}
       AUTH_RATE_LIMIT_ENABLED: ${AUTH_RATE_LIMIT_ENABLED:-true}
       AUTH_RATE_LIMIT_LIMIT: ${AUTH_RATE_LIMIT_LIMIT:-10}
       # Issue #190: the local Prometheus scrapes /actuator/prometheus without a user token.

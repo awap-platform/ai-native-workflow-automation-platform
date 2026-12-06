@@ -292,10 +292,21 @@ paths:
   /api/v1/tenants:
     post:
       operationId: createTenant
-      summary: On-board a new tenant
-      description: Creates a tenant together with its administrator account.
+      summary: Request a tenant signup
+      description: |
+        Creates a tenant in `PENDING_VERIFICATION` together with its administrator account.
+        The answer is `202 Accepted` because nothing is usable until the verification link has
+        been opened. Rate limited per client IP (3 per hour, 5 per 10 minutes burst) and per
+        e-mail address (1 per day); a rejected attempt never reveals whether a tenant exists.
       tags: [Tenants]
       security: []
+      parameters:
+        - name: X-Awap-Signup-Proof
+          in: header
+          required: false
+          description: Proof-of-work nonce; required only when the challenge is enabled.
+          schema:
+            type: string
       requestBody:
         required: true
         content:
@@ -306,6 +317,8 @@ paths:
               properties:
                 slug:
                   type: string
+                  description: 3-40 lower-case alphanumerics with inner hyphens.
+                  example: acme-corp
                 name:
                   type: string
                 adminEmail:
@@ -318,15 +331,91 @@ paths:
                   type: string
       responses:
         "201":
-          description: Tenant created.
+          description: |
+            Tenant created and immediately usable — only when e-mail verification is disabled for the
+            environment (`TENANT_VERIFICATION_REQUIRED=false`, e.g. the local stack and CI).
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/TenantResponse"
+        "202":
+          description: Signup accepted; the tenant waits for e-mail verification.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantSignupResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "409":
           $ref: "#/components/responses/Conflict"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+
+  /api/v1/tenants/signup/verify:
+    get:
+      operationId: verifyTenantSignup
+      summary: Verify a tenant signup
+      description: |
+        Activates a pending tenant with the single-use token from the verification e-mail.
+        An unknown token is a `404`, a consumed token a `409`, an expired token a `410`.
+      tags: [Tenants]
+      security: []
+      parameters:
+        - name: token
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Tenant activated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "410":
+          description: The verification token expired.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+
+  /api/v1/tenants/signup/resend:
+    post:
+      operationId: resendTenantSignupVerification
+      summary: Resend the signup verification e-mail
+      description: Throttled to one request per minute per address.
+      tags: [Tenants]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slug, email]
+              properties:
+                slug:
+                  type: string
+                email:
+                  type: string
+                  format: email
+      responses:
+        "202":
+          description: Verification e-mail re-sent (or already verified).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantSignupResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
 
   /api/v1/tenants/{id}:
     get:
@@ -6941,6 +7030,35 @@ components:
         role:
           type: string
 
+    TenantSignupResponse:
+      type: object
+      required: [id, slug, name, plan, active, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        name:
+          type: string
+        plan:
+          type: string
+        active:
+          type: boolean
+        status:
+          type: string
+          enum: [PENDING_VERIFICATION, ACTIVE]
+        maxUsers:
+          type: integer
+        maxWorkflows:
+          type: integer
+        maxAiCallsPerMonth:
+          type: integer
+          format: int64
+        verificationExpiresAt:
+          type: string
+          format: date-time
+          nullable: true
     TenantResponse:
       type: object
       required: [id, slug, name, plan, maxUsers, maxWorkflows, maxAiCallsPerMonth, active]

@@ -1,0 +1,49 @@
+# Issue #424: public signup is unauthenticated, so both silence and a rejection spike are signals.
+
+groups:
+  - name: awap-tenant-signup
+    rules:
+      - alert: AwapTenantSignupRejectionSpike
+        expr: sum(increase(awap_tenant_signup_total{outcome="rejected"}[10m])) > 20
+        for: 0m
+        labels:
+          severity: warning
+          service: awap-identity
+        annotations:
+          summary: "Tenant signup rejection spike (possible abuse)"
+          description: >-
+            More than 20 signup attempts were rejected in ten minutes. Check the `reason` tag:
+            `duplicate_slug`, `reserved`, `invalid_format`, `disposable_email`, `missing_proof`
+            or `rate_limited`. Rate limiting happens in the filter, so a sustained spike means the
+            IP budget is doing its job; a `missing_proof` spike means clients are not mining.
+          runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/tenant-onboarding.md#operating-the-signup-funnel"
+
+      - alert: AwapTenantSignupSilent
+        expr: sum(increase(awap_tenant_signup_total{outcome="requested"}[7d])) == 0
+        for: 1h
+        labels:
+          severity: warning
+          service: awap-identity
+        annotations:
+          summary: "No tenant signups for seven days (funnel may be broken)"
+          description: >-
+            Zero successful signup requests in a week. Confirm the endpoint is reachable, the
+            proof-of-work setting matches the frontend, and the verification e-mail is delivered.
+          runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/tenant-onboarding.md#operating-the-signup-funnel"
+
+      - alert: AwapTenantVerificationStalled
+        expr: |
+          sum(increase(awap_tenant_signup_total{outcome="requested"}[24h]))
+            > 0
+          and
+          sum(increase(awap_tenant_signup_total{outcome="verified"}[24h])) == 0
+        for: 2h
+        labels:
+          severity: warning
+          service: awap-identity
+        annotations:
+          summary: "Signups are requested but never verified"
+          description: >-
+            Requests arrive, verifications do not follow. Usually e-mail deliverability or a wrong
+            verification base URL; the tokens still expire after 24 hours.
+          runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/tenant-onboarding.md#operating-the-signup-funnel"

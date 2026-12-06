@@ -56,6 +56,13 @@ public class Tenant {
   @Column(nullable = false)
   private boolean deleted;
 
+  @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+  @Column(name = "signup_status", nullable = false)
+  private TenantSignupStatus signupStatus = TenantSignupStatus.ACTIVE;
+
+  @Column(name = "verified_at")
+  private Instant verifiedAt;
+
   protected Tenant() {}
 
   public Tenant(
@@ -76,6 +83,33 @@ public class Tenant {
     this.createdAt = Instant.now();
     this.updatedAt = Instant.now();
     this.deleted = false;
+    this.signupStatus = TenantSignupStatus.ACTIVE;
+  }
+
+  /**
+   * Creates a self-service signup (issue #424): the tenant is not usable until the admin address is
+   * verified, so every login path can refuse it.
+   */
+  public static Tenant pendingSignup(String slug, String name, PlanQuotas quotas) {
+    Tenant tenant =
+        new Tenant(
+            slug,
+            name,
+            PlanQuotas.publicSignupPlan(),
+            quotas.maxUsers(),
+            quotas.maxWorkflows(),
+            quotas.maxAiCallsPerMonth());
+    tenant.signupStatus = TenantSignupStatus.PENDING_VERIFICATION;
+    tenant.verifiedAt = null;
+    return tenant;
+  }
+
+  public TenantSignupStatus getSignupStatus() {
+    return signupStatus;
+  }
+
+  public boolean isPendingVerification() {
+    return signupStatus == TenantSignupStatus.PENDING_VERIFICATION;
   }
 
   public void updateLimits(String plan, int maxUsers, int maxWorkflows, long maxAiCallsPerMonth) {

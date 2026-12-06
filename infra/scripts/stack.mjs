@@ -382,7 +382,7 @@ export async function seedStack({
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(seed),
   });
-  if (register.status === 201) {
+  if (register.status === 201 || register.status === 202) {
     await trace(traceFile, "seed:created");
     logger.log(`Seeded tenant ${seed.slug}.`);
   } else if (register.status === 409) {

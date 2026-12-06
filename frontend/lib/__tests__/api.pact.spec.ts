@@ -102,6 +102,8 @@ describe("awap-identity tenant registration contract", () => {
           adminFullName: "Ada Lovelace",
         },
       })
+      // The local/E2E stack runs with e-mail verification disabled, so the historical
+      // 201/TenantResponse contract is what the provider answers here (issue 424).
       .willRespondWith({
         status: 201,
         headers: { "Content-Type": "application/json" },

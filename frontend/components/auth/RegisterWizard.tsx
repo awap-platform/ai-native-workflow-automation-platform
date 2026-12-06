@@ -58,6 +58,9 @@ export default function RegisterWizard() {
   const [showPassword, setShowPassword] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
   const [stepError, setStepError] = useState<string | null>(null);
+  // A public signup is pending until the admin proves control of the mailbox (issue 424).
+  const [pendingVerification, setPendingVerification] = useState(false);
+  const [resendState, setResendState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [serverError, setServerError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [passwordPolicy, setPasswordPolicy] =
@@ -165,13 +168,17 @@ export default function RegisterWizard() {
     }
     setSubmitting(true);
     try {
-      await register.mutateAsync({
+      const signup = await register.mutateAsync({
         slug: slug.trim(),
         name: name.trim(),
         adminEmail: adminEmail.trim(),
         adminPassword,
         adminFullName: adminFullName.trim(),
       });
+      if ("status" in signup && signup.status === "PENDING_VERIFICATION") {
+        setPendingVerification(true);
+        return;
+      }
       router.replace(
         `/?registered=1&tenant=${encodeURIComponent(slug.trim())}`,
       );
@@ -193,6 +200,52 @@ export default function RegisterWizard() {
       submittingRef.current = false;
       setSubmitting(false);
     }
+  }
+
+  const resendVerification = async () => {
+    setResendState("sending");
+    try {
+      const { resendSignupVerification } = await import("../../lib/api/auth");
+      await resendSignupVerification(slug.trim(), adminEmail.trim());
+      setResendState("sent");
+    } catch {
+      setResendState("error");
+    }
+  };
+
+  if (pendingVerification) {
+    return (
+      <section className="awap-card mx-auto w-full max-w-2xl" data-testid="register-pending">
+        <header className="grid gap-2">
+          <h1 className="awap-auth-title">Check your inbox</h1>
+          <p className="awap-auth-subtitle">
+            We created <strong>{slug.trim()}</strong> but it stays inactive until{" "}
+            <strong>{adminEmail.trim()}</strong> is verified. The link is valid for 24 hours and can
+            be used once.
+          </p>
+        </header>
+        <div className="grid gap-3 py-4">
+          <p className="text-sm">
+            Nothing is charged and no one can sign in before verification, so a typo in the address
+            cannot hand the workspace to somebody else.
+          </p>
+          <button
+            type="button"
+            className="awap-btn awap-btn-secondary"
+            onClick={resendVerification}
+            disabled={resendState === "sending" || resendState === "sent"}
+            data-testid="register-resend"
+          >
+            {resendState === "sent" ? "Verification e-mail sent" : "Resend the e-mail"}
+          </button>
+          {resendState === "error" ? (
+            <p role="alert" className="awap-error">
+              The e-mail could not be sent yet. Try again in a minute.
+            </p>
+          ) : null}
+        </div>
+      </section>
+    );
   }
 
   const reviewRows = [
