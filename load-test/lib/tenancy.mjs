@@ -6,8 +6,12 @@
  * isolation/race assertions identical to the ones the tests verify.
  */
 
-/** Password used for every seeded admin. The load-test database is throwaway. */
-export const LOAD_TEST_PASSWORD = "Load-Test-123!";
+/**
+ * Password used for every seeded admin. The load-test database is throwaway, but signup applies
+ * the production password policy, which rejects a password containing the tenant slug, the
+ * e-mail address or a token of the admin name (so `load`, `admin` and `tenant` are out).
+ */
+export const LOAD_TEST_PASSWORD = "Q7!mint-River-62";
 
 /** Number of concurrent approvers used by the race scenario (one may win, the rest conflict). */
 export const APPROVAL_RACE_ATTEMPTS = 5;

@@ -15,7 +15,7 @@ import {
 } from "../lib/seed-tenants.mjs";
 import { main } from "../seed-tenants.mjs";
 import { main as reportMain } from "../report-slo.mjs";
-import { buildTenantFixture } from "../lib/tenancy.mjs";
+import { buildTenantFixture, LOAD_TEST_PASSWORD } from "../lib/tenancy.mjs";
 
 /** Minimal fetch Response stand-in with the parts the client reads. */
 function response(status, body = {}, { cookies = [], headers = {} } = {}) {
@@ -360,7 +360,7 @@ test("seedTenant seeds a tenant, a published definition and one instance", async
     workflowDefinitionId: "definition-1",
     workflowInstanceId: "instance-1",
   });
-  assert.equal(tenant.password, "Load-Test-123!");
+  assert.equal(tenant.password, LOAD_TEST_PASSWORD);
   assert.equal(client.calls.length, 7);
   assert.equal(client.calls[5].init.headers["X-Tenant-Id"], "tenant-1");
   assert.equal(client.calls[6].init.headers["Idempotency-Key"], "seed-load-unit-0");
@@ -738,7 +738,7 @@ test("refreshTenant re-authenticates an existing tenant without re-registering",
     index: 3,
     slug: "load-old-3",
     email: "admin+old-3@loadtest.awap.dev",
-    password: "Load-Test-123!",
+    password: LOAD_TEST_PASSWORD,
     token: "stale-token",
     csrfToken: "stale-csrf",
     tenantId: "tenant-3",
@@ -762,7 +762,7 @@ test("refreshTenant fails when the login or the CSRF bootstrap breaks", async ()
     index: 0,
     slug: "load-old-0",
     email: "admin+old-0@loadtest.awap.dev",
-    password: "Load-Test-123!",
+    password: LOAD_TEST_PASSWORD,
   };
   await assert.rejects(
     () => refreshTenant(sequenceClient([response(401, {})]), stored),
@@ -809,7 +809,7 @@ test("the seeder CLI refreshes stored credentials and rewrites the file", async 
         index: 0,
         slug: "load-old-0",
         email: "admin+old-0@loadtest.awap.dev",
-        password: "Load-Test-123!",
+        password: LOAD_TEST_PASSWORD,
         token: "stale",
         csrfToken: "stale",
         tenantId: "tenant-0",

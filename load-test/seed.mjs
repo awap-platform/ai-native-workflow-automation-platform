@@ -6,6 +6,7 @@
 //   node load-test/seed.mjs 20              # N tenants, all unique
 //   API_BASE=http://localhost:8080 node load-test/seed.mjs
 import { writeFile } from "node:fs/promises";
+import { LOAD_TEST_PASSWORD } from "./lib/tenancy.mjs";
 
 const base = process.env.API_BASE ?? "http://localhost:8080";
 const count = Number.parseInt(process.argv[2] ?? "1", 10);
@@ -45,7 +46,7 @@ function cookieHeader(token, csrfToken) {
 async function seedTenant(index) {
   const slug = `load-${suffix}-${index}`;
   const email = `admin+${suffix}-${index}@loadtest.awap.dev`;
-  const password = "Load-Test-123!";
+  const password = LOAD_TEST_PASSWORD;
 
   const registration = await jsonRequest("/api/v1/tenants", {
     method: "POST",
