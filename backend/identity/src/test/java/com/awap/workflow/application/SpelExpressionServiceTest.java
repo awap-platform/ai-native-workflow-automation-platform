@@ -281,15 +281,21 @@ class SpelExpressionServiceTest {
             });
     EvaluationContext context = SimpleEvaluationContext.forReadOnlyDataBinding().build();
 
+    // The counters are static and cumulative, so a leftover value from another test must not
+    // satisfy the wait below; measure the delta for this evaluation instead.
+    long abandonedBefore = SpelExpressionService.abandonedThreads();
+
     assertThatThrownBy(() -> service.evaluateWithTimeout(slow, context))
         .isInstanceOf(AwapException.class)
         .hasMessageContaining("timed out");
 
     long deadline = System.currentTimeMillis() + 2_000;
-    while (SpelExpressionService.abandonedThreads() == 0 && System.currentTimeMillis() < deadline) {
+    while ((SpelExpressionService.abandonedThreads() <= abandonedBefore
+            || SpelExpressionService.activeThreads() != 0)
+        && System.currentTimeMillis() < deadline) {
       Thread.sleep(25);
     }
-    assertThat(SpelExpressionService.abandonedThreads()).isGreaterThanOrEqualTo(1);
+    assertThat(SpelExpressionService.abandonedThreads()).isGreaterThan(abandonedBefore);
     assertThat(SpelExpressionService.activeThreads()).isZero();
   }
 
