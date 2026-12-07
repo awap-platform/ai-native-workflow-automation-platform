@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.2.0</version>
+        <version>4.1.1</version>
         <relativePath/>
     </parent>
 
@@ -45,7 +45,7 @@
         <protobuf-maven-plugin.version>0.6.1</protobuf-maven-plugin.version>
         <os-maven-plugin.version>1.7.1</os-maven-plugin.version>
         <archunit.version>1.5.1</archunit.version>
-        <springdoc.version>3.2.1</springdoc.version>
+        <springdoc.version>3.1.1</springdoc.version>
         <spotless.version>3.12.0</spotless.version>
         <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
         <pitest.version>1.30.2</pitest.version>
@@ -182,7 +182,12 @@
                     <version>${spotless.version}</version>
                     <configuration>
                         <java>
-                            <googleJavaFormat/>
+                            <!-- Java 25 makes Spotless 3.12 default to google-java-format 2.x,
+                                 which reformats 186 files. Pin the 1.x formatter the source tree
+                                 is already formatted with; upgrading the formatter is its own PR. -->
+                            <googleJavaFormat>
+                                <version>1.36.1</version>
+                            </googleJavaFormat>
                             <importOrder/>
                             <removeUnusedImports/>
                         </java>

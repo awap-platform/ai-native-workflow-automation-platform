@@ -34,10 +34,10 @@ test("the Trivy job scans the Maven SBOM instead of the pom files", async () => 
 
 test("the pom pins the transitive dependencies the Trivy gate flags", async () => {
   const pom = await readFile(POM, "utf8");
-  assert.match(pom, /<guava\.version>33\.7\.2-jre<\/guava\.version>/);
-  assert.match(pom, /<snappy-java\.version>1\.1\.10\.9<\/snappy-java\.version>/);
-  assert.match(pom, /<lz4-java\.version>1\.11\.4<\/lz4-java\.version>/);
-  assert.match(pom, /<tomcat\.version>11\.0\.25<\/tomcat\.version>/);
+  assert.match(pom, /<guava\.version>33\.8\.0-jre<\/guava\.version>/);
+  assert.match(pom, /<snappy-java\.version>1\.1\.10\.12<\/snappy-java\.version>/);
+  assert.match(pom, /<lz4-java\.version>1\.15\.0<\/lz4-java\.version>/);
+  assert.match(pom, /<tomcat\.version>11\.0\.29<\/tomcat\.version>/);
   for (const artifact of [
     "<artifactId>guava</artifactId>",
     "<artifactId>snappy-java</artifactId>",
