@@ -28,7 +28,7 @@
         <maven.compiler.release>25</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
-        <spring-cloud.version>2025.1.2</spring-cloud.version>
+        <spring-cloud.version>2025.1.5</spring-cloud.version>
 
         <!-- Security patch overrides for the Jackson BOMs managed by Spring Boot 4.1.1.
              CVE-2026-89407 / CVE-2026-89425 / CVE-2026-68497 / CVE-2026-91776 /
@@ -39,20 +39,20 @@
         <mapstruct.version>1.6.3</mapstruct.version>
         <!-- Issue #291: pinned protobuf/gRPC toolchain so generated Java and the Python stubs
              in ai-layer/ai/v1 come from the same contract and can be regenerated deterministically. -->
-        <grpc.version>1.83.1</grpc.version>
-        <protobuf.version>3.25.5</protobuf.version>
+        <grpc.version>1.86.0</grpc.version>
+        <protobuf.version>3.25.9</protobuf.version>
         <protoc.version>3.25.5</protoc.version>
         <protobuf-maven-plugin.version>0.6.1</protobuf-maven-plugin.version>
         <os-maven-plugin.version>1.7.1</os-maven-plugin.version>
         <archunit.version>1.5.1</archunit.version>
         <springdoc.version>3.1.1</springdoc.version>
-        <spotless.version>3.10.4</spotless.version>
+        <spotless.version>3.12.0</spotless.version>
         <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
-        <pitest.version>1.30.1</pitest.version>
-        <maven-enforcer-plugin.version>3.6.3</maven-enforcer-plugin.version>
+        <pitest.version>1.30.2</pitest.version>
+        <maven-enforcer-plugin.version>3.7.0</maven-enforcer-plugin.version>
         <pitest-junit5.version>1.2.3</pitest-junit5.version>
-        <jacoco.version>0.8.15</jacoco.version>
-        <jjwt.version>0.12.6</jjwt.version>
+        <jacoco.version>0.8.16</jacoco.version>
+        <jjwt.version>0.13.0</jjwt.version>
         <jacoco.skip>false</jacoco.skip>
         <!-- The shared kernel still produces a coverage report for Sonar new-code coverage, but
              its bundle gate is evaluated by the modules that own the business behaviour. -->
@@ -63,10 +63,10 @@
              guava 33.4.8-jre / snappy-java 1.1.10.7 / lz4-java 1.10.1 and
              tomcat-embed 11.0.24 all carry HIGH advisories that the fixed
              versions below resolve. -->
-        <guava.version>33.7.2-jre</guava.version>
-        <snappy-java.version>1.1.10.9</snappy-java.version>
-        <lz4-java.version>1.11.4</lz4-java.version>
-        <tomcat.version>11.0.25</tomcat.version>
+        <guava.version>33.8.0-jre</guava.version>
+        <snappy-java.version>1.1.10.12</snappy-java.version>
+        <lz4-java.version>1.15.0</lz4-java.version>
+        <tomcat.version>11.0.29</tomcat.version>
 
         <!-- SonarQube analysis (issue #182). The SonarScanner for Maven reads
              analysis parameters from the <properties> section of the pom; it
@@ -182,7 +182,12 @@
                     <version>${spotless.version}</version>
                     <configuration>
                         <java>
-                            <googleJavaFormat/>
+                            <!-- Java 25 makes Spotless 3.12 default to google-java-format 2.x,
+                                 which reformats 186 files. Pin the 1.x formatter the source tree
+                                 is already formatted with; upgrading the formatter is its own PR. -->
+                            <googleJavaFormat>
+                                <version>1.36.1</version>
+                            </googleJavaFormat>
                             <importOrder/>
                             <removeUnusedImports/>
                         </java>
@@ -514,7 +519,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
-                <version>3.5.6</version>
+                <version>3.6.1</version>
                 <configuration>
                     <!-- JUnit 5 tag expression; the chaos profile selects the "chaos" tag. -->
                     <groups>${surefire.groups}</groups>
@@ -523,7 +528,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-failsafe-plugin</artifactId>
-                <version>3.5.6</version>
+                <version>3.6.1</version>
                 <executions>
                     <execution>
                         <goals>

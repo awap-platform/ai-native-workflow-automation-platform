@@ -272,7 +272,10 @@ jobs:
             echo "::error::NVD_API_KEY secret is required to run OWASP Dependency Check."
             exit 1
           fi
-          mvn -B -DskipTests install
+          # Failsafe 3.6 no longer honours -DskipTests, so the integration tests
+          # have to be skipped explicitly; they need Docker and would also fail
+          # the JaCoCo gate with partial data.
+          mvn -B -DskipTests -DskipITs install
           DATA_DIR="$HOME/.m2/repository/org/owasp/dependency-check-data"
           if [ -d "$DATA_DIR" ] && [ -n "$(ls -A "$DATA_DIR" 2>/dev/null)" ]; then
             echo "NVD cache present; running offline scan (autoUpdate=false)."

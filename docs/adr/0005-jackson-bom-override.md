@@ -47,7 +47,7 @@ overridden) or be removed too early (CVE reintroduced).
    aggregate CycloneDX SBOM (`makeAggregateBom`) and scans that, while the filesystem scan skips
    `**/pom.xml`.
 7. Keep the remaining transitive floors in `backend/pom.xml` next to the Jackson overrides:
-   guava `33.7.2-jre`, snappy-java `1.1.10.9`, lz4-java `1.11.4` and tomcat-embed `11.0.25`. Each
+   guava `33.8.0-jre`, snappy-java `1.1.10.12`, lz4-java `1.15.0` and tomcat-embed `11.0.29`. Each
    floor is visible in the SBOM, so the Trivy gate fails if one of them disappears or regresses.
 
 ## Trivy regression signal (issue #162)
