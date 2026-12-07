@@ -234,20 +234,12 @@ class SpelExpressionServiceTest {
               return Boolean.TRUE;
             });
     EvaluationContext context = SimpleEvaluationContext.forReadOnlyDataBinding().build();
-    Thread testThread = Thread.currentThread();
-    Thread interrupter =
-        new Thread(
-            () -> {
-              try {
-                Thread.sleep(100);
-              } catch (InterruptedException ignored) {
-                Thread.currentThread().interrupt();
-              }
-              testThread.interrupt();
-            });
-    interrupter.setDaemon(true);
-    interrupter.start();
 
+    // Raise the interrupt before the call. The evaluation budget is 100 ms, so an
+    // interrupt from another thread races future.get and the timeout wins on a
+    // loaded runner; setting the flag here exercises the same catch block
+    // deterministically.
+    Thread.currentThread().interrupt();
     try {
       assertThatThrownBy(() -> service.evaluateWithTimeout(slow, context))
           .isInstanceOf(AwapException.class)
