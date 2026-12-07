@@ -110,6 +110,43 @@
       ],
       "groupName": "jackson-bom-override",
       "description": "Review together with the backend/pom.xml Jackson BOM override (docs/adr/0005-jackson-bom-override.md)."
+    },
+    {
+      "description": "Spring Boot stays on the 4.1 line until the Jackson 2 -> 3 migration lands: COMPATIBILITY.md, scripts/verify-versions.sh and awap-common's com.fasterxml.jackson usage all pin 4.1.1 today.",
+      "matchPackageNames": [
+        "org.springframework.boot:spring-boot-starter-parent"
+      ],
+      "allowedVersions": "<4.2.0"
+    },
+    {
+      "description": "springdoc 3.2 moves swagger-core to tools.jackson and drops com.fasterxml.jackson.core:jackson-databind, which awap-common still uses.",
+      "matchPackageNames": [
+        "org.springdoc:springdoc-openapi-starter-webmvc-ui"
+      ],
+      "allowedVersions": "<3.2.0"
+    },
+    {
+      "description": "Avro 1.12 enforces ClassSecurityValidator, so every SpecificRecord round trip needs the event packages trusted first.",
+      "matchPackageNames": [
+        "org.apache.avro:avro",
+        "org.apache.avro:avro-maven-plugin"
+      ],
+      "allowedVersions": "<1.12.0"
+    },
+    {
+      "description": "Next.js stays on the verified 16.4.x line from COMPATIBILITY.md; the 16.5.1 group failed the login-security E2E spec in #504.",
+      "matchPackageNames": [
+        "next",
+        "eslint-config-next"
+      ],
+      "allowedVersions": "<16.5.0"
+    },
+    {
+      "description": "axe-core 4.14 adds rules (label-content-name-mismatch, WCAG 2.2/RGAA tags) the current UI does not satisfy; the a11y fixes ship on their own.",
+      "matchPackageNames": [
+        "@axe-core/playwright"
+      ],
+      "allowedVersions": "<4.14.0"
     }
   ]
 }
