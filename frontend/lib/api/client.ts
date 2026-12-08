@@ -50,19 +50,97 @@ export function logApi(method: string, path: string, status: number, started: nu
   );
 }
 
-export async function readErrorDetail(response: Response, fallback: string): Promise<string> {
+/** One field-level validation failure returned in an RFC 7807 problem document. */
+export interface ApiFieldError {
+  field: string;
+  message: string;
+  code?: string;
+}
+
+/** The parts of a problem document the UI consumes. */
+export interface ApiProblem {
+  detail?: string;
+  title?: string;
+  errors?: ApiFieldError[];
+}
+
+const MAX_FIELD_ERRORS = 50;
+
+function toFieldError(value: unknown): ApiFieldError | null {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+  const candidate = value as Record<string, unknown>;
+  if (typeof candidate.field !== "string" || typeof candidate.message !== "string") {
+    return null;
+  }
+  return {
+    field: candidate.field,
+    message: candidate.message,
+    ...(typeof candidate.code === "string" ? { code: candidate.code } : {}),
+  };
+}
+
+/**
+ * Reads an RFC 7807 problem document once and returns both the human-readable detail and the
+ * field-level errors, so a form can put each message under the field that failed (issue #428).
+ */
+export async function readProblem(
+  response: Response,
+  fallback: string,
+): Promise<{ detail: string; fieldErrors: ApiFieldError[] }> {
   try {
-    const body = (await response.json()) as { detail?: unknown; title?: unknown };
-    if (typeof body.detail === "string") {
-      return body.detail;
-    }
-    if (typeof body.title === "string") {
-      return body.title;
-    }
+    const body = (await response.json()) as ApiProblem;
+    const detail =
+      typeof body.detail === "string"
+        ? body.detail
+        : typeof body.title === "string"
+          ? body.title
+          : `${fallback} (HTTP ${response.status})`;
+    const fieldErrors = Array.isArray(body.errors)
+      ? body.errors
+          .map(toFieldError)
+          .filter((entry): entry is ApiFieldError => entry !== null)
+          .slice(0, MAX_FIELD_ERRORS)
+      : [];
+    return { detail, fieldErrors };
   } catch {
     // Response was not JSON; fall through to the generic message.
+    return { detail: `${fallback} (HTTP ${response.status})`, fieldErrors: [] };
   }
-  return `${fallback} (HTTP ${response.status})`;
+}
+
+export async function readErrorDetail(response: Response, fallback: string): Promise<string> {
+  return (await readProblem(response, fallback)).detail;
+}
+
+/** Field-level errors from a problem response, for call sites that do not throw `ApiError`. */
+export async function readFieldErrors(
+  response: Response,
+  fallback: string,
+): Promise<ApiFieldError[]> {
+  return (await readProblem(response, fallback)).fieldErrors;
+}
+
+/** Field-level errors of an `ApiError`, or an empty list for any other error. */
+export function fieldErrorsOf(error: unknown): ApiFieldError[] {
+  return error instanceof ApiError ? error.fieldErrors : [];
+}
+
+/**
+ * Messages for one field. A server path such as `addComment.comment` matches the `comment` field
+ * as well as the exact path, so both bean and method-level validation land in the same place.
+ */
+export function fieldErrorMessages(error: unknown, field: string): string[] {
+  return fieldErrorsOf(error)
+    .filter((entry) => entry.field === field || entry.field.endsWith(`.${field}`))
+    .map((entry) => entry.message);
+}
+
+/** Joined message for one field, ready for a `FormField` error prop. */
+export function fieldErrorText(error: unknown, field: string): string | undefined {
+  const messages = fieldErrorMessages(error, field);
+  return messages.length === 0 ? undefined : messages.join(" ");
 }
 
 /** Reads `Retry-After` as seconds when the backend supplies one. */
@@ -101,13 +179,22 @@ export class ApiError extends Error {
   readonly correlationId: string | undefined;
   /** Seconds until a rate-limited request may be retried. */
   readonly retryAfterSeconds: number | undefined;
+  /** Field-level validation failures; empty for every non-validation error (issue #428). */
+  readonly fieldErrors: ApiFieldError[];
 
-  constructor(status: number, message: string, correlationId?: string, retryAfterSeconds?: number) {
+  constructor(
+    status: number,
+    message: string,
+    correlationId?: string,
+    retryAfterSeconds?: number,
+    fieldErrors: ApiFieldError[] = [],
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.correlationId = correlationId;
     this.retryAfterSeconds = retryAfterSeconds;
+    this.fieldErrors = fieldErrors;
   }
 }
 
@@ -232,11 +319,13 @@ async function apiRequest<T>(
     redirectToLogin();
   }
   if (!response.ok) {
+    const problem = await readProblem(response, `${method} ${path.split("?")[0]} failed`);
     throw new ApiError(
       response.status,
-      await readErrorDetail(response, `${method} ${path.split("?")[0]} failed`),
+      problem.detail,
       correlationHeader(response),
       parseRetryAfter(response),
+      problem.fieldErrors,
     );
   }
   if (response.status === 204) {

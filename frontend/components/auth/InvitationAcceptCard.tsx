@@ -24,6 +24,7 @@ export default function InvitationAcceptCard() {
   const [showPassword, setShowPassword] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
 
   const assessment = assessPassword(password);
@@ -36,6 +37,7 @@ export default function InvitationAcceptCard() {
       return;
     }
     setError(null);
+    setFieldErrors({});
     if (!token) {
       setError(t("invitation.tokenMissing"));
       return;
@@ -68,6 +70,25 @@ export default function InvitationAcceptCard() {
       router.replace(`/?invited=1&tenant=${encodeURIComponent(tenant.slug)}`);
       router.refresh();
     } catch (cause) {
+      if (cause instanceof ApiError && cause.fieldErrors.length > 0) {
+        const mapped: Record<string, string> = {};
+        for (const violation of cause.fieldErrors) {
+          const key = violation.field.split(".").pop() ?? violation.field;
+          const id =
+            key === "fullName"
+              ? "invitation-name"
+              : key === "password"
+                ? "invitation-password"
+                : undefined;
+          if (id) {
+            mapped[id] = mapped[id] ? `${mapped[id]} ${violation.message}` : violation.message;
+          }
+        }
+        if (Object.keys(mapped).length > 0) {
+          setFieldErrors(mapped);
+          return;
+        }
+      }
       if (cause instanceof ApiError) {
         if (cause.status === 429) {
           setError(
@@ -128,7 +149,11 @@ export default function InvitationAcceptCard() {
           <div className="mt-4 grid gap-3">
             {mode === "new" ? (
               <>
-                <FormField id="invitation-name" label={t("invitation.fullName")}>
+                <FormField
+                  id="invitation-name"
+                  label={t("invitation.fullName")}
+                  error={fieldErrors["invitation-name"]}
+                >
                   <Input
                     id="invitation-name"
                     value={fullName}
@@ -140,6 +165,7 @@ export default function InvitationAcceptCard() {
                   id="invitation-password"
                   label={t("invitation.password")}
                   hint={t("register.passwordHint")}
+                  error={fieldErrors["invitation-password"]}
                 >
                   <span className="relative block">
                     <Input

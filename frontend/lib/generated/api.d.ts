@@ -3088,14 +3088,23 @@ export interface components {
             code?: string;
             /** Format: date-time */
             timestamp?: string;
-            /** @description Field-level validation errors (WP-29). Present when a request failed validation; omitted for non-validation failures. */
-            errors?: {
-                /** @description Request property path that failed validation. */
-                field: string;
-                message: string;
-                /** @example AWAP-COMMON-0002 */
-                code?: string;
-            }[];
+            /** @description Field-level validation errors (issue #428). Present when a request failed validation; omitted for non-validation failures. Sorted by field name and capped at 50 entries; the rejected value is never echoed. */
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        /** @description One field-level validation failure. `field` is the request property path, `message` is the static constraint message, and `code` is the bean-validation constraint simple name (for example `Size`). */
+        ApiFieldError: {
+            /**
+             * @description Request property path that failed validation.
+             * @example comment
+             */
+            field: string;
+            /** @example comment must be at most 2000 characters */
+            message: string;
+            /**
+             * @description Bean-validation constraint simple name (`Size`, `NotBlank`, ...), or the AWAP error code when the violation came from a business rule.
+             * @example Size
+             */
+            code?: string;
         };
         MessageResponse: {
             message?: string;

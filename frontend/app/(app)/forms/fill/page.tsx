@@ -7,6 +7,7 @@ import FormRenderer from "../../../../components/forms/FormRenderer";
 import { ErrorState, LoadingState } from "../../../../components/ui/QueryState";
 import {
   errorStatus,
+  fieldErrorsOf,
   type DocumentVersionDto,
   type FormSubmissionFileDto,
 } from "../../../../lib/api";
@@ -181,7 +182,21 @@ export default function FillFormPage() {
             clearFillValues(window.sessionStorage, formId);
           }
         },
-        onError: (error) => setMessage(mapSubmitError(error)),
+        onError: (error) => {
+          // Issue #428: a 400 carries the failing fields, so they are highlighted instead of
+          // collapsing the whole rejection into one prose message.
+          const serverIssues = fieldErrorsOf(error).map((entry) => ({
+            fieldId: entry.field.split(".").pop() ?? entry.field,
+            message: entry.message,
+          }));
+          if (serverIssues.length > 0) {
+            setErrors(serverIssues);
+            setFocusRequests((count) => count + 1);
+            setMessage(mapSubmitError(error));
+            return;
+          }
+          setMessage(mapSubmitError(error));
+        },
       },
     );
   }

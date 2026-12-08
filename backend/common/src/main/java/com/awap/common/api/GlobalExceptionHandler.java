@@ -1,6 +1,8 @@
 package com.awap.common.api;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
 import java.net.URI;
 import java.time.Instant;
 import java.util.Comparator;
@@ -21,6 +23,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class GlobalExceptionHandler {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+  /** Upper bound on the reported field errors so a pathological payload cannot flood a response. */
+  private static final int MAX_FIELD_ERRORS = 50;
 
   /** Rate limits always answer with the {@code Retry-After} hint (issue #424). */
   @ExceptionHandler(RateLimitedException.class)
@@ -69,18 +74,66 @@ public class GlobalExceptionHandler {
                 error ->
                     new ProblemDetails.FieldViolation(
                         error.getField(),
-                        error.getDefaultMessage(),
-                        ErrorCode.VALIDATION_FAILED.code()))
+                        messageOf(error.getDefaultMessage()),
+                        error.getCode() == null
+                            ? ErrorCode.VALIDATION_FAILED.code()
+                            : error.getCode()))
             .sorted(fieldViolationComparator())
+            .limit(MAX_FIELD_ERRORS)
             .toList();
     ProblemDetails body =
         build(
             ErrorCode.VALIDATION_FAILED,
             HttpStatus.BAD_REQUEST,
-            "One or more request fields are invalid.",
+            validationDetail(distinctFields(errors)),
             request.getRequestURI(),
             errors);
     return ResponseEntity.badRequest().contentType(MediaType.APPLICATION_PROBLEM_JSON).body(body);
+  }
+
+  /**
+   * Maps method-level bean validation ({@code @Validated} controllers) to the same problem shape.
+   *
+   * <p>Without this handler a {@link ConstraintViolationException} fell through to the generic 500
+   * handler, so a client could not tell a validation failure from a server fault (issue #428).
+   */
+  @ExceptionHandler(ConstraintViolationException.class)
+  public ResponseEntity<ProblemDetails> handleConstraintViolation(
+      ConstraintViolationException ex, HttpServletRequest request) {
+    List<ProblemDetails.FieldViolation> errors =
+        ex.getConstraintViolations().stream()
+            .map(GlobalExceptionHandler::toFieldViolation)
+            .sorted(fieldViolationComparator())
+            .limit(MAX_FIELD_ERRORS)
+            .toList();
+    ProblemDetails body =
+        build(
+            ErrorCode.VALIDATION_FAILED,
+            HttpStatus.BAD_REQUEST,
+            validationDetail(distinctFields(errors)),
+            request.getRequestURI(),
+            errors);
+    return ResponseEntity.badRequest().contentType(MediaType.APPLICATION_PROBLEM_JSON).body(body);
+  }
+
+  private static ProblemDetails.FieldViolation toFieldViolation(ConstraintViolation<?> violation) {
+    return new ProblemDetails.FieldViolation(
+        violation.getPropertyPath().toString(),
+        messageOf(violation.getMessage()),
+        violation.getConstraintDescriptor().getAnnotation().annotationType().getSimpleName());
+  }
+
+  private static String messageOf(String message) {
+    return message == null || message.isBlank() ? "Invalid value." : message;
+  }
+
+  /** Human-readable count kept language-free; the rejected values are never echoed. */
+  private static String validationDetail(long count) {
+    return count == 1 ? "1 field is invalid." : count + " fields are invalid.";
+  }
+
+  private static long distinctFields(List<ProblemDetails.FieldViolation> errors) {
+    return errors.stream().map(ProblemDetails.FieldViolation::field).distinct().count();
   }
 
   private static Comparator<ProblemDetails.FieldViolation> fieldViolationComparator() {

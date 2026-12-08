@@ -9,7 +9,12 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import type { TaskActionKind, TaskActivityDto, TaskDto } from "../../lib/api";
+import {
+  fieldErrorText,
+  type TaskActionKind,
+  type TaskActivityDto,
+  type TaskDto,
+} from "../../lib/api";
 import {
   useAddTaskComment,
   useAttachTaskFile,
@@ -97,6 +102,7 @@ const TaskWorkItem = forwardRef<TaskWorkItemHandle, TaskWorkItemProps>(function 
   const [newComment, setNewComment] = useState("");
   const [attachmentFileId, setAttachmentFileId] = useState("");
   const [collaborationError, setCollaborationError] = useState<string | null>(null);
+  const [commentFieldError, setCommentFieldError] = useState<string | undefined>(undefined);
   const [assignee, setAssignee] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingAction | null>(null);
@@ -464,17 +470,28 @@ const TaskWorkItem = forwardRef<TaskWorkItemHandle, TaskWorkItemProps>(function 
         onSubmit={(event) => {
           event.preventDefault();
           setCollaborationError(null);
+          setCommentFieldError(undefined);
           if (newComment.trim() === "") {
             setCollaborationError("A comment cannot be empty.");
             return;
           }
           addComment.mutate(newComment.trim(), {
-            onSuccess: () => setNewComment(""),
-            onError: () => setCollaborationError("The comment could not be posted."),
+            onSuccess: () => {
+              setNewComment("");
+              setCommentFieldError(undefined);
+            },
+            onError: (cause) => {
+              const fieldMessage = fieldErrorText(cause, "comment");
+              if (fieldMessage) {
+                setCommentFieldError(fieldMessage);
+              } else {
+                setCollaborationError("The comment could not be posted.");
+              }
+            },
           });
         }}
       >
-        <FormField id="task-new-comment" label="Add a comment">
+        <FormField id="task-new-comment" label="Add a comment" error={commentFieldError}>
           <Textarea
             id="task-new-comment"
             value={newComment}
