@@ -73,11 +73,21 @@ public class ScriptNodeService {
       return new ScriptResult(
           result.rendered(), result.value() == null ? "null" : typeName(result.value()));
     } catch (ScriptSandboxException ex) {
-      String outcome = ex.isTimeout() ? "TIMEOUT" : "FAILED";
+      String outcome = ex.isTimeout() ? "TIMEOUT" : ex.isRejected() ? "REJECTED" : "FAILED";
       meterRegistry
-          .counter("awap.script.executions", "outcome", ex.isTimeout() ? "timeout" : "failed")
+          .counter(
+              "awap.script.executions",
+              "outcome",
+              ex.isTimeout() ? "timeout" : ex.isRejected() ? "rejected" : "failed")
           .increment();
       audit(tenantId, instanceId, nodeId, script, outcome, ex.getMessage());
+      if (ex.isRejected()) {
+        // Capacity is a transient condition, not a client mistake: 503 with a documented code.
+        throw new AwapException(
+            ErrorCode.SCRIPT_SANDBOX_SATURATED,
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "SCRIPT node failed: " + ex.getMessage());
+      }
       throw new AwapException(
           ErrorCode.VALIDATION_FAILED,
           ex.isTimeout() ? HttpStatus.REQUEST_TIMEOUT : HttpStatus.BAD_REQUEST,

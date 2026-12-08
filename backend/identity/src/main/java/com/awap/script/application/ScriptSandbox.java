@@ -1,6 +1,9 @@
 package com.awap.script.application;
 
 import com.awap.script.domain.ScriptSandboxException;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -10,8 +13,10 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -38,25 +43,99 @@ public class ScriptSandbox {
   private final int maxOutputChars;
   private final ExecutorService executor;
   private final long testDelayMs;
+  private final Semaphore permits;
+  private final MeterRegistry meterRegistry;
+  private final Timer durationTimer;
 
   @Autowired
   public ScriptSandbox(
       @Value("${awap.script.timeout-ms:10000}") long timeoutMs,
-      @Value("${awap.script.max-output-chars:8192}") int maxOutputChars) {
-    this(timeoutMs, maxOutputChars, Executors.newVirtualThreadPerTaskExecutor(), 0);
+      @Value("${awap.script.max-output-chars:8192}") int maxOutputChars,
+      @Value("${awap.script.max-concurrent:32}") int maxConcurrent,
+      MeterRegistry meterRegistry) {
+    this(
+        timeoutMs,
+        maxOutputChars,
+        Executors.newVirtualThreadPerTaskExecutor(),
+        0,
+        maxConcurrent,
+        meterRegistry);
   }
 
   /** Visible for tests so the timeout/output-cap seams can be exercised deterministically. */
   public ScriptSandbox(
       long timeoutMs, int maxOutputChars, ExecutorService executor, long testDelayMs) {
+    this(
+        timeoutMs,
+        maxOutputChars,
+        executor,
+        testDelayMs,
+        Integer.MAX_VALUE,
+        new SimpleMeterRegistry());
+  }
+
+  /** Full constructor: bounded concurrency plus the registry that owns the sandbox metrics. */
+  public ScriptSandbox(
+      long timeoutMs,
+      int maxOutputChars,
+      ExecutorService executor,
+      long testDelayMs,
+      int maxConcurrent,
+      MeterRegistry meterRegistry) {
     this.timeoutMs = Math.max(1, timeoutMs);
     this.maxOutputChars = Math.max(1, maxOutputChars);
     this.executor = executor;
     this.testDelayMs = Math.max(0, testDelayMs);
+    this.permits = new Semaphore(Math.max(1, maxConcurrent));
+    this.meterRegistry = meterRegistry;
+    // Percentile buckets make the p95 alert (`awap_script_duration_seconds_bucket`) usable.
+    this.durationTimer =
+        Timer.builder("awap.script.duration").publishPercentileHistogram().register(meterRegistry);
   }
 
-  /** Evaluates the script against the context with a hard timeout. */
+  /**
+   * Evaluates the script against the context with a hard timeout.
+   *
+   * <p>Every attempt is counted by outcome, timed, and bounded by the concurrency semaphore, so a
+   * burst cannot create an unbounded number of parser threads (issue 430).
+   */
   public Result evaluate(String script, Map<String, Object> context) {
+    long startedNanos = System.nanoTime();
+    String outcome = "failed";
+    if (Thread.currentThread().isInterrupted()) {
+      record("interrupted", startedNanos);
+      throw new ScriptSandboxException(
+          "Script execution was interrupted.", ScriptSandboxException.Kind.INTERRUPTED);
+    }
+    if (!permits.tryAcquire()) {
+      record("rejected", startedNanos);
+      throw new ScriptSandboxException(
+          "The script sandbox is at capacity; retry later.", ScriptSandboxException.Kind.REJECTED);
+    }
+    try {
+      Result result = doEvaluate(script, context);
+      outcome = "success";
+      return result;
+    } catch (ScriptSandboxException ex) {
+      outcome =
+          switch (ex.kind()) {
+            case TIMEOUT -> "timeout";
+            case INTERRUPTED -> "interrupted";
+            default -> "failed";
+          };
+      throw ex;
+    } finally {
+      permits.release();
+      record(outcome, startedNanos);
+    }
+  }
+
+  private void record(String outcome, long startedNanos) {
+    meterRegistry.counter("awap.script.evaluations", "outcome", outcome).increment();
+    durationTimer.record(System.nanoTime() - startedNanos, TimeUnit.NANOSECONDS);
+  }
+
+  private Result doEvaluate(String script, Map<String, Object> context) {
     if (script == null || script.isBlank()) {
       throw new ScriptSandboxException("Script must not be empty.");
     }
@@ -64,13 +143,22 @@ public class ScriptSandbox {
       throw new ScriptSandboxException("Script exceeds " + MAX_SCRIPT_CHARS + " characters.");
     }
     validateContext(context);
+    AtomicBoolean timedOut = new AtomicBoolean();
     Future<Object> future =
         executor.submit(
             () -> {
-              if (testDelayMs > 0) {
-                Thread.sleep(testDelayMs);
+              try {
+                if (testDelayMs > 0) {
+                  Thread.sleep(testDelayMs);
+                }
+                return new Parser(script, context == null ? Map.of() : context).parse();
+              } finally {
+                // The worker finished after the caller had already given up: it ignored the
+                // interrupt, so it is a leak and must be visible (issue 430).
+                if (timedOut.get()) {
+                  meterRegistry.counter("awap.script.abandoned").increment();
+                }
               }
-              return new Parser(script, context == null ? Map.of() : context).parse();
             });
     try {
       Object value = future.get(timeoutMs, TimeUnit.MILLISECONDS);
@@ -88,11 +176,16 @@ public class ScriptSandbox {
       }
       return new Result(value, rendered);
     } catch (TimeoutException ex) {
+      timedOut.set(true);
       future.cancel(true);
-      throw new ScriptSandboxException("Script timed out after " + timeoutMs + "ms.", true);
+      throw new ScriptSandboxException(
+          "Script timed out after " + timeoutMs + "ms.", ScriptSandboxException.Kind.TIMEOUT);
     } catch (InterruptedException ex) {
+      timedOut.set(true);
+      future.cancel(true);
       Thread.currentThread().interrupt();
-      throw new ScriptSandboxException("Script execution was interrupted.", true);
+      throw new ScriptSandboxException(
+          "Script execution was interrupted.", ScriptSandboxException.Kind.INTERRUPTED);
     } catch (ExecutionException ex) {
       if (ex.getCause() instanceof ScriptSandboxException sandbox) {
         throw sandbox;
@@ -139,6 +232,18 @@ public class ScriptSandbox {
   /** Sandboxed value plus its string rendering. */
   public record Result(Object value, String rendered) {}
 
+  /**
+   * Cooperative cancellation. {@code Future.cancel(true)} only sets the worker's interrupt flag;
+   * the recursive-descent loop must observe it, otherwise a timed-out script keeps burning CPU
+   * (issue 430). Package-private so the check itself is testable without a race.
+   */
+  static void checkInterrupted() {
+    if (Thread.currentThread().isInterrupted()) {
+      throw new ScriptSandboxException(
+          "Script execution was interrupted.", ScriptSandboxException.Kind.INTERRUPTED);
+    }
+  }
+
   /** Recursive-descent parser/evaluator; every unsupported construct is rejected. */
   private static final class Parser {
 
@@ -162,6 +267,7 @@ public class ScriptSandbox {
     }
 
     private Object parseOr() {
+      checkInterrupted();
       Object left = parseAnd();
       while (matchWord("or")) {
         left = truthy(left) || truthy(parseAnd());
@@ -170,6 +276,7 @@ public class ScriptSandbox {
     }
 
     private Object parseAnd() {
+      checkInterrupted();
       Object left = parseComparison();
       while (matchWord("and")) {
         left = truthy(left) && truthy(parseComparison());
@@ -189,8 +296,10 @@ public class ScriptSandbox {
     }
 
     private Object parseAdditive() {
+      checkInterrupted();
       Object left = parseMultiplicative();
       while (true) {
+        checkInterrupted();
         if (match("+")) {
           left = add(left, parseMultiplicative());
         } else if (match("-")) {
@@ -202,8 +311,10 @@ public class ScriptSandbox {
     }
 
     private Object parseMultiplicative() {
+      checkInterrupted();
       Object left = parseUnary();
       while (true) {
+        checkInterrupted();
         if (match("*")) {
           left = arithmetic("*", left, parseUnary());
         } else if (match("/")) {

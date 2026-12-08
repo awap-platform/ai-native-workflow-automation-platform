@@ -130,6 +130,18 @@
       "source": "NodeExecutionWatchdog (awap.node.timeout.abandoned gauge)"
     },
     {
+      "name": "awap_script_evaluations_total",
+      "source": "ScriptSandbox (awap.script.evaluations counter, tagged by outcome)"
+    },
+    {
+      "name": "awap_script_duration_seconds",
+      "source": "ScriptSandbox (awap.script.duration timer)"
+    },
+    {
+      "name": "awap_script_abandoned_total",
+      "source": "ScriptSandbox (awap.script.abandoned counter)"
+    },
+    {
       "name": "awap_replay_divergences_total",
       "source": "ReplayMetrics (awap.replay.divergences counter)"
     },
