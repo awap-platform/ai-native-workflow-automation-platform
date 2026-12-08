@@ -42,10 +42,15 @@ for (const screen of SCREENS) {
     page,
   }) => {
     const consoleErrors: string[] = [];
+    const apiLogs: string[] = [];
     const pageErrors: string[] = [];
     page.on("console", (message) => {
       if (message.type() === "error") {
         consoleErrors.push(message.text());
+      }
+      // Issue 429: the API client must not print its endpoint map in a production build.
+      if (message.type() === "log" && message.text().startsWith("[api]")) {
+        apiLogs.push(message.text());
       }
     });
     page.on("pageerror", (error) => {
@@ -77,6 +82,10 @@ for (const screen of SCREENS) {
     expect(
       consoleErrors,
       `console errors on ${screen.path}: ${consoleErrors.join("\n")}`,
+    ).toEqual([]);
+    expect(
+      apiLogs,
+      `production API console logs on ${screen.path}: ${apiLogs.join("\n")}`,
     ).toEqual([]);
   });
 }

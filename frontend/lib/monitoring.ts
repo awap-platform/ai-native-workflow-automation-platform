@@ -168,3 +168,152 @@ export function createVitalSender(
     }
   };
 }
+
+/* -------------------------------------------------------------------------- */
+/* API call telemetry                                                          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Structured, redacted API telemetry (issue 429).
+ *
+ * Production builds no longer print every API call to the browser console: they emit one
+ * structured event instead, through the same monitoring module that owns the RUM envelope.
+ * Failures are always reported, slow calls are always reported, and successful calls are
+ * sampled, so a release keeps a signal without leaking the endpoint map or flooding the
+ * pipeline. The event carries metadata only - never a request or response body.
+ */
+export const API_TELEMETRY_SCHEMA_VERSION = 1 as const;
+
+/** Successful calls are sampled at this rate; failures and slow calls are not sampled. */
+export const API_SUCCESS_SAMPLE_RATE = 0.01;
+
+/** A call at or above this duration is reported regardless of its status. */
+export const API_SLOW_CALL_MS = 1_000;
+
+/** One observed API call, before sampling and redaction. */
+export interface ApiCallSample {
+  method: string;
+  /** Request path; the query string is dropped by `sanitizeRoute`. */
+  path: string;
+  status: number;
+  durationMs: number;
+  correlationId?: string | undefined;
+}
+
+/** The redacted, stable envelope emitted for a sampled call. */
+export interface ApiCallEvent {
+  schemaVersion: typeof API_TELEMETRY_SCHEMA_VERSION;
+  kind: "api-call";
+  method: string;
+  route: string;
+  status: number;
+  durationMs: number;
+  correlationId: string | null;
+  recordedAt: string;
+}
+
+export const API_TELEMETRY_EVENT = "awap:api-telemetry";
+
+/** Builds the canonical envelope; no body, header or identifier survives redaction. */
+export function buildApiCallEvent(sample: ApiCallSample, now: Date = new Date()): ApiCallEvent {
+  return {
+    schemaVersion: API_TELEMETRY_SCHEMA_VERSION,
+    kind: "api-call",
+    method: sample.method.toUpperCase(),
+    route: sanitizeRoute(sample.path),
+    status: sample.status,
+    durationMs: Math.max(0, Math.round(sample.durationMs)),
+    correlationId: sample.correlationId ?? null,
+    recordedAt: now.toISOString(),
+  };
+}
+
+/** Validates an event a host or an ingest route received. */
+export function isApiCallEvent(value: unknown): value is ApiCallEvent {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const candidate = value as Record<string, unknown>;
+  return (
+    candidate.schemaVersion === API_TELEMETRY_SCHEMA_VERSION &&
+    candidate.kind === "api-call" &&
+    typeof candidate.method === "string" &&
+    typeof candidate.route === "string" &&
+    candidate.route.startsWith("/") &&
+    typeof candidate.status === "number" &&
+    typeof candidate.durationMs === "number" &&
+    typeof candidate.recordedAt === "string"
+  );
+}
+
+export interface ApiTelemetryOptions {
+  /** Rate applied to successful, fast calls. */
+  sampleRate?: number;
+  /** Duration at or above which a call is always reported. */
+  slowMs?: number;
+  /** Randomness seam for tests. */
+  random?: () => number;
+  now?: () => Date;
+  /** Sink seam; the default dispatches a same-window DOM event. */
+  sink?: (event: ApiCallEvent) => void;
+}
+
+function dispatchApiCallEvent(event: ApiCallEvent): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  window.dispatchEvent(new CustomEvent(API_TELEMETRY_EVENT, { detail: event }));
+}
+
+/**
+ * Creates the sampler. A call is reported when it failed (`status >= 400`, or `0` for an
+ * aborted request), when it was slow, or when the success sample draws under `sampleRate`.
+ */
+export function createApiTelemetry(
+  options: ApiTelemetryOptions = {},
+): (sample: ApiCallSample) => boolean {
+  const sampleRate = options.sampleRate ?? API_SUCCESS_SAMPLE_RATE;
+  const slowMs = options.slowMs ?? API_SLOW_CALL_MS;
+  const random = options.random ?? Math.random;
+  const now = options.now ?? (() => new Date());
+  const sink = options.sink ?? dispatchApiCallEvent;
+
+  return (sample) => {
+    const failed = sample.status === 0 || sample.status >= 400;
+    const slow = sample.durationMs >= slowMs;
+    if (!failed && !slow && random() >= sampleRate) {
+      return false;
+    }
+    const event = buildApiCallEvent(sample, now());
+    try {
+      sink(event);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+}
+
+/** True when the local debug console line should be printed. */
+export function apiDebugEnabled(): boolean {
+  if (process.env.NODE_ENV === "production") {
+    return process.env.NEXT_PUBLIC_API_DEBUG === "1";
+  }
+  return true;
+}
+
+const recordApiCallSample = createApiTelemetry();
+
+/**
+ * Records one API call: a console line only in development (or with
+ * `NEXT_PUBLIC_API_DEBUG=1`), plus the redacted telemetry event.
+ */
+export function recordApiCall(sample: ApiCallSample): void {
+  if (apiDebugEnabled()) {
+    const path = sample.path.split("?")[0] ?? sample.path;
+    console.log(
+      `[api] ${sample.method} ${path} -> ${sample.status} (${Math.round(sample.durationMs)}ms)`,
+    );
+  }
+  recordApiCallSample(sample);
+}

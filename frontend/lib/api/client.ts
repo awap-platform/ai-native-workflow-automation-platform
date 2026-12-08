@@ -1,4 +1,5 @@
 import { clearSessionExpiry, setSessionExpiry } from "../auth";
+import { recordApiCall } from "../monitoring";
 import { safeReturnTo } from "../redirect";
 import { recordServerClock } from "../serverClock";
 import type { TokenDto } from "./types";
@@ -27,7 +28,7 @@ export async function csrfHeaders(): Promise<Record<string, string>> {
     const response = await fetch(`${apiBase()}/api/v1/auth/csrf`, {
       credentials: "include",
     });
-    logApi("GET", "/api/v1/auth/csrf", response.status, started);
+    logApi("GET", "/api/v1/auth/csrf", response.status, started, correlationHeader(response));
     token = csrfToken();
   }
   return token ? { "X-XSRF-TOKEN": token } : {};
@@ -43,11 +44,25 @@ export function activeTenantId(): string | null {
   return value ? decodeURIComponent(value) : null;
 }
 
-/** Logs an API call to the browser console for local diagnostics. */
-export function logApi(method: string, path: string, status: number, started: number): void {
-  console.log(
-    `[api] ${method} ${path} -> ${status} (${Math.round(performance.now() - started)}ms)`,
-  );
+/**
+ * Records one API call. A console line is printed only in development or with
+ * `NEXT_PUBLIC_API_DEBUG=1`; a production build emits redacted telemetry through
+ * `lib/monitoring.ts`, so the endpoint map never reaches devtools (issue 429).
+ */
+export function logApi(
+  method: string,
+  path: string,
+  status: number,
+  started: number,
+  correlationId?: string,
+): void {
+  recordApiCall({
+    method,
+    path,
+    status,
+    durationMs: performance.now() - started,
+    correlationId,
+  });
 }
 
 /** One field-level validation failure returned in an RFC 7807 problem document. */
@@ -309,7 +324,7 @@ async function apiRequest<T>(
     ...(signal === undefined ? {} : { signal }),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  logApi(method, path, response.status, started);
+  logApi(method, path, response.status, started, correlationHeader(response));
   recordServerClock(response);
 
   if (response.status === 401 && !retried && (await refreshSession())) {
