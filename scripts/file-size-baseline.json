@@ -1,0 +1,186 @@
+{
+  "description": "Files over the size budget. Every entry names the refactor work package that owns it; an entry may only shrink. Regenerate with --write-baseline, never by hand.",
+  "thresholds": {
+    "java": 500,
+    "typescript": 400,
+    "python": 500,
+    "sql": 300
+  },
+  "entries": [
+    {
+      "path": "ai-layer/app/copilot/agent.py",
+      "lines": 1275,
+      "issue": "WP-35"
+    },
+    {
+      "path": "frontend/app/(app)/workflows/designer/page.tsx",
+      "lines": 1026,
+      "issue": "WP-13"
+    },
+    {
+      "path": "frontend/e2e/a11yFixtures.ts",
+      "lines": 991,
+      "issue": "WP-13"
+    },
+    {
+      "path": "frontend/lib/forms/schema.ts",
+      "lines": 905,
+      "issue": "WP-13"
+    },
+    {
+      "path": "backend/identity/src/test/java/com/awap/engine/application/SagaServiceTest.java",
+      "lines": 820,
+      "issue": "WP-11"
+    },
+    {
+      "path": "frontend/lib/hooks/useCopilot.ts",
+      "lines": 759,
+      "issue": "WP-13"
+    },
+    {
+      "path": "backend/identity/src/main/java/com/awap/workflow/application/BpmnXmlService.java",
+      "lines": 741,
+      "issue": "WP-11"
+    },
+    {
+      "path": "ai-layer/eval/evaluate.py",
+      "lines": 664,
+      "issue": "WP-35"
+    },
+    {
+      "path": "backend/identity/src/main/java/com/awap/form/application/FormService.java",
+      "lines": 631,
+      "issue": "WP-11"
+    },
+    {
+      "path": "ai-layer/eval/live_eval.py",
+      "lines": 629,
+      "issue": "WP-35"
+    },
+    {
+      "path": "backend/identity/src/main/java/com/awap/engine/application/SagaService.java",
+      "lines": 629,
+      "issue": "WP-11"
+    },
+    {
+      "path": "backend/identity/src/test/java/com/awap/engine/application/WorkflowEngineServiceTest.java",
+      "lines": 613,
+      "issue": "WP-11"
+    },
+    {
+      "path": "frontend/components/ui/overlays.tsx",
+      "lines": 606,
+      "issue": "WP-13"
+    },
+    {
+      "path": "frontend/components/tasks/TaskWorkItem.tsx",
+      "lines": 591,
+      "issue": "WP-13"
+    },
+    {
+      "path": "backend/identity/src/main/java/com/awap/identity/application/AdminConsoleService.java",
+      "lines": 584,
+      "issue": "WP-11"
+    },
+    {
+      "path": "frontend/e2e/workflow-designer-phase5.spec.ts",
+      "lines": 569,
+      "issue": "WP-13"
+    },
+    {
+      "path": "frontend/lib/hooks/resources.ts",
+      "lines": 555,
+      "issue": "WP-13"
+    },
+    {
+      "path": "backend/identity/src/test/java/com/awap/identity/application/AdminConsoleServiceTest.java",
+      "lines": 547,
+      "issue": "WP-11"
+    },
+    {
+      "path": "frontend/lib/workflowDesigner.ts",
+      "lines": 546,
+      "issue": "WP-13"
+    },
+    {
+      "path": "backend/identity/src/main/java/com/awap/workflow/application/WorkflowDefinitionService.java",
+      "lines": 542,
+      "issue": "WP-11"
+    },
+    {
+      "path": "backend/identity/src/main/java/com/awap/ai/interfaces/api/InternalAiToolController.java",
+      "lines": 526,
+      "issue": "WP-11"
+    },
+    {
+      "path": "backend/identity/src/main/java/com/awap/script/application/ScriptSandbox.java",
+      "lines": 521,
+      "issue": "WP-11"
+    },
+    {
+      "path": "backend/identity/src/test/java/com/awap/workflow/application/BpmnXmlServiceTest.java",
+      "lines": 514,
+      "issue": "WP-11"
+    },
+    {
+      "path": "backend/identity/src/main/java/com/awap/notification/application/NotificationService.java",
+      "lines": 509,
+      "issue": "WP-11"
+    },
+    {
+      "path": "backend/identity/src/test/java/com/awap/ai/interfaces/api/InternalAiToolControllerTest.java",
+      "lines": 505,
+      "issue": "WP-11"
+    },
+    {
+      "path": "frontend/app/(app)/analytics/page.tsx",
+      "lines": 501,
+      "issue": "WP-13"
+    },
+    {
+      "path": "frontend/e2e/combined-automation-live.spec.ts",
+      "lines": 501,
+      "issue": "WP-13"
+    },
+    {
+      "path": "frontend/e2e/phase-7-documents-notifications.spec.ts",
+      "lines": 489,
+      "issue": "WP-13"
+    },
+    {
+      "path": "frontend/components/auth/RegisterWizard.tsx",
+      "lines": 488,
+      "issue": "WP-13"
+    },
+    {
+      "path": "frontend/components/notifications/NotificationTemplateEditor.tsx",
+      "lines": 480,
+      "issue": "WP-13"
+    },
+    {
+      "path": "frontend/components/instances/InstanceDetail.tsx",
+      "lines": 453,
+      "issue": "WP-13"
+    },
+    {
+      "path": "frontend/app/(app)/design-system/page.tsx",
+      "lines": 428,
+      "issue": "WP-13"
+    },
+    {
+      "path": "frontend/lib/copilot.ts",
+      "lines": 422,
+      "issue": "WP-13"
+    },
+    {
+      "path": "frontend/app/(app)/forms/builder/page.tsx",
+      "lines": 413,
+      "issue": "WP-13"
+    },
+    {
+      "path": "frontend/lib/__tests__/workflowDesigner.test.ts",
+      "lines": 409,
+      "issue": "WP-13"
+    }
+  ]
+}

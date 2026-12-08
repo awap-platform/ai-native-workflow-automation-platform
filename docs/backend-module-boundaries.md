@@ -149,3 +149,19 @@ This is a ratchet, not an approval:
      calling module;
    - move shared identity primitives (for example `Role`) into `common`;
    - delete each baseline entry as soon as its cycle is broken.
+
+## File size budget (issue 432)
+
+Java files are capped at 500 non-blank, non-comment lines (TypeScript/TSX 400, Python 500,
+SQL migrations 300). The ratchet lives in
+[`scripts/check-file-size.mjs`](../scripts/check-file-size.mjs) with the current debt in
+[`scripts/file-size-baseline.json`](../scripts/file-size-baseline.json):
+
+1. A **new** oversized file fails `--check`.
+2. A baselined file may only shrink; growing it by one line fails.
+3. Every entry names the refactor work package that owns it (`WP-11` backend, `WP-13`
+   frontend, `WP-35` AI layer); a stale entry fails and must be removed with
+   `--write-baseline`.
+
+The budgets are a signal, not a goal: splitting a file artificially to satisfy the guard is
+not a refactor.
