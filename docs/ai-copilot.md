@@ -462,6 +462,19 @@ Prompt files are immutable, versioned, hashed and gated by CI. See
 `prompt_key`, `prompt_version` and `prompt_hash`; the `audit_decision` tool receives the same
 metadata, so a decision can be traced back to the exact immutable prompt file.
 
+### Prompt locale policy (issue 433)
+
+- The supported locales are single-sourced in `ai-layer/app/prompts/locales.json` (`["en", "tr"]`).
+- The English base file keeps the immutable `<key>-v<version>.md` name; a translation is
+  `<key>-v<version>.<locale>.md` (for example `chat-v1.tr.md`), so every version stays hashable and
+  independently reviewable.
+- `scripts/check-prompt-versions.mjs` fails when a key is missing a locale file, a translation
+  changes the `{{placeholder}}` set or the section count, or a file carries an unsupported locale.
+- The request may carry `locale`; `None` means "no preference" and serves English. A blank or
+  unknown value falls back to English and increments
+  `awap_ai_prompt_locale_fallback_total{reason="missing"|"unsupported"}`. Cached answers are keyed
+  by locale, so an English and a Turkish prompt never share a cache entry.
+
 ## Phase 9 SPA experience
 
 The `/copilot` screen adds conversation history (tenant-scoped in browser storage), suggestion

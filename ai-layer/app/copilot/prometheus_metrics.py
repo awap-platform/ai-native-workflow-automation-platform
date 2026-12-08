@@ -38,6 +38,12 @@ STORE_UNAVAILABLE = Counter(
     "awap_ai_llm_store_unavailable_total",
     "LLM calls failed closed because the shared state store was unavailable.",
 )
+PROMPT_LOCALE_FALLBACK = Counter(
+    "awap_ai_prompt_locale_fallback_total",
+    "Prompt loads that fell back to English because the requested locale was"
+    " blank, unknown or missing.",
+    ["reason"],
+)
 OBSERVATIONS = Histogram(
     "awap_ai_copilot_observation_seconds",
     "Copilot observations (latency, queue wait) in seconds, by metric name.",
