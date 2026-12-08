@@ -1052,6 +1052,24 @@ jobs:
             --base /tmp/base-openapi.yaml \
             --current docs/openapi/awap-openapi.yaml
 
+  docs:
+    name: Docs Drift
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Documentation drift gate
+        # Issue 431: capability statuses, implementation/proof links, governance gaps and the
+        # single-sourced version matrix are checked on every PR, alongside the anchor-aware
+        # Markdown link checker.
+        run: |
+          node --test "scripts/test/check-docs-drift.test.mjs"
+          node scripts/check-docs-drift.mjs
+          node scripts/check-doc-links.mjs
+        working-directory: .
+
   observability-static:
     name: Observability Checks
     runs-on: ubuntu-latest

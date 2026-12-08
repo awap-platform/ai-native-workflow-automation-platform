@@ -99,6 +99,9 @@ ALLOWED_UNREQUIRED_CHECKS=(
   # scoped preview of the nightly suite; neither is a merge blocker on its own.
   "Pact Consumer"
   "Backend mutation"
+  # Issue #431: the documentation drift gate runs on every PR and surfaces as a check; making it
+  # a hard merge gate needs a live branch-protection change, which is reviewed separately.
+  "Docs Drift"
 )
 
 # Every executable branch/error path. The node:test suite runs each scenario
