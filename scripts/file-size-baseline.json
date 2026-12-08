@@ -8,11 +8,6 @@
   },
   "entries": [
     {
-      "path": "ai-layer/app/copilot/agent.py",
-      "lines": 1275,
-      "issue": "WP-35"
-    },
-    {
       "path": "frontend/app/(app)/workflows/designer/page.tsx",
       "lines": 1026,
       "issue": "WP-13"
