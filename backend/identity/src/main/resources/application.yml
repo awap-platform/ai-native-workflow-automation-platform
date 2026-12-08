@@ -221,6 +221,11 @@ awap:
       complex-model: ${AI_MODEL_COMPLEX:gpt-4o}
   knowledge:
     index: ${KNOWLEDGE_INDEX:awap-knowledge}
+    retrieval:
+      # Lexical hashed vectors only; validated at startup against the injected vectorizer.
+      provider: ${KNOWLEDGE_RETRIEVAL_PROVIDER:local-hashed-bow}
+    vectorizer:
+      dimensions: ${KNOWLEDGE_VECTORIZER_DIMENSIONS:256}
     opensearch:
       # Shared-kernel knowledge search uses its own client so it does not depend on the analytics
       # module (and cannot create a module cycle).

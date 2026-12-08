@@ -38,7 +38,7 @@ public class KnowledgeIndexProvisioner {
       MeterRegistry meterRegistry,
       @Value("${awap.knowledge.index.shards:1}") int shards,
       @Value("${awap.knowledge.index.replicas:1}") int replicas,
-      @Value("${awap.knowledge.embedding.dimensions:256}") int dimensions) {
+      @Value("${awap.knowledge.vectorizer.dimensions:256}") int dimensions) {
     this.client = client;
     this.meterRegistry = meterRegistry;
     this.shards = shards;

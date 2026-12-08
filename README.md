@@ -215,7 +215,7 @@ fewer than two links. The versioned contract is
 | Permission-checked backend tools + HITL + audit | Implemented | [`tools.py`](ai-layer/app/copilot/tools.py) | [`test_copilot_tools.py`](ai-layer/tests/test_copilot_tools.py) |
 | Versioned prompts and dynamic model routing | Implemented | [`prompts.py`](ai-layer/app/copilot/prompts.py) | [`check-prompt-versions.mjs`](scripts/check-prompt-versions.mjs) |
 | Tenant-scoped knowledge search with chunking | Implemented | [`KnowledgeSearchService`](backend/common/src/main/java/com/awap/common/knowledge/KnowledgeSearchService.java) | [`KnowledgeSecurityMutationTest`](backend/common/src/test/java/com/awap/common/knowledge/KnowledgeSecurityMutationTest.java) |
-| Lexical + hashed hybrid retrieval (no learned embedding model) | Partial | [`LocalHashEmbeddingProvider`](backend/common/src/main/java/com/awap/common/knowledge/LocalHashEmbeddingProvider.java) | [`knowledge-retrieval.md`](docs/knowledge-retrieval.md) |
+| Lexical + hashed hybrid retrieval (no learned embedding model) | Partial | [`HashedBagOfWordsVectorizer`](backend/common/src/main/java/com/awap/common/knowledge/HashedBagOfWordsVectorizer.java) | [`knowledge-retrieval.md`](docs/knowledge-retrieval.md) |
 
 The backend calls the AI layer through the authenticated `/api/v1/copilot/*` proxy when
 `AI_COPILOT_ENABLED=true`. See [`docs/ai-copilot.md`](docs/ai-copilot.md),

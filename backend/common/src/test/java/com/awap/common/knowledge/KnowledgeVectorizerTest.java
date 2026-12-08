@@ -5,16 +5,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.Test;
 
-/** Deterministic embeddings and PII redaction (issue #293). */
-class KnowledgeEmbeddingTest {
+/** Deterministic lexical vectors and PII redaction (issue #435). */
+class KnowledgeVectorizerTest {
 
   @Test
-  void embeddingsAreDeterministicNormalizedAndDimensioned() {
-    LocalHashEmbeddingProvider provider = new LocalHashEmbeddingProvider(64);
+  void vectorsAreDeterministicNormalizedAndDimensioned() {
+    HashedBagOfWordsVectorizer provider = new HashedBagOfWordsVectorizer(64);
 
-    float[] first = provider.embed("Annual leave policy");
-    float[] second = provider.embed("Annual leave policy");
-    float[] different = provider.embed("Expense reimbursement");
+    float[] first = provider.vectorize("Annual leave policy");
+    float[] second = provider.vectorize("Annual leave policy");
+    float[] different = provider.vectorize("Expense reimbursement");
 
     assertThat(first).isEqualTo(second).hasSize(64);
     assertThat(first).isNotEqualTo(different);
@@ -23,30 +23,31 @@ class KnowledgeEmbeddingTest {
       norm += value * value;
     }
     assertThat(Math.sqrt(norm)).isCloseTo(1.0, within(0.0001));
-    assertThat(provider.id()).isEqualTo("local-hash");
+    assertThat(provider.id()).isEqualTo(HashedBagOfWordsVectorizer.ID);
+    assertThat(provider.id()).isEqualTo("local-hashed-bow");
     assertThat(provider.version()).isEqualTo("v1");
     assertThat(provider.dimensions()).isEqualTo(64);
   }
 
   @Test
   void nonTokenTextProducesAZeroVector() {
-    float[] vector = new LocalHashEmbeddingProvider(32).embed("!!!");
+    float[] vector = new HashedBagOfWordsVectorizer(32).vectorize("!!!");
 
     assertThat(vector).containsOnly(0.0f);
   }
 
   @Test
-  void invalidEmbeddingInputAndDimensionsAreRejected() {
-    assertThatThrownBy(() -> new LocalHashEmbeddingProvider(8))
+  void invalidVectorizerInputAndDimensionsAreRejected() {
+    assertThatThrownBy(() -> new HashedBagOfWordsVectorizer(8))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("dimensions");
-    assertThatThrownBy(() -> new LocalHashEmbeddingProvider(5_000))
+    assertThatThrownBy(() -> new HashedBagOfWordsVectorizer(5_000))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("dimensions");
-    assertThatThrownBy(() -> new LocalHashEmbeddingProvider(64).embed(" "))
+    assertThatThrownBy(() -> new HashedBagOfWordsVectorizer(64).vectorize(" "))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("blank");
-    assertThatThrownBy(() -> new LocalHashEmbeddingProvider(64).embed(null))
+    assertThatThrownBy(() -> new HashedBagOfWordsVectorizer(64).vectorize(null))
         .isInstanceOf(IllegalArgumentException.class);
   }
 

@@ -7,16 +7,18 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * Deterministic offline embedding provider (issue #293).
+ * Deterministic lexical vectorizer: a signed hashed bag-of-words projection (issue #435).
  *
- * <p>Tokens are hashed into a fixed number of dimensions with a signed bag-of-words projection and
- * L2-normalized. It is not a semantic model, but it is stable, free, private and lets the hybrid
- * pipeline, vector mapping and evaluation gates run without an external embedding vendor.
+ * <p>Tokens are hashed into a fixed number of dimensions and L2-normalized. It is <b>not</b> a
+ * semantic model: it captures token overlap, not meaning, and hash collisions are uncontrolled. The
+ * name says so, the retrieval documentation says so, and the graded metrics are therefore
+ * lexical-quality metrics. It stays because it is stable, free, private and lets the hybrid
+ * pipeline, mapping and evaluation gates run without an external provider.
  */
 @Component
-public class LocalHashEmbeddingProvider implements EmbeddingProvider {
+public class HashedBagOfWordsVectorizer implements TextVectorizer {
 
-  public static final String ID = "local-hash";
+  public static final String ID = "local-hashed-bow";
   public static final String VERSION = "v1";
   static final int MIN_DIMENSIONS = 16;
   static final int MAX_DIMENSIONS = 4_096;
@@ -24,11 +26,11 @@ public class LocalHashEmbeddingProvider implements EmbeddingProvider {
 
   private final int dimensions;
 
-  public LocalHashEmbeddingProvider(
-      @Value("${awap.knowledge.embedding.dimensions:256}") int dimensions) {
+  public HashedBagOfWordsVectorizer(
+      @Value("${awap.knowledge.vectorizer.dimensions:256}") int dimensions) {
     if (dimensions < MIN_DIMENSIONS || dimensions > MAX_DIMENSIONS) {
       throw new IllegalArgumentException(
-          "Embedding dimensions must be between "
+          "Vectorizer dimensions must be between "
               + MIN_DIMENSIONS
               + " and "
               + MAX_DIMENSIONS
@@ -53,9 +55,9 @@ public class LocalHashEmbeddingProvider implements EmbeddingProvider {
   }
 
   @Override
-  public float[] embed(String text) {
+  public float[] vectorize(String text) {
     if (text == null || text.isBlank()) {
-      throw new IllegalArgumentException("Embedding text must not be blank.");
+      throw new IllegalArgumentException("Vectorizer text must not be blank.");
     }
     float[] vector = new float[dimensions];
     Matcher tokens = TOKEN.matcher(text.toLowerCase(Locale.ROOT));

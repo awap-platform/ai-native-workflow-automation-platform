@@ -8,13 +8,13 @@ import static org.mockito.Mockito.when;
 import com.awap.analytics.domain.AnalyticsAggregate;
 import com.awap.analytics.domain.AnalyticsEventType;
 import com.awap.analytics.infrastructure.AnalyticsAggregateRepository;
+import com.awap.common.knowledge.HashedBagOfWordsVectorizer;
 import com.awap.common.knowledge.KnowledgeChunkingService;
 import com.awap.common.knowledge.KnowledgeIndexProvisioner;
 import com.awap.common.knowledge.KnowledgeOpenSearchClient;
 import com.awap.common.knowledge.KnowledgePiiRedactor;
 import com.awap.common.knowledge.KnowledgeSearchService;
 import com.awap.common.knowledge.KnowledgeSearchService.KnowledgeHit;
-import com.awap.common.knowledge.LocalHashEmbeddingProvider;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.Counter;
@@ -98,7 +98,7 @@ class KnowledgeAnalyticsOpenSearchIntegrationTest {
             MAPPER,
             meters,
             index,
-            new LocalHashEmbeddingProvider(DIMENSIONS),
+            new HashedBagOfWordsVectorizer(DIMENSIONS),
             new KnowledgePiiRedactor());
     // Indexing auto-creates the index with the template mapping and refreshes it. The bounded poll
     // replaces a fragile sleep and proves the mapping accepted the kNN vector field.
