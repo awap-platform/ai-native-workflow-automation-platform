@@ -8,10 +8,14 @@ import static org.mockito.Mockito.verify;
 import com.awap.ai.domain.AutomationAudit;
 import com.awap.ai.infrastructure.AutomationAuditRepository;
 import com.awap.common.api.AwapException;
+import com.awap.common.api.ErrorCode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -94,6 +98,32 @@ class ScriptNodeServiceTest {
         .isInstanceOf(AwapException.class)
         .satisfies(ex -> assertThat(((AwapException) ex).status().value()).isEqualTo(400));
     assertThat(lastAudit().getOutcome()).isEqualTo("FAILED");
+  }
+
+  @Test
+  void sandboxSaturationReturns503WithTheDocumentedCode() throws Exception {
+    ScriptSandbox limited =
+        new ScriptSandbox(
+            2_000, 256, Executors.newVirtualThreadPerTaskExecutor(), 300, 1, registry);
+    ScriptNodeService service = service(true, limited);
+
+    ExecutorService pool = Executors.newSingleThreadExecutor();
+    Future<?> first = pool.submit(() -> limited.evaluate("1 + 1", java.util.Map.of()));
+    Thread.sleep(50);
+    try {
+      assertThatThrownBy(() -> service.execute(tenantId, instanceId, "s1", "1 + 1", "{}"))
+          .isInstanceOf(AwapException.class)
+          .satisfies(
+              ex -> {
+                AwapException awap = (AwapException) ex;
+                assertThat(awap.status().value()).isEqualTo(503);
+                assertThat(awap.errorCode()).isEqualTo(ErrorCode.SCRIPT_SANDBOX_SATURATED);
+              });
+      assertThat(lastAudit().getOutcome()).isEqualTo("REJECTED");
+    } finally {
+      first.get(5, TimeUnit.SECONDS);
+      pool.shutdownNow();
+    }
   }
 
   private AutomationAudit lastAudit() {

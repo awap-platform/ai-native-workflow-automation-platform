@@ -628,6 +628,30 @@ groups:
           description: "Long-running Copilot jobs wait above the 5s queue budget; check runner saturation and provider capacity."
           runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o34--ai-latency-and-async-jobs-issue-290"
 
+  - name: awap-script
+    rules:
+      # A script that finishes after its timeout already fired ignored the interrupt. With the
+      # cooperative interrupt checks in place this should stay at zero; any increase is a leak.
+      - alert: AwapScriptAbandoned
+        expr: increase(awap_script_abandoned_total[10m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Script sandbox abandoned a timed-out evaluation"
+          description: "{{ $value }} script evaluation(s) kept running after the timeout; the parser is not observing interrupts."
+          runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o31--node-timeouts"
+
+      - alert: AwapScriptDurationSlow
+        expr: histogram_quantile(0.95, sum(rate(awap_script_duration_seconds_bucket[10m])) by (le)) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Script evaluation p95 above 500ms"
+          description: "Tenant scripts are spending more than 500ms at p95; inspect awap.script.timeout-ms and the offending tenant script."
+          runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o31--node-timeouts"
+
   - name: awap-expression
     rules:
       # A timed-out SpEL task is interrupted, but the interpreter may not observe the interrupt.

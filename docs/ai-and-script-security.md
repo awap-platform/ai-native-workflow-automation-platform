@@ -154,6 +154,9 @@ preservation.
 | Allowed syntax | numbers, strings, booleans, `ctx.field` reads, `+ - * / %`, comparisons, `and`/`or`/`not`, and the whitelisted functions `len`, `upper`, `lower`, `coalesce`, `abs` |
 | Denied by construction | method calls (`ctx.x.getClass()`), unknown identifiers (`env`, `PATH`, `System`, `Runtime`), imports, any character outside the grammar |
 | Timeout | mandatory `awap.script.timeout-ms` (default 10 000 ms) enforced through a virtual-thread future; timeout → `408` + `TIMEOUT` audit |
+| Cooperative cancellation | the parser checks the worker's interrupt flag in every precedence level and loop, so `Future.cancel(true)` actually stops a recursive-descent evaluation instead of letting it burn CPU |
+| Bounded concurrency | `awap.script.max-concurrent` (default 32) permits; an evaluation beyond the limit is rejected with `503` / `AWAP-COMMON-0008` (transient capacity, not a client error) |
+| Leak observability | a worker that still finishes after its timeout already fired increments `awap_script_abandoned_total`, alerting on any increase in 10 minutes |
 | Size limits | script ≤ 4 000 chars, context ≤ 32 KiB (`awap.script.max-context-chars`), output ≤ 8 192 chars (`awap.script.max-output-chars`) |
 | Secrets | the script only receives the node's `ctx` JSON; environment variables and Spring beans are unreachable |
 | Feature flag | `SCRIPT_NODE_ENABLED=false` by default; the node fails closed when the sandbox bean is absent |
@@ -174,7 +177,10 @@ cannot be rewritten after the fact. Read it per tenant/instance via
 | `awap.ai.budget.utilization` | `state` (`near_limit`/`exhausted`) | Durable ledger warnings |
 | `awap.ai.gateway.fallbacks` | `reason` | Provider fallback use |
 | `awap.ai.tokens` / `awap.ai.cost.micros` | – | Spend tracking |
-| `awap.script.executions` | `outcome` (`success`/`failed`/`timeout`) | Sandbox health |
+| `awap.script.executions` | `outcome` (`success`/`failed`/`timeout`/`rejected`) | Node-level sandbox health |
+| `awap.script.evaluations` | `outcome` (`success`/`failed`/`timeout`/`interrupted`/`rejected`) | Sandbox evaluation outcomes, including cooperative interrupts |
+| `awap.script.duration` | – | Evaluation duration (Prometheus `awap_script_duration_seconds`), p95 alert above 500 ms |
+| `awap.script.abandoned` | – | Timed-out evaluations that finished afterwards (thread/CPU leak signal) |
 
 ## Whitelist-library requirement vs deny-by-construction decision (issue #298)
 
