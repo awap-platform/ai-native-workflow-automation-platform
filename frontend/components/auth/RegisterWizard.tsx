@@ -42,6 +42,18 @@ const STRENGTH_TONE: Record<PasswordStrength, string> = {
   strong: "bg-[var(--awap-success)]",
 };
 
+/**
+ * Maps a server-side field name to the wizard step and control that owns it, so a validation
+ * failure from `ProblemDetails.errors[]` lands under the input that caused it.
+ */
+const SERVER_FIELD_TARGETS: Record<string, { step: number; id: string }> = {
+  slug: { step: 0, id: "register-slug" },
+  name: { step: 0, id: "register-name" },
+  adminFullName: { step: 1, id: "register-admin-name" },
+  adminEmail: { step: 1, id: "register-admin-email" },
+  adminPassword: { step: 2, id: "register-password" },
+};
+
 export default function RegisterWizard() {
   const router = useRouter();
   const { t } = useI18n();
@@ -62,6 +74,7 @@ export default function RegisterWizard() {
   const [pendingVerification, setPendingVerification] = useState(false);
   const [resendState, setResendState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [serverError, setServerError] = useState<string | null>(null);
+  const [serverFieldErrors, setServerFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [passwordPolicy, setPasswordPolicy] =
     useState<PasswordPolicyDto>(DEFAULT_PASSWORD_POLICY);
@@ -135,6 +148,7 @@ export default function RegisterWizard() {
 
   const next = () => {
     setServerError(null);
+    setServerFieldErrors({});
     const problem = validate(step);
     if (problem) {
       setStepError(problem.message);
@@ -148,6 +162,7 @@ export default function RegisterWizard() {
   const back = () => {
     setStepError(null);
     setServerError(null);
+    setServerFieldErrors({});
     setStep((value) => Math.max(value - 1, 0));
   };
 
@@ -184,6 +199,27 @@ export default function RegisterWizard() {
       );
       router.refresh();
     } catch (cause) {
+      if (cause instanceof ApiError && cause.fieldErrors.length > 0) {
+        const mapped: Record<string, string> = {};
+        let target: { step: number; id: string } | undefined;
+        for (const violation of cause.fieldErrors) {
+          const key = violation.field.split(".").pop() ?? violation.field;
+          const destination = SERVER_FIELD_TARGETS[key];
+          if (!destination) {
+            continue;
+          }
+          mapped[destination.id] = mapped[destination.id]
+            ? `${mapped[destination.id]} ${violation.message}`
+            : violation.message;
+          target ??= destination;
+        }
+        if (target) {
+          setServerFieldErrors(mapped);
+          setStep(target.step);
+          focus(target.id);
+          return;
+        }
+      }
       if (cause instanceof ApiError && cause.status === 409) {
         setStep(0);
         setServerError(t("register.slugTaken"));
@@ -283,6 +319,7 @@ export default function RegisterWizard() {
               id="register-slug"
               label={t("auth.tenantSlug")}
               hint={t("register.slugHint")}
+              error={serverFieldErrors["register-slug"]}
             >
               <Input
                 id="register-slug"
@@ -297,7 +334,11 @@ export default function RegisterWizard() {
             <p className="text-sm awap-muted" data-testid="slug-preview">
               {t("register.slugPreview", { slug: slug || "acme" })}
             </p>
-            <FormField id="register-name" label={t("auth.companyName")}>
+            <FormField
+              id="register-name"
+              label={t("auth.companyName")}
+              error={serverFieldErrors["register-name"]}
+            >
               <Input
                 id="register-name"
                 value={name}
@@ -310,7 +351,11 @@ export default function RegisterWizard() {
 
         {step === 1 ? (
           <>
-            <FormField id="register-admin-name" label={t("auth.adminFullName")}>
+            <FormField
+              id="register-admin-name"
+              label={t("auth.adminFullName")}
+              error={serverFieldErrors["register-admin-name"]}
+            >
               <Input
                 id="register-admin-name"
                 value={adminFullName}
@@ -318,7 +363,12 @@ export default function RegisterWizard() {
                 autoComplete="name"
               />
             </FormField>
-            <FormField id="register-admin-email" label={t("auth.adminEmail")} hint={t("register.emailHint")}>
+            <FormField
+              id="register-admin-email"
+              label={t("auth.adminEmail")}
+              hint={t("register.emailHint")}
+              error={serverFieldErrors["register-admin-email"]}
+            >
               <Input
                 id="register-admin-email"
                 type="email"
@@ -338,6 +388,7 @@ export default function RegisterWizard() {
               id="register-password"
               label={t("auth.adminPassword")}
               hint={t("register.passwordHint")}
+              error={serverFieldErrors["register-password"]}
             >
               <span className="relative block">
                 <Input

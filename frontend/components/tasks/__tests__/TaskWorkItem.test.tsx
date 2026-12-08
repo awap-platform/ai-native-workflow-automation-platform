@@ -7,13 +7,14 @@ import TaskWorkItem from "../TaskWorkItem";
 const mutateAsync = jest.fn();
 const reset = jest.fn();
 const deleteCommentMutate = jest.fn();
+const addCommentMutate = jest.fn();
 let mockActivity: TaskActivityDto[] = [];
 
 jest.mock("../../../lib/hooks/resources", () => ({
   useTaskAction: () => ({ mutateAsync, isPending: false, reset }),
   useTaskActivity: () => ({ data: mockActivity, isLoading: false }),
   useTaskAttachments: () => ({ data: [], isLoading: false }),
-  useAddTaskComment: () => ({ mutate: jest.fn(), isPending: false }),
+  useAddTaskComment: () => ({ mutate: addCommentMutate, isPending: false }),
   useAttachTaskFile: () => ({ mutate: jest.fn(), isPending: false }),
   useDeleteTaskComment: () => ({ mutate: deleteCommentMutate, isPending: false }),
 }));
@@ -185,5 +186,33 @@ describe("TaskWorkItem decisions", () => {
     mutate.onError();
 
     expect(await screen.findByText("Only the author can delete this comment.")).toBeInTheDocument();
+  });
+
+  it("renders a server validation message under the comment field as text", async () => {
+    renderItem();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Activity" }));
+    fireEvent.change(screen.getByTestId("task-new-comment"), { target: { value: "a comment" } });
+    fireEvent.click(screen.getByTestId("task-comment-submit"));
+
+    const mutate = addCommentMutate.mock.calls[0][1] as {
+      onError: (error: unknown) => void;
+    };
+    mutate.onError(
+      new ApiError(400, "1 field is invalid.", undefined, undefined, [
+        {
+          field: "comment",
+          message: "<script>alert(1)</script> comment must be at most 2000 characters",
+          code: "Size",
+        },
+      ]),
+    );
+
+    const message = await screen.findByText(
+      "<script>alert(1)</script> comment must be at most 2000 characters",
+    );
+    expect(message.tagName).toBe("P");
+    expect(message.closest("#task-new-comment-error")).not.toBeNull();
+    expect(document.querySelector("script")).toBeNull();
   });
 });
