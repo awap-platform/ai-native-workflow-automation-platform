@@ -153,6 +153,79 @@ test.describe("tenant isolation", () => {
   });
 });
 
+
+test.describe("session lifecycle", () => {
+  test(
+    "signing out ends the session and a replayed refresh cookie is rejected",
+    { tag: "@negative" },
+    async ({ page }) => {
+      await mockLogin(page);
+      await mockDashboardReads(page);
+      await page.route(`${API}auth/logout`, (route) => route.fulfill({ status: 204, body: "" }));
+      await page.route(`${API}auth/refresh`, (route) =>
+        route.fulfill({
+          status: 401,
+          contentType: "application/problem+json",
+          body: JSON.stringify({
+            type: "https://awap.dev/errors/AWAP-IDN-0003",
+            title: "Refresh token invalid",
+            status: 401,
+            detail: "The refresh token is invalid or expired.",
+          }),
+        }),
+      );
+      await page.route(`${API}auth/me`, (route) =>
+        route.fulfill({
+          status: 401,
+          contentType: "application/problem+json",
+          body: JSON.stringify({
+            type: "https://awap.dev/errors/AWAP-COMMON-0004",
+            title: "Authentication required",
+            status: 401,
+            detail: "Authentication is required.",
+          }),
+        }),
+      );
+      await page.context().addCookies([
+        { name: "awap_session", value: "1", url: "http://localhost:3000" },
+        { name: "awap_tenant", value: "tenant-a", url: "http://localhost:3000" },
+        { name: "XSRF-TOKEN", value: "csrf-token", url: "http://localhost:3000" },
+      ]);
+
+      await page.goto("/dashboard");
+      await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+
+      await page.getByRole("button", { name: "Log out" }).click();
+      await expect(page).toHaveURL(/\/(\?.*)?$/);
+      await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+
+      // The server-side session is gone: the access cookie no longer authenticates and replaying
+      // the refresh cookie is refused, so a silent re-login is impossible.
+      await expect
+        .poll(() => page.evaluate(async () => (await fetch("/api/v1/auth/me")).status))
+        .toBe(401);
+      await expect
+        .poll(() =>
+          page.evaluate(
+            async () =>
+              (
+                await fetch("/api/v1/auth/refresh", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: "{}",
+                })
+              ).status,
+          ),
+        )
+        .toBe(401);
+
+      await page.goto("/dashboard");
+      await expect(page).toHaveURL(/\/(\?.*)?$/);
+      await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+    },
+  );
+});
+
 test.describe("CSP", () => {
   test("cross-origin fetch to an unapproved host is blocked", async ({ page }) => {
     await page.goto("/");

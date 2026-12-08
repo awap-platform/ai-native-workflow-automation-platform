@@ -147,3 +147,39 @@ test("runs the Copilot journey from natural language to AI_TASK HITL approval", 
     (metricsBefore.counters["copilot.intent.start_workflow"] ?? 0) + 2,
   );
 });
+
+test(
+  "a client-supplied confirm_high_risk cannot bypass the confirmation step",
+  { tag: "@negative" },
+  async ({ context }) => {
+    test.setTimeout(180_000);
+    const plan = seedPlan(process.env.E2E_SEED_SUFFIX ?? "local");
+    const me = await login(context.request, plan);
+    const suffix = `forced-${Date.now()}`;
+    const workflowName = `Copilot forced confirmation ${suffix}`;
+    const definition = await publishWorkflow(
+      context.request,
+      me,
+      workflowName,
+      lowConfidenceDefinition(),
+    );
+    const before = await instancesFor(context.request, me.tenantId, definition.id);
+    const correlationId = `corr-${suffix}`;
+
+    const forced = await copilotChat(
+      context.request,
+      me.tenantId,
+      {
+        message: `start ${workflowName}`,
+        // The old client flag: it must never replace the human confirmation.
+        confirm_high_risk: true,
+        idempotency_key: suffix,
+      },
+      correlationId,
+    );
+
+    expect(forced.body.requires_human_approval).toBe(true);
+    const after = await instancesFor(context.request, me.tenantId, definition.id);
+    expect(after).toHaveLength(before.length);
+  },
+);

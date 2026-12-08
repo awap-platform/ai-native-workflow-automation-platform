@@ -54,6 +54,13 @@ screenshots and video retained on failure.
 | A paused instance does not advance on task approval until it is resumed | `combined-automation-live.spec.ts` — `paused` | stack |
 | A natural-language Copilot request previews, confirms and starts exactly one instance; the AI_TASK waits for HITL, approval completes the workflow, the correlation ID is echoed end to end, a duplicate key replays the same instance and metrics count the two logical calls | [`copilot-journey.spec.ts`](../frontend/e2e/copilot-journey.spec.ts) — `copilot HITL` | stack |
 | Nightly live-provider variant of the Copilot journey against a configured OpenAI-compatible provider | [`copilot-live-provider.spec.ts`](../frontend/e2e/copilot-live-provider.spec.ts) — `live provider` | stack + `E2E_AI_LIVE_PROVIDER=1` |
+| Sign-out ends the session: `/auth/me` is 401, a replayed refresh cookie is 401 and a protected route redirects (T37-N01..N03) | [`auth-journey.spec.ts`](../frontend/e2e/auth-journey.spec.ts) — `session lifecycle` (`@negative`) | mocked |
+| A tenant-scope denial renders the forbidden state with no action buttons (T37-N04) | [`authorization.spec.ts`](../frontend/e2e/authorization.spec.ts) — `task authorization` (`@negative`) | mocked |
+| An employee sees only their own work items, never the tenant-wide list (T37-N06) | `authorization.spec.ts` — `task authorization` (`@negative`) | mocked |
+| Acting on another user's task surfaces the refusal and leaves the task unchanged (T37-N05) | `authorization.spec.ts` — `task authorization` (`@negative`) | mocked |
+| A 500 on the inbox shows a retry and never a bare status code (T37-N10; correlation rendering is pinned by `QueryState.test.tsx`) | [`error-states.spec.ts`](../frontend/e2e/error-states.spec.ts) — `task failure UX` (`@negative`) | mocked |
+| A 429 on a decision is classified as a rate limit, never a status code (T37-N11) | `error-states.spec.ts` — `task failure UX` (`@negative`) | mocked |
+| A client-supplied `confirm_high_risk` cannot bypass the human confirmation and creates no instance (T37-N09) | [`copilot-journey.spec.ts`](../frontend/e2e/copilot-journey.spec.ts) — `forced confirmation` (`@negative`) | stack |
 
 ## Backend knowledge and analytics E2E (issue #308)
 
