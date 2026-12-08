@@ -20,6 +20,13 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## File size budget
+
+TypeScript/TSX files are capped at 400 non-blank, non-comment lines. A new oversized file fails
+CI; an entry in [`scripts/file-size-baseline.json`](../scripts/file-size-baseline.json) may only
+shrink and names the refactor work package that owns it. Run
+`node scripts/check-file-size.mjs --check` from the repository root.
+
 ## API client logging
 
 `lib/api/client.ts` never prints an API call in a production build. In development (or with

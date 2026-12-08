@@ -102,6 +102,9 @@ ALLOWED_UNREQUIRED_CHECKS=(
   # Issue #431: the documentation drift gate runs on every PR and surfaces as a check; making it
   # a hard merge gate needs a live branch-protection change, which is reviewed separately.
   "Docs Drift"
+  # Issue #432: the file-size ratchet is the same kind of advisory gate until the live branch
+  # protection is reviewed; the check still fails the PR run.
+  "File Size Budget"
 )
 
 # Every executable branch/error path. The node:test suite runs each scenario
