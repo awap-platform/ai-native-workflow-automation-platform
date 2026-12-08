@@ -1,5 +1,14 @@
 # Coverage ratchet (issue #196)
 
+## Scope: what this document gates
+
+The bundle gate, the changed-line gate and the trend files below apply to the **backend**
+(`awap-identity` and `awap-common` JaCoCo reports). The frontend has a separate gate:
+`frontend/scripts/coverage-trend.mjs` compares the Istanbul summary with
+`frontend/scripts/coverage-baseline.json` and `check-changed-line-coverage.mjs` covers changed
+lines; it enforces statements and lines, not branches. `CLAUDE.md` states the project-wide
+coverage rule, and this section records exactly how far each side enforces it (issue 431).
+
 The project target is line ≥ 80% and branch ≥ 95%. The JaCoCo bundle gate used to
 enforce only 55% line / 35% branch, which allowed large uncovered areas to merge.
 This document records the measured baseline, the ratchet steps, target dates,

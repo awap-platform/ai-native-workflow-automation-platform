@@ -451,16 +451,22 @@ Formatting is verified in CI; unformatted code cannot be merged.
 
 # Governance & Verification Rules
 
-Every "mandatory/prohibited" rule in this constitution must be verified with at least one of the following automated checks:
+Every "mandatory/prohibited" rule in this constitution must be verified with at least one automated check:
 
-| Rule Group | Verification Tool |
-|---|---|
-| Architecture / package boundaries | ArchUnit |
-| Java code quality | Spotless + Checkstyle + SonarQube |
-| Security / dependency | OWASP Dependency Check + Trivy |
-| Version compatibility | CI compatibility matrix |
-| Test coverage | JaCoCo + PIT (mutation) |
-| OpenAPI contract | Spectral lint + contract test |
+| Rule Group | Verification Tool | Enforced by | Gap |
+|---|---|---|---|
+| Architecture / package boundaries | ArchUnit | [`ci.yml`](.github/workflows/ci.yml) `mvn verify` | None |
+| Java code quality | Spotless + Checkstyle + SonarQube | [`ci.yml`](.github/workflows/ci.yml) | None |
+| Security / dependency | OWASP Dependency Check + Trivy | [`ci.yml`](.github/workflows/ci.yml) | None |
+| Version compatibility | CI compatibility matrix | [`version-compatibility.yml`](.github/workflows/version-compatibility.yml) | None |
+| Test coverage | JaCoCo + PIT (backend), Istanbul ratchet (frontend) | [`ci.yml`](.github/workflows/ci.yml) | Frontend gate enforces statements/lines only; branch coverage is backend-only — see [`coverage-ratchet.md`](docs/coverage-ratchet.md) |
+| OpenAPI contract | Spectral lint + contract test + generated-type drift | [`ci.yml`](.github/workflows/ci.yml) | None |
+| Secret management | Gitleaks scan + External Secrets | [`ci.yml`](.github/workflows/ci.yml) | A plain-text secret is caught after the fact by the scan; prevention is review-only — see [`secret-rotation.md`](docs/secret-rotation.md) |
+| AI prompt versions | [`check-prompt-versions.mjs`](scripts/check-prompt-versions.mjs) | [`ci.yml`](.github/workflows/ci.yml) | None |
+
+A `Gap` entry is a defect with an owner and a deadline, never an exemption: a rule with a gap
+is visible debt that the linked document tracks until the gap is closed. A rule with no
+verification surface fails [`scripts/check-docs-drift.mjs`](scripts/check-docs-drift.mjs) in CI.
 
 The rule compliance percentage is reported on every release.
 

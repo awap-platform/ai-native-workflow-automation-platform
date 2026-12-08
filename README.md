@@ -195,21 +195,27 @@ uv run uvicorn app.main:app --reload
 
 ## AI layer capabilities
 
-The AI layer is intentionally small today. The table below is the single
-capability truth; the versioned contract is
+The AI layer is intentionally small today. The table below is the single capability truth:
+
+- `Status` is one of `Implemented`, `Partial` or `Not implemented` — nothing else.
+- `Implementation` links to the code that provides the capability.
+- `Proof` links to the test, eval, fixture or contract that proves it.
+
+`scripts/check-docs-drift.mjs` fails in CI when a row has an unknown status, a dead link, or
+fewer than two links. The versioned contract is
 [`docs/openapi/ai-layer-openapi.yaml`](docs/openapi/ai-layer-openapi.yaml).
 
-| Capability | Status |
-|---|---|
-| `GET /api/v1/health` (liveness + version/build metadata) | Implemented |
-| `GET /api/v1/health/live` | Implemented |
-| `GET /api/v1/health/ready` (503 when a configured dependency is down) | Implemented |
-| LangGraph 1.2.15 on Python 3.15 (no LangChain meta-package) | Implemented; LangGraph agent graph |
-| Copilot chat, workflow discovery/initiation, task query/completion, approval assistance | Implemented |
-| Permission-checked backend tools + HITL + audit | Implemented |
-| Versioned prompts and dynamic model routing | Implemented |
-| Tenant-scoped knowledge search with chunking | Implemented (OpenSearch, tenant-filtered) |
-| RAG / vector store | Not implemented |
+| Capability | Status | Implementation | Proof |
+|---|---|---|---|
+| `GET /api/v1/health` (liveness + version/build metadata) | Implemented | [`HealthController`](backend/identity/src/main/java/com/awap/identity/api/HealthController.java) | [`awap-openapi.yaml`](docs/openapi/awap-openapi.yaml) |
+| `GET /api/v1/health/live` | Implemented | [`HealthController`](backend/identity/src/main/java/com/awap/identity/api/HealthController.java) | [`observability-dod.md`](docs/observability-dod.md) |
+| `GET /api/v1/health/ready` (503 when a configured dependency is down) | Implemented | [`HealthController`](backend/identity/src/main/java/com/awap/identity/api/HealthController.java) | [`observability-dod.md`](docs/observability-dod.md) |
+| LangGraph agent graph on Python 3.15 (no LangChain meta-package) | Implemented | [`agent.py`](ai-layer/app/copilot/agent.py) | [`test_copilot_agent.py`](ai-layer/tests/test_copilot_agent.py) |
+| Copilot chat, workflow discovery/initiation, task query/completion, approval assistance | Implemented | [`runner.py`](ai-layer/app/copilot/runner.py) | [`phase-9-ai-copilot.spec.ts`](frontend/e2e/phase-9-ai-copilot.spec.ts) |
+| Permission-checked backend tools + HITL + audit | Implemented | [`tools.py`](ai-layer/app/copilot/tools.py) | [`test_copilot_tools.py`](ai-layer/tests/test_copilot_tools.py) |
+| Versioned prompts and dynamic model routing | Implemented | [`prompts.py`](ai-layer/app/copilot/prompts.py) | [`check-prompt-versions.mjs`](scripts/check-prompt-versions.mjs) |
+| Tenant-scoped knowledge search with chunking | Implemented | [`KnowledgeSearchService`](backend/common/src/main/java/com/awap/common/knowledge/KnowledgeSearchService.java) | [`KnowledgeSecurityMutationTest`](backend/common/src/test/java/com/awap/common/knowledge/KnowledgeSecurityMutationTest.java) |
+| Lexical + hashed hybrid retrieval (no learned embedding model) | Partial | [`LocalHashEmbeddingProvider`](backend/common/src/main/java/com/awap/common/knowledge/LocalHashEmbeddingProvider.java) | [`knowledge-retrieval.md`](docs/knowledge-retrieval.md) |
 
 The backend calls the AI layer through the authenticated `/api/v1/copilot/*` proxy when
 `AI_COPILOT_ENABLED=true`. See [`docs/ai-copilot.md`](docs/ai-copilot.md),
