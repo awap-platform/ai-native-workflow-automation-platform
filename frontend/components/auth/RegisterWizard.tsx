@@ -44,7 +44,7 @@ const STRENGTH_TONE: Record<PasswordStrength, string> = {
 
 /**
  * Maps a server-side field name to the wizard step and control that owns it, so a validation
- * failure from `ProblemDetails.errors[]` lands under the input that caused it (issue #428).
+ * failure from `ProblemDetails.errors[]` lands under the input that caused it.
  */
 const SERVER_FIELD_TARGETS: Record<string, { step: number; id: string }> = {
   slug: { step: 0, id: "register-slug" },

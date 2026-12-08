@@ -19,7 +19,7 @@ export interface FormFieldProps {
   id: string;
   label: string;
   hint?: string;
-  /** Field-level validation message rendered under the control (issue #428). */
+  /** Field-level validation message rendered under the control. */
   error?: string | undefined;
   children: ReactNode;
 }
