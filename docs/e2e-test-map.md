@@ -60,7 +60,6 @@ screenshots and video retained on failure.
 | Acting on another user's task surfaces the refusal and leaves the task unchanged (T37-N05) | `authorization.spec.ts` — `task authorization` (`@negative`) | mocked |
 | A 500 on the inbox shows a retry and never a bare status code (T37-N10; correlation rendering is pinned by `QueryState.test.tsx`) | [`error-states.spec.ts`](../frontend/e2e/error-states.spec.ts) — `task failure UX` (`@negative`) | mocked |
 | A 429 on a decision is classified as a rate limit, never a status code (T37-N11) | `error-states.spec.ts` — `task failure UX` (`@negative`) | mocked |
-| A client-supplied `confirm_high_risk` cannot bypass the human confirmation and creates no instance (T37-N09) | [`copilot-journey.spec.ts`](../frontend/e2e/copilot-journey.spec.ts) — `forced confirmation` (`@negative`) | stack |
 
 ## Backend knowledge and analytics E2E (issue #308)
 
