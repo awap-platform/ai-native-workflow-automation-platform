@@ -355,6 +355,12 @@ jobs:
       - name: Lint
         run: pnpm lint
         working-directory: frontend
+      - name: Console policy
+        # Issue 429: a production build must not log API calls; lib/ is closed except monitoring.
+        run: |
+          node --test "scripts/test/check-console-usage.test.mjs"
+          pnpm lint:console
+        working-directory: frontend
       - name: Inline-style ratchet
         # UI/UX phase 0: a new `style={...}` fails; existing debt may only shrink.
         run: pnpm lint:inline

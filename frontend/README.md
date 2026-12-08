@@ -20,6 +20,19 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## API client logging
+
+`lib/api/client.ts` never prints an API call in a production build. In development (or with
+`NEXT_PUBLIC_API_DEBUG=1`) it prints one `[api] <method> <path> -> <status> (<ms>)` line;
+production emits one redacted event through `lib/monitoring.ts` instead, dispatched as the
+`awap:api-telemetry` DOM event. The event carries `route`, `status`, `durationMs` and
+`correlationId` only. Failed and slow (>= 1 s) calls are always reported, successful calls are
+sampled at 1%.
+
+`lib/**` is closed to `console.*` (except `lib/monitoring.ts`) and `app/`/`components/` may only
+use `console.warn`, `console.error` and `console.info`; ESLint and
+`pnpm lint:console` both enforce it.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:
