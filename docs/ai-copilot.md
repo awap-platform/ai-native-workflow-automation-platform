@@ -93,6 +93,29 @@ has no durable spend record yet; a shared Copilot ledger is the follow-up to #29
   That is `COP-APPROVAL-NODE` (Partial, related implementation issue #288) and must not be described
   as a full approval-node integration.
 
+## Action registry (issue 434)
+
+`app/copilot/actions/registry.py` is the only source of truth for action metadata. `_act`
+dispatches through the registry, `HIGH_RISK_ACTIONS` and `CACHEABLE_ACTIONS` are derived from it,
+and handlers live in one module per area (`workflows`, `tasks`, `notifications`, `chat`, plus
+`common` helpers). `CopilotAgent.__init__` runs `validate()` and fails closed when an action has no
+handler, a prompt key is unknown, a tool is unknown or unused, or two actions share a handler.
+
+| Action | Handler | High risk | Cacheable | Prompt key | Tools | Permissions |
+|---|---|---|---|---|---|---|
+| `chat` | `_chat` | no | yes | `chat` | `audit_decision`, `get_user` | – |
+| `discover_workflow` | `_discover_workflow` | no | no | `workflow_discovery` | `audit_decision`, `find_workflow` | INSTANCE_READ |
+| `start_workflow` | `_start_workflow` | yes | no | `workflow_discovery` | `audit_decision`, `create_workflow_instance`, `find_workflow` | INSTANCE_MANAGE, INSTANCE_READ |
+| `query_tasks` | `_query_tasks` | no | no | `task_assistant` | `audit_decision`, `query_tasks` | TASK_MANAGE |
+| `complete_task` | `_complete_task` | yes | no | `task_assistant` | `audit_decision`, `complete_task` | TASK_MANAGE |
+| `assign_task` | `_assign_task` | yes | no | `assign_task` | `assign_task`, `audit_decision`, `find_user` | TASK_MANAGE |
+| `send_notification` | `_send_notification` | yes | no | `send_notification` | `audit_decision`, `send_notification` | INSTANCE_MANAGE |
+| `approval_assistance` | `_approval_assistance` | yes | no | `approval_assistance` | `audit_decision`, `create_approval` | TASK_MANAGE |
+| `knowledge_search` | `_knowledge_search` | no | no | `knowledge_search` | `audit_decision`, `search_documents` | INSTANCE_READ |
+
+Adding an action is one registry entry plus its handler: the dispatch chain, the high-risk set,
+the cacheable set, the prompt mapping and the tool permissions all follow from it.
+
 ## Tool permission matrix
 
 | Tool | Required permission |
