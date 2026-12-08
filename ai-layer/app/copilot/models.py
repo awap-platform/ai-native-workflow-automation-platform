@@ -49,6 +49,8 @@ class CopilotRequest(BaseModel):
     context: dict[str, Any] = Field(default_factory=dict)
     idempotency_key: str | None = Field(default=None, max_length=255)
     confirm_high_risk: bool = False
+    # Prompt/notification language requested by the client; unknown values fall back to English.
+    locale: str | None = Field(default=None, max_length=16)
 
 
 class ToolCall(BaseModel):

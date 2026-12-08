@@ -5,25 +5,52 @@
 // that edits, renames or deletes an existing prompt version.
 
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-const NAME_PATTERN = /^[a-z0-9][a-z0-9-]*-v\d+(?:\.\d+){0,2}\.md$/;
+// `<key>-v<version>[.<locale>].md`; the base file is English, a translation carries the locale
+// suffix (issue 433).
+const NAME_PATTERN = /^[a-z0-9][a-z0-9-]*-v\d+(?:\.\d+){0,2}(?:\.[a-z]{2})?\.md$/;
+const PLACEHOLDER_PATTERN = /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g;
+
+/** Base version file: strips a `.<locale>` suffix from a translation. */
+export function basePromptName(name) {
+  return name.replace(/\.[a-z]{2}\.md$/, ".md");
+}
+
+/** Locale encoded in a prompt file name, or null for the English base file. */
+export function localeOf(name) {
+  const match = /\.([a-z]{2})\.md$/.exec(name);
+  return match ? match[1] : null;
+}
+
+export function placeholdersOf(content) {
+  return new Set([...content.matchAll(PLACEHOLDER_PATTERN)].map((match) => match[1]));
+}
+
+export function sectionCount(content) {
+  return content.split("\n").filter((line) => line.startsWith("## ")).length;
+}
 
 export function isVersionedPromptName(name) {
   return NAME_PATTERN.test(name);
 }
 
-export function validatePromptFiles(files) {
+export function validatePromptFiles(files, locales = ["en", "tr"]) {
   const errors = [];
   for (const name of files) {
     if (!name.endsWith(".md")) {
       continue;
     }
     if (!isVersionedPromptName(name)) {
-      errors.push(`Prompt file does not match <key>-v<version>.md: ${name}`);
+      errors.push(`Prompt file does not match <key>-v<version>[.<locale>].md: ${name}`);
+      continue;
+    }
+    const locale = localeOf(name);
+    if (locale !== null && !locales.includes(locale)) {
+      errors.push(`Prompt file carries an unsupported locale '${locale}': ${name}`);
     }
   }
   return errors;
@@ -60,8 +87,60 @@ export function validateRegistry(files, registry) {
     used.set(file, key);
   }
   for (const file of files) {
-    if (file.endsWith(".md") && ![...registry.values()].includes(file)) {
+    if (!file.endsWith(".md")) {
+      continue;
+    }
+    if (![...registry.values()].includes(basePromptName(file))) {
       errors.push(`Prompt file is not registered: ${file}`);
+    }
+  }
+  return errors;
+}
+
+/**
+ * Locale parity (issue 433): every registered key has a file for every locale, translations keep
+ * the English placeholder set and section structure, and an unknown placeholder fails.
+ */
+export function validateLocaleParity(files, registry, locales, readFile) {
+  const errors = [];
+  const byName = new Map(files.map((name) => [name, name]));
+  for (const [key, base] of registry.entries()) {
+    if (!byName.has(base)) {
+      continue;
+    }
+    const reference = readFile(base);
+    const referencePlaceholders = placeholdersOf(reference);
+    const referenceSections = sectionCount(reference);
+    for (const locale of locales) {
+      const expected = locale === "en" ? base : `${base.slice(0, -3)}.${locale}.md`;
+      if (!byName.has(expected)) {
+        errors.push(`Prompt '${key}' is missing the '${locale}' locale file: ${expected}`);
+        continue;
+      }
+      if (locale === "en") {
+        continue;
+      }
+      const content = readFile(expected);
+      const placeholders = placeholdersOf(content);
+      for (const placeholder of placeholders) {
+        if (!referencePlaceholders.has(placeholder)) {
+          errors.push(
+            `Prompt '${expected}' introduces an unknown placeholder: {{${placeholder}}}`,
+          );
+        }
+      }
+      for (const placeholder of referencePlaceholders) {
+        if (!placeholders.has(placeholder)) {
+          errors.push(
+            `Prompt '${expected}' is missing the placeholder: {{${placeholder}}}`,
+          );
+        }
+      }
+      if (sectionCount(content) !== referenceSections) {
+        errors.push(
+          `Prompt '${expected}' has ${sectionCount(content)} sections; '${base}' has ${referenceSections}`,
+        );
+      }
     }
   }
   return errors;
@@ -93,10 +172,20 @@ export function check({ promptsDir = "ai-layer/app/prompts", registryPath = "ai-
   const files = readdirSync(promptsDir);
   const source = readFileSync(registryPath, "utf8");
   const { registry, errors: registryErrors } = parseRegistry(source);
+  const localesPath = join(promptsDir, "locales.json");
+  const locales = existsSync(localesPath)
+    ? JSON.parse(readFileSync(localesPath, "utf8"))
+    : [];
   const errors = [
-    ...validatePromptFiles(files),
+    ...(locales.length === 0 ? ["prompts/locales.json is missing or empty"] : []),
+    ...validatePromptFiles(files, locales),
     ...registryErrors,
     ...validateRegistry(files, registry),
+    ...(locales.length > 0
+      ? validateLocaleParity(files, registry, locales, (name) =>
+          readFileSync(join(promptsDir, name), "utf8"),
+        )
+      : []),
   ];
   if (base) {
     const modified = detectModifiedVersions(changedPromptPaths(base));

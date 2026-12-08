@@ -9,12 +9,40 @@ an existing version.
 from __future__ import annotations
 
 import hashlib
+import json
+from contextvars import ContextVar
 from pathlib import Path
 
+from app.copilot import prometheus_metrics
 from app.copilot.models import PromptDescriptor
 
 PROMPT_VERSION = "v1"
 PROMPT_DIR = Path(__file__).resolve().parent.parent / "prompts"
+LOCALES_FILE = PROMPT_DIR / "locales.json"
+DEFAULT_LOCALE = "en"
+
+
+def _load_locales() -> tuple[str, ...]:
+    """The supported prompt locales, single-sourced in ``prompts/locales.json``."""
+    return tuple(json.loads(LOCALES_FILE.read_text(encoding="utf-8")))
+
+
+LOCALES = _load_locales()
+
+# Request-scoped locale (issue 433). The API binds the locale of the current request once, so every
+# prompt load inside it (plan, cache key, prompt hash) uses the same translation.
+_REQUEST_LOCALE: ContextVar[str | None] = ContextVar("awap_prompt_locale", default=None)
+
+
+def set_request_locale(locale: str | None) -> None:
+    """Bind the prompt locale for the current request context."""
+    _REQUEST_LOCALE.set(locale)
+
+
+def current_locale() -> str | None:
+    """The locale bound to the current request context, if any."""
+    return _REQUEST_LOCALE.get()
+
 
 # Structural instruction-hierarchy wrapper (issue #414). It is applied to every versioned prompt at
 # load time, so the immutable prompt files stay untouched while every model call receives the same
@@ -51,19 +79,65 @@ PROMPTS: dict[str, str] = {
 }
 
 
-def load_prompt(key: str) -> str:
-    """Load a prompt by key; an unknown key or missing file fails closed."""
+def normalize_locale(locale: str | None) -> tuple[str, str | None]:
+    """Resolve a requested locale to a supported one.
+
+    Returns ``(locale, fallback_reason)`` where a non-``None`` reason means the caller fell back to
+    the default locale (blank -> ``missing``, unknown -> ``unsupported``).
+    """
+    if locale is None:
+        locale = _REQUEST_LOCALE.get()
+    if locale is None:
+        # No preference expressed (an old client): the default is not a fallback.
+        return DEFAULT_LOCALE, None
+    candidate = locale.strip().lower()
+    if candidate == "":
+        return DEFAULT_LOCALE, "missing"
+    if candidate not in LOCALES:
+        return DEFAULT_LOCALE, "unsupported"
+    return candidate, None
+
+
+def prompt_file(key: str, locale: str) -> str:
+    """File name for a key and locale; English keeps the immutable base version file."""
+    base = PROMPTS[key]
+    if locale == DEFAULT_LOCALE:
+        return base
+    return f"{base[: -len('.md')]}.{locale}.md"
+
+
+def load_prompt(key: str, locale: str | None = None) -> str:
+    """Load a prompt by key and locale; an unknown key or missing English file fails closed.
+
+    A locale without a translated file falls back to English and increments
+    ``awap_ai_prompt_locale_fallback_total`` so a missing translation is observable.
+    """
     if key not in PROMPTS:
         raise KeyError(f"Unknown prompt key: {key}")
-    path = PROMPT_DIR / PROMPTS[key]
+    resolved, reason = normalize_locale(locale)
+    if reason is not None:
+        prometheus_metrics.PROMPT_LOCALE_FALLBACK.labels(reason=reason).inc()
+    path = PROMPT_DIR / prompt_file(key, resolved)
     if not path.is_file():
-        raise FileNotFoundError(f"Prompt file is missing: {PROMPTS[key]}")
+        if resolved == DEFAULT_LOCALE:
+            raise FileNotFoundError(f"Prompt file is missing: {PROMPTS[key]}")
+        prometheus_metrics.PROMPT_LOCALE_FALLBACK.labels(reason="missing").inc()
+        path = PROMPT_DIR / PROMPTS[key]
     return INSTRUCTION_HIERARCHY + path.read_text(encoding="utf-8")
 
 
-def prompt_hash(key: str) -> str:
-    """SHA-256 of the immutable prompt version currently registered for the key."""
-    return hashlib.sha256(load_prompt(key).encode("utf-8")).hexdigest()
+def prompt_hash(key: str, locale: str | None = None) -> str:
+    """SHA-256 of the immutable prompt version for the key and locale."""
+    return hashlib.sha256(load_prompt(key, locale).encode("utf-8")).hexdigest()
+
+
+def prompt_cache_key(
+    tenant_id: str, user_id: str, action: str, locale: str | None, message: str
+) -> str:
+    """Cache key that cannot collide across locales (issue 433)."""
+    key = prompt_key_for_action(action)
+    resolved, _ = normalize_locale(locale)
+    return f"{tenant_id}:{user_id}:{key}:{resolved}:{prompt_hash(key, resolved)}:{message}"
 
 
 def prompt_key_for_action(action: str) -> str:
@@ -82,17 +156,25 @@ def prompt_key_for_action(action: str) -> str:
     return "chat"
 
 
-def describe_prompts() -> list[PromptDescriptor]:
-    return [
-        PromptDescriptor(
-            key=key,
-            version=PROMPT_VERSION,
-            path=f"app/prompts/{name}",
-            sha256=hashlib.sha256((PROMPT_DIR / name).read_bytes()).hexdigest(),
+def describe_prompts(locale: str | None = None) -> list[PromptDescriptor]:
+    resolved, _ = normalize_locale(locale)
+    descriptors = []
+    for key in sorted(PROMPTS):
+        name = prompt_file(key, resolved)
+        path = PROMPT_DIR / name
+        if not path.is_file():
+            name = PROMPTS[key]
+            path = PROMPT_DIR / name
+        descriptors.append(
+            PromptDescriptor(
+                key=key,
+                version=PROMPT_VERSION,
+                path=f"app/prompts/{name}",
+                sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+            )
         )
-        for key, name in sorted(PROMPTS.items())
-    ]
+    return descriptors
 
 
-def prompt_for_action(action: str) -> str:
-    return load_prompt(prompt_key_for_action(action))
+def prompt_for_action(action: str, locale: str | None = None) -> str:
+    return load_prompt(prompt_key_for_action(action), locale)

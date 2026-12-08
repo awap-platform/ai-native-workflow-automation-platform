@@ -25,7 +25,12 @@ from app.copilot.models import (
     WorkflowDiscoveryRequest,
     WorkflowInitiationRequest,
 )
-from app.copilot.prompts import PROMPT_VERSION, describe_prompts, prompt_hash
+from app.copilot.prompts import (
+    PROMPT_VERSION,
+    describe_prompts,
+    prompt_hash,
+    set_request_locale,
+)
 from app.copilot.runner import JobRunner
 from app.copilot.shared_state import RedisJobStore, build_shared_state
 from app.copilot.streaming import stream_events
@@ -139,6 +144,7 @@ async def _run(
     agent: CopilotAgent, body: CopilotRequest, security: SecurityContext
 ) -> CopilotResponse:
     """Run one agent turn; typed LLM failures are mapped by the application exception handlers."""
+    set_request_locale(body.locale)
     return await agent.run(body, security)
 
 
