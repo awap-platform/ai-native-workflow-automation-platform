@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "k": 2,
+  "description": "Semantic-only slice (issue #435): every query shares no token with its target document. The hashed bag-of-words vectorizer is expected to score zero here; passing this slice requires a learned embedding provider (Option B in ADR-0021).",
+  "queries": [
+    {
+      "id": "leave-synonym",
+      "query": "vacation days",
+      "relevant": { "leave-policy": 3 },
+      "returned": []
+    },
+    {
+      "id": "expense-synonym",
+      "query": "trip costs",
+      "relevant": { "expense-policy": 2 },
+      "returned": []
+    },
+    {
+      "id": "security-synonym",
+      "query": "login credentials",
+      "relevant": { "security-standard": 3 },
+      "returned": []
+    }
+  ]
+}

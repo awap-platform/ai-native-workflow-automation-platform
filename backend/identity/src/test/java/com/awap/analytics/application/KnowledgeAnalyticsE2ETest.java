@@ -11,13 +11,13 @@ import com.awap.analytics.domain.AnalyticsEventSample;
 import com.awap.analytics.domain.AnalyticsEventType;
 import com.awap.analytics.infrastructure.AnalyticsAggregateRepository;
 import com.awap.analytics.infrastructure.AnalyticsEventSampleRepository;
-import com.awap.common.knowledge.EmbeddingProvider;
+import com.awap.common.knowledge.HashedBagOfWordsVectorizer;
 import com.awap.common.knowledge.KnowledgeChunkingService;
 import com.awap.common.knowledge.KnowledgeOpenSearchClient;
 import com.awap.common.knowledge.KnowledgePiiRedactor;
 import com.awap.common.knowledge.KnowledgeSearchService;
 import com.awap.common.knowledge.KnowledgeSearchService.KnowledgeHit;
-import com.awap.common.knowledge.LocalHashEmbeddingProvider;
+import com.awap.common.knowledge.TextVectorizer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -71,7 +71,7 @@ class KnowledgeAnalyticsE2ETest {
       mock(AnalyticsEventSampleRepository.class);
 
   private FakeOpenSearch openSearch;
-  private EmbeddingProvider embeddings;
+  private TextVectorizer embeddings;
   private KnowledgeSearchService knowledge;
   private AnalyticsService analytics;
   private AnalyticsAggregationService dashboards;
@@ -79,7 +79,7 @@ class KnowledgeAnalyticsE2ETest {
   @BeforeEach
   void setUp() {
     openSearch = new FakeOpenSearch(mapper);
-    embeddings = new LocalHashEmbeddingProvider(DIMENSIONS);
+    embeddings = new HashedBagOfWordsVectorizer(DIMENSIONS);
     knowledge =
         new KnowledgeSearchService(
             openSearch,
@@ -114,8 +114,8 @@ class KnowledgeAnalyticsE2ETest {
               assertThat(source.path("tenantId").asText()).isEqualTo(tenant.toString());
               assertThat(source.path("fileId").asText()).isEqualTo(file.toString());
               assertThat(source.path("version").asInt()).isEqualTo(3);
-              assertThat(source.path("embeddingModel").asText())
-                  .isEqualTo(LocalHashEmbeddingProvider.ID);
+              assertThat(source.path("vectorizerId").asText())
+                  .isEqualTo(HashedBagOfWordsVectorizer.ID);
             });
 
     List<KnowledgeHit> hits = knowledge.search(tenant, "annual leave", 5);
@@ -448,7 +448,7 @@ class KnowledgeAnalyticsE2ETest {
     private Response search(String body) throws IOException {
       JsonNode request = mapper.readTree(body);
       int size = request.path("size").asInt(10);
-      JsonNode knn = request.path("query").path("knn").path("embedding");
+      JsonNode knn = request.path("query").path("knn").path("lexical_vector");
       String tenant =
           knn.isMissingNode()
               ? request
@@ -533,7 +533,7 @@ class KnowledgeAnalyticsE2ETest {
     }
 
     private static double vectorScore(JsonNode source, JsonNode queryVector) {
-      JsonNode embedding = source.path("embedding");
+      JsonNode embedding = source.path("lexical_vector");
       if (!embedding.isArray() || queryVector.size() != embedding.size()) {
         return 0.0;
       }

@@ -35,7 +35,7 @@ class KnowledgeSecurityMutationTest {
           mapper,
           registry,
           "awap-knowledge",
-          new LocalHashEmbeddingProvider(64),
+          new HashedBagOfWordsVectorizer(64),
           new KnowledgePiiRedactor());
 
   @Test

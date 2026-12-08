@@ -1,8 +1,12 @@
-# Knowledge retrieval: embeddings, hybrid search and evaluation (issue #293)
+# Knowledge retrieval: lexical vectors, hybrid search and evaluation (issue #293, #435)
 
 Knowledge Search stores tenant-scoped chunks in `awap-knowledge*`. Lexical `multi_match` and kNN
-vector results are fused with Reciprocal Rank Fusion (RRF); every query and every source document is
-tenant-checked.
+results from a **lexical hashed vector** are fused with Reciprocal Rank Fusion (RRF); every query
+and every source document is tenant-checked.
+
+This is **not** semantic RAG. The vectorizer is a signed hashed bag-of-words projection: it
+captures token overlap, not meaning, and hash collisions are uncontrolled. The decision and its
+measured comparison are recorded in [ADR-0021](adr/0021-lexical-hashed-vectors.md).
 
 ## Index template
 
@@ -15,35 +19,39 @@ tenant-checked.
 | Shards / replicas | `awap.knowledge.index.shards` (1) / `.replicas` (1) |
 | Analyzer | `knowledge_text` (standard + lowercase + asciifolding + English stop words) |
 | Search analyzer | `knowledge_search` (no stop words, so short queries still match) |
-| Vector | `knn_vector`, dimension `awap.knowledge.embedding.dimensions` (256), HNSW/cosine, Lucene engine |
-| Versioning fields | `embeddingModel`, `embeddingVersion` |
+| Vector | `lexical_vector` (`knn_vector`), dimension `awap.knowledge.vectorizer.dimensions` (256), HNSW/cosine, Lucene engine |
+| Versioning fields | `vectorizerId`, `vectorizerVersion` |
 | Mapping mode | `dynamic: strict` |
 
 `awap-knowledge-ism-policy.json` deletes indices after 365 days and is applied to the same pattern.
 
-## Embeddings
+## Vectorizers
 
-`EmbeddingProvider` is the SPI: `id`, `version`, `dimensions`, `embed(text)`.
+`TextVectorizer` is the SPI: `id`, `version`, `dimensions`, `vectorize(text)`.
 
-`LocalHashEmbeddingProvider` (`local-hash`, `v1`) is a deterministic signed hashing projection of
-tokens, L2-normalized. It is free, private and stable, so the mapping, hybrid pipeline and evaluation
-gates run without an external embedding vendor. The interface allows swapping in a semantic provider
-without touching the search service.
+`HashedBagOfWordsVectorizer` (`local-hashed-bow`, `v1`) is a deterministic signed hashing
+projection of tokens, L2-normalized. It is free, private and stable, so the mapping, hybrid pipeline
+and evaluation gates run without an external provider. The interface allows a semantic provider to
+be added without touching the search service.
 
-The provider id and version are stored with every vector. A model change therefore creates a new
-`embeddingVersion`, and a reindex is required; the old vectors remain identifiable during the
-migration.
+`awap.knowledge.retrieval.provider` (default `local-hashed-bow`) is validated at startup: a value
+that does not match the injected vectorizer's `id()` fails closed, so a typo cannot silently select
+the wrong index semantics.
+
+The provider id and version are stored with every vector (`vectorizerId`, `vectorizerVersion`). A
+provider change therefore creates a new version, and a reindex is required; the old vectors remain
+identifiable during the migration.
 
 ## Hybrid search and fusion
 
 1. Lexical: `bool.filter(term tenantId) + multi_match(title^2, content)`.
-2. Vector: `knn(embedding, k=<limit>, filter(term tenantId))` when the query vector has signal.
+2. Vector: `knn(lexical_vector, k=<limit>, filter(term tenantId))` when the query vector has signal.
 3. Fusion: RRF with `k=60`; results are keyed by `fileId:chunkIndex`, so the same chunk from both
    branches accumulates both rank contributions.
 
 Fallbacks:
 
-- Embedding provider throws → lexical results only (`vector_fallback{reason="embedding-error"}`).
+- Vectorizer throws → lexical results only (`vector_fallback{reason="vectorizer-error"}`).
 - Wrong vector length or non-finite values → lexical only (`reason="invalid-vector"`).
 - Zero vector (no tokens) → lexical only (`reason="empty-vector"`).
 - kNN request non-2xx → lexical only (`reason="status"`).
@@ -74,6 +82,44 @@ uv run python -m eval.retrieval_metrics --fixture eval/knowledge_retrieval_grade
 ```
 
 Unit tests assert hand-computed values, fixture validity and gate failures.
+
+## Semantic-only queries (documented limitation)
+
+`ai-layer/eval/knowledge_retrieval_semantic.v1.json` pins the measured behaviour: a query whose
+target shares no token (for example "vacation days" against a document that says "izin") scores
+Recall@2 = 0, MRR = 0 and nDCG@2 = 0 with this vectorizer. That is not a tuning defect — the vector
+is a hashed bag of words. Passing this slice requires a learned embedding provider (ADR-0021,
+Option B). `KnowledgeHybridSearchTest.aSemanticOnlyQueryHasNoMatchWithTheLexicalVectorizer` pins
+the same contract without a cluster, and the metrics are reported as lexical-quality metrics.
+
+| Fixture | Recall@2 | Precision@2 | MRR | nDCG@2 |
+|---|---|---|---|---|
+| `knowledge_retrieval_graded.v1.json` (token overlap) | 1.00 | 0.67 | 1.00 | 1.00 |
+| `knowledge_retrieval_semantic.v1.json` (no shared token) | 0.00 | 0.00 | 0.00 | 0.00 |
+
+## Vectorizer metrics
+
+| Metric | Meaning |
+|---|---|
+| `awap.knowledge.embedding.duration` | Time spent vectorizing a chunk or a query |
+| `awap.knowledge.embedding.failures{reason}` | Vectorization failures (`invalid`, `provider`) |
+| `awap.knowledge.search.vector_fallback{reason}` | Why the vector branch was skipped |
+
+## Mapping migration (`embedding` → `lexical_vector`)
+
+The field rename changes the mapping, so OpenSearch refuses an in-place type change. The migration
+is blue/green, using the reindex script:
+
+1. Deploy the code that reads and writes `lexical_vector`. On the old index the vector branch
+   returns nothing (`empty-vector`/no hits) while lexical search keeps serving — degraded, not
+   broken.
+2. Create a new index (the template applies the new mapping), reindex from the live alias.
+3. Switch the alias only after a zero-failure reindex; keep the old index for seven days and
+   roll back with the same alias switch in reverse.
+
+No persisted vectors live outside the index, so there is no second store to migrate. The rename is
+a breaking change for external importers of the old types; the repository's callers ship in the
+same change.
 
 ## Reindex and rollback
 
@@ -117,7 +163,8 @@ setting OpenSearch rejects the `knn_vector` mapping and hybrid search silently d
 | `awap.knowledge.index` | `awap-knowledge` | Alias/index searched and written. |
 | `awap.knowledge.index.shards` | `1` | Template shard count. |
 | `awap.knowledge.index.replicas` | `1` | Template replica count. |
-| `awap.knowledge.embedding.dimensions` | `256` | Vector dimension; must match the template. |
+| `awap.knowledge.vectorizer.dimensions` | `256` | Vector dimension; must match the template. |
+| `awap.knowledge.retrieval.provider` | `local-hashed-bow` | Must match the injected vectorizer's `id()`; validated at startup. |
 | `awap.knowledge.opensearch.endpoint` | `http://localhost:9200` | OpenSearch endpoint. |
 
 A dimension change requires a new template and a reindex; the mismatch is visible as a kNN rejection

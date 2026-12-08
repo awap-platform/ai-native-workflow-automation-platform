@@ -55,7 +55,7 @@
           "analyzer": "knowledge_text",
           "search_analyzer": "knowledge_search"
         },
-        "embedding": {
+        "lexical_vector": {
           "type": "knn_vector",
           "dimension": __DIMENSIONS__,
           "method": {
@@ -65,8 +65,8 @@
             "parameters": { "ef_construction": 128, "m": 16 }
           }
         },
-        "embeddingModel": { "type": "keyword" },
-        "embeddingVersion": { "type": "keyword" }
+        "vectorizerId": { "type": "keyword" },
+        "vectorizerVersion": { "type": "keyword" }
       }
     }
   }

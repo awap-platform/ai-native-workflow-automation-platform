@@ -37,7 +37,7 @@ public class KnowledgeSearchService {
   private final ObjectMapper objectMapper;
   private final MeterRegistry meterRegistry;
   private final String index;
-  private final EmbeddingProvider embeddings;
+  private final TextVectorizer vectorizer;
   private final KnowledgePiiRedactor piiRedactor;
 
   @Autowired
@@ -47,15 +47,44 @@ public class KnowledgeSearchService {
       ObjectMapper objectMapper,
       MeterRegistry meterRegistry,
       @Value("${awap.knowledge.index:awap-knowledge}") String index,
-      EmbeddingProvider embeddings,
+      @Value("${awap.knowledge.retrieval.provider:local-hashed-bow}") String provider,
+      TextVectorizer vectorizer,
       KnowledgePiiRedactor piiRedactor) {
     this.client = client;
     this.chunkingService = chunkingService;
     this.objectMapper = objectMapper;
     this.meterRegistry = meterRegistry;
+    if (!vectorizer.id().equals(provider)) {
+      throw new IllegalStateException(
+          "awap.knowledge.retrieval.provider='"
+              + provider
+              + "' but the configured vectorizer is '"
+              + vectorizer.id()
+              + "'.");
+    }
     this.index = index;
-    this.embeddings = embeddings;
+    this.vectorizer = vectorizer;
     this.piiRedactor = piiRedactor;
+  }
+
+  /** Test constructor: the provider config defaults to the injected vectorizer's own id. */
+  public KnowledgeSearchService(
+      KnowledgeOpenSearchClient client,
+      KnowledgeChunkingService chunkingService,
+      ObjectMapper objectMapper,
+      MeterRegistry meterRegistry,
+      String index,
+      TextVectorizer vectorizer,
+      KnowledgePiiRedactor piiRedactor) {
+    this(
+        client,
+        chunkingService,
+        objectMapper,
+        meterRegistry,
+        index,
+        vectorizer.id(),
+        vectorizer,
+        piiRedactor);
   }
 
   /** Backward-compatible constructor for focused tests without Spring. */
@@ -71,7 +100,8 @@ public class KnowledgeSearchService {
         objectMapper,
         meterRegistry,
         index,
-        new LocalHashEmbeddingProvider(256),
+        HashedBagOfWordsVectorizer.ID,
+        new HashedBagOfWordsVectorizer(256),
         new KnowledgePiiRedactor());
   }
 
@@ -145,21 +175,22 @@ public class KnowledgeSearchService {
     source.put("version", chunk.version());
     source.put("chunkIndex", chunk.chunkIndex());
     source.put("content", chunk.content());
-    float[] vector = embeddingOf(chunk.content());
+    float[] vector = vectorize(chunk.content());
     if (vector != null) {
-      ArrayNode array = source.putArray("embedding");
+      ArrayNode array = source.putArray("lexical_vector");
       for (float value : vector) {
         array.add(value);
       }
-      source.put("embeddingModel", embeddings.id());
-      source.put("embeddingVersion", embeddings.version());
+      source.put("vectorizerId", vectorizer.id());
+      source.put("vectorizerVersion", vectorizer.version());
     }
     return source;
   }
 
-  private float[] embeddingOf(String text) {
+  private float[] vectorize(String text) {
+    long started = System.nanoTime();
     try {
-      float[] vector = embeddings.embed(text);
+      float[] vector = vectorizer.vectorize(text);
       if (!validVector(vector)) {
         meterRegistry.counter("awap.knowledge.embedding.failures", "reason", "invalid").increment();
         return null;
@@ -167,8 +198,12 @@ public class KnowledgeSearchService {
       return vector;
     } catch (RuntimeException ex) {
       meterRegistry.counter("awap.knowledge.embedding.failures", "reason", "provider").increment();
-      log.warn("Embedding generation failed; indexing text only: {}", ex.toString());
+      log.warn("Vectorization failed; indexing text only: {}", ex.toString());
       return null;
+    } finally {
+      meterRegistry
+          .timer("awap.knowledge.embedding.duration")
+          .record(System.nanoTime() - started, java.util.concurrent.TimeUnit.NANOSECONDS);
     }
   }
 
@@ -202,12 +237,12 @@ public class KnowledgeSearchService {
   private List<KnowledgeHit> vectorSearch(UUID tenantId, String query, int limit) throws Exception {
     float[] queryVector;
     try {
-      queryVector = embeddings.embed(piiRedactor.redact(query));
+      queryVector = vectorizer.vectorize(piiRedactor.redact(query));
     } catch (RuntimeException ex) {
       meterRegistry
-          .counter("awap.knowledge.search.vector_fallback", "reason", "embedding-error")
+          .counter("awap.knowledge.search.vector_fallback", "reason", "vectorizer-error")
           .increment();
-      log.warn("Query embedding failed; using lexical results only: {}", ex.toString());
+      log.warn("Query vectorization failed; using lexical results only: {}", ex.toString());
       return List.of();
     }
     if (!validVector(queryVector)) {
@@ -224,7 +259,7 @@ public class KnowledgeSearchService {
     }
     ObjectNode root = objectMapper.createObjectNode();
     root.put("size", limit);
-    ObjectNode knn = root.putObject("query").putObject("knn").putObject("embedding");
+    ObjectNode knn = root.putObject("query").putObject("knn").putObject("lexical_vector");
     ArrayNode vectorNode = knn.putArray("vector");
     for (float value : queryVector) {
       vectorNode.add(value);
@@ -301,7 +336,7 @@ public class KnowledgeSearchService {
   }
 
   private boolean validVector(float[] vector) {
-    if (vector == null || vector.length != embeddings.dimensions()) {
+    if (vector == null || vector.length != vectorizer.dimensions()) {
       return false;
     }
     for (float value : vector) {
