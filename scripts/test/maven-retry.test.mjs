@@ -267,3 +267,20 @@ test("no workflow invokes Maven without the wrapper", () => {
   }
   assert.deepEqual(offenders, [], "every Maven call must go through scripts/maven-retry.sh");
 });
+
+test("retries the parent-POM throttling shape Maven uses", () => {
+  // Maven phrases this one differently from the plugin download: the CI log said
+  // "HTTP Status: 429 and 'parent.relativePath' points at no local POM".
+  const message =
+    "echo \"[ERROR] Non-resolvable parent POM: Could not transfer artifact org.springframework.boot:spring-boot-starter-parent:pom:4.1.1 from/to central: HTTP Status: 429 and 'parent.relativePath' points at no local POM\"; exit 1";
+  for (const failure of [message, message.replace("429", "503")]) {
+    const box = sandbox([`if [ "$calls" -le 1 ]; then`, failure, "fi", 'echo "ok"'].join("\n"));
+    try {
+      const result = run(box, ["--attempts", "3"]);
+      assert.equal(result.status, 0);
+      assert.equal(box.calls(), 2);
+    } finally {
+      box.cleanup();
+    }
+  }
+});
