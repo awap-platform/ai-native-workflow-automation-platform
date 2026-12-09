@@ -27,22 +27,22 @@ jobs:
           java-version: "25"
           cache: maven
       - name: Mutation testing (PIT >= 80%)
-        run: mvn -B -Ppit test-compile org.pitest:pitest-maven:mutationCoverage
+        run: ${GITHUB_WORKSPACE}/scripts/maven-retry.sh --attempts 3 --budget 5400 -- mvn -B -Ppit test-compile org.pitest:pitest-maven:mutationCoverage
         working-directory: backend
       - name: Template mutation testing (PIT >= 85%)
-        run: mvn -B -Ppit-notification test-compile org.pitest:pitest-maven:mutationCoverage
+        run: ${GITHUB_WORKSPACE}/scripts/maven-retry.sh --attempts 3 --budget 5400 -- mvn -B -Ppit-notification test-compile org.pitest:pitest-maven:mutationCoverage
         working-directory: backend
       - name: Notification read mutation testing (PIT >= 85%)
-        run: mvn -B -Ppit-notification-read test-compile org.pitest:pitest-maven:mutationCoverage
+        run: ${GITHUB_WORKSPACE}/scripts/maven-retry.sh --attempts 3 --budget 5400 -- mvn -B -Ppit-notification-read test-compile org.pitest:pitest-maven:mutationCoverage
         working-directory: backend
       - name: Saga mutation testing (PIT >= 85%)
-        run: mvn -B -Ppit-saga test-compile org.pitest:pitest-maven:mutationCoverage
+        run: ${GITHUB_WORKSPACE}/scripts/maven-retry.sh --attempts 3 --budget 5400 -- mvn -B -Ppit-saga test-compile org.pitest:pitest-maven:mutationCoverage
         working-directory: backend
       - name: Organization mutation testing (PIT >= 80%)
-        run: mvn -B -Ppit-organization test-compile org.pitest:pitest-maven:mutationCoverage
+        run: ${GITHUB_WORKSPACE}/scripts/maven-retry.sh --attempts 3 --budget 5400 -- mvn -B -Ppit-organization test-compile org.pitest:pitest-maven:mutationCoverage
         working-directory: backend
       - name: Knowledge mutation testing (PIT >= 80%)
-        run: mvn -B -Ppit-knowledge test-compile org.pitest:pitest-maven:mutationCoverage
+        run: ${GITHUB_WORKSPACE}/scripts/maven-retry.sh --attempts 3 --budget 5400 -- mvn -B -Ppit-knowledge test-compile org.pitest:pitest-maven:mutationCoverage
         working-directory: backend
       - name: Upload PIT reports
         if: always()

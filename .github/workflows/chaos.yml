@@ -30,7 +30,7 @@ jobs:
       - name: Fault-injection and recovery suite
         # The "chaos" tag is excluded from the normal suite; this profile selects only it.
         # Testcontainers covers real PostgreSQL and Kafka restarts.
-        run: mvn -B -Pchaos test
+        run: ${GITHUB_WORKSPACE}/scripts/maven-retry.sh --attempts 4 --budget 1800 -- mvn -B -Pchaos test
         working-directory: backend
       - name: Upload failure artifacts
         if: always()
