@@ -163,6 +163,13 @@
         "@axe-core/playwright"
       ],
       "allowedVersions": "<4.14.0"
+    },
+    {
+      "description": "typescript-6 is a compatibility alias, not a stale copy: the OpenAPI codegen runs against the TypeScript 6 build because TypeScript 7's native compiler ships no JavaScript factory API for AST-based generators (frontend/scripts/typescript-6-loader.mjs). Hold the alias until the generator supports it.",
+      "matchPackageNames": [
+        "typescript-6"
+      ],
+      "allowedVersions": "<7.0.0"
     }
   ]
 }
