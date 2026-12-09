@@ -19,7 +19,7 @@ on every version change (see `CLAUDE.md` — Version Compatibility Rules).
 | Python | 3.15.x (uv) | ✅ | uv-managed with committed `uv.lock`; patch pin in `ai-layer/.python-version`; cp315 wheels verified |
 | FastAPI | 0.135.x | ✅ | installed via `uv` from PyPI |
 | LangChain | 1.4.x | ✅ | installed via `uv` from PyPI |
-| LangGraph | 1.2.x | ✅ | installed via `uv` from PyPI |
+| LangGraph | 1.3.x | ✅ | installed via `uv` from PyPI |
 
 ## AI Layer Notes
 
@@ -29,7 +29,7 @@ on every version change (see `CLAUDE.md` — Version Compatibility Rules).
   patch release is pinned in `ai-layer/.python-version`. C-based dependencies
   (`numpy`, `orjson`, `pydantic-core`) are verified by the pilot compatibility
   check (`ai-layer/compat_check.py`).
-- `langchain` (1.4.x) and `langgraph` (1.2.x) are installed from PyPI.
+- `langchain` (1.4.x) and `langgraph` (1.3.x) are installed from PyPI.
 - `environment.yml` was removed; the AI layer no longer depends on conda.
 
 ## Frontend Notes
