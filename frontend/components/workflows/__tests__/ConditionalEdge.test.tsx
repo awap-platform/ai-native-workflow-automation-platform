@@ -3,14 +3,14 @@ import { render, screen } from "@testing-library/react";
 import { Position } from "@xyflow/react";
 import ConditionalEdge from "../ConditionalEdge";
 
-jest.mock("@xyflow/react", () => {
-  const actual = jest.requireActual("@xyflow/react");
-  return {
-    ...actual,
-    BaseEdge: () => null,
-    EdgeLabelRenderer: ({ children }: { children: ReactNode }) => children,
-  };
-});
+// @xyflow/react 13 is ESM-only, so jest.requireActual cannot load it from a CommonJS test.
+// Stub the four exports the edge actually uses instead of spreading the real module.
+jest.mock("@xyflow/react", () => ({
+  Position: { Bottom: "bottom", Top: "top", Left: "left", Right: "right" },
+  BaseEdge: () => null,
+  EdgeLabelRenderer: ({ children }: { children: ReactNode }) => children,
+  getBezierPath: () => ["M0,0 C0,0 100,100 100,100", 50, 50],
+}));
 
 const baseProps = {
   id: "e1",
