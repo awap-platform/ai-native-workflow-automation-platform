@@ -28,6 +28,14 @@
   ],
   "packageRules": [
     {
+      "description": "The awap-* artifacts are the modules of this repository and are never published to Maven Central. Looking them up only costs a request that Maven Central answers with 429 (the Dependency Dashboard reported failed lookups for com.awap:awap-backend from backend/common and backend/identity).",
+      "matchPackageNames": [
+        "com.awap:awap-backend",
+        "com.awap:awap-common"
+      ],
+      "enabled": false
+    },
+    {
       "description": "Vulnerability-alert PRs outrank routine dependency PRs, so a security fix is never queued behind a group bump.",
       "matchJsonata": [
         "isVulnerabilityAlert"
