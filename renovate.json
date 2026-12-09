@@ -6,7 +6,8 @@
   ],
   "timezone": "Europe/Istanbul",
   "dependencyDashboard": {
-    "enabled": true
+    "enabled": true,
+    "autoclose": true
   },
   "recreateWhen": "never",
   "prConcurrentLimit": 2,
