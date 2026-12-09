@@ -17,7 +17,7 @@ ok() {
   printf '✅ %s\n' "$1"
 }
 
-# --- Backend: Java 25 + Spring Boot 4.1.1 ---
+# --- Backend: Java 25 + Spring Boot 4.1.3 ---
 POM="backend/pom.xml"
 
 JAVA_VERSION="$(sed -n 's/.*<java.version>\(.*\)<\/java.version>.*/\1/p' "$POM" | head -n1)"
@@ -35,10 +35,10 @@ else
 fi
 
 SPRING_BOOT="$(sed -n '/<parent>/,/<\/parent>/p' "$POM" | sed -n 's/.*<version>\(.*\)<\/version>.*/\1/p' | head -n1)"
-if [ "$SPRING_BOOT" = "4.1.1" ]; then
-  ok "Spring Boot 4.1.1"
+if [ "$SPRING_BOOT" = "4.1.3" ]; then
+  ok "Spring Boot 4.1.3"
 else
-  fail "backend/pom.xml parent (spring-boot-starter-parent) version must be 4.1.1 (got '${SPRING_BOOT:-<missing>}')"
+  fail "backend/pom.xml parent (spring-boot-starter-parent) version must be 4.1.3 (got '${SPRING_BOOT:-<missing>}')"
 fi
 
 # --- Frontend: TypeScript 7.0.2 + Node.js 24 ---

@@ -14,7 +14,7 @@ Frontend
 Backend
 
 - Java 25
-- Spring Boot 4.1.1
+- Spring Boot 4.1.3
 - Spring Security
 - Spring Data JPA
 - Spring Modulith
@@ -48,8 +48,8 @@ Deployment
 | Component | Fixed Version | Compatibility Note |
 |---|---|---|
 | Java | Java 25 | Compiled with `--release 25` |
-| Spring Boot | 4.1.1 | Fixed version |
-| Spring Modulith | Latest stable version compatible with Boot 4.1.1 | Managed via Boot BOM |
+| Spring Boot | 4.1.3 | Fixed version |
+| Spring Modulith | Latest stable version compatible with Boot 4.1.3 | Managed via Boot BOM |
 | Python | Python 3.15.0 (uv) | Pinned with `pyproject.toml` + `uv.lock` |
 | FastAPI | Latest version supporting 3.15 | Pinned with `pyproject.toml` + `uv.lock` |
 | LangGraph | Version verified for 3.15 compatibility | Pinned with `pyproject.toml` + `uv.lock`; LangChain intentionally omitted (ADR-0009) |
@@ -69,7 +69,7 @@ Mandatory measures against version incompatibility:
 - Multiple versions of the same library cannot exist in the dependency tree (dependency convergence).
 - This matrix is updated on every version change.
 - Python 3.15 ecosystem risk: Before starting development, a pilot `uv sync --locked` + build/compatibility test of the AI libraries (including C-based dependencies) is performed; detection of incompatible libraries is reported early.
-- Spring Boot 4.x compatibility: The third-party Spring ecosystem plugins used (Spring Security, Spring Data, Modulith, Kafka, etc.) are continuously tracked against the Boot 4.1.1 compatibility matrix.
+- Spring Boot 4.x compatibility: The third-party Spring ecosystem plugins used (Spring Security, Spring Data, Modulith, Kafka, etc.) are continuously tracked against the Boot 4.1.3 compatibility matrix.
 
 ---
 

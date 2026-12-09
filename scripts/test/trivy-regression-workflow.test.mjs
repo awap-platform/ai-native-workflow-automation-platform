@@ -37,7 +37,7 @@ test("the pom pins the transitive dependencies the Trivy gate flags", async () =
   assert.match(pom, /<guava\.version>33\.8\.0-jre<\/guava\.version>/);
   assert.match(pom, /<snappy-java\.version>1\.1\.10\.12<\/snappy-java\.version>/);
   assert.match(pom, /<lz4-java\.version>1\.15\.0<\/lz4-java\.version>/);
-  assert.match(pom, /<tomcat\.version>11\.0\.29<\/tomcat\.version>/);
+  assert.match(pom, /<tomcat\.version>11\.0\.30<\/tomcat\.version>/);
   for (const artifact of [
     "<artifactId>guava</artifactId>",
     "<artifactId>snappy-java</artifactId>",

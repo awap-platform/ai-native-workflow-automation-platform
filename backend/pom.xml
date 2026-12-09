@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.1</version>
+        <version>4.1.3</version>
         <relativePath/>
     </parent>
 
@@ -16,7 +16,7 @@
     <version>0.0.1-SNAPSHOT</version>
     <packaging>pom</packaging>
     <name>AWAP Backend</name>
-    <description>AI-Native Workflow Automation Platform - Backend (Java 25 / Spring Boot 4.1.1)</description>
+    <description>AI-Native Workflow Automation Platform - Backend (Java 25 / Spring Boot 4.1.3)</description>
 
     <modules>
         <module>common</module>
@@ -30,7 +30,7 @@
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <spring-cloud.version>2025.1.5</spring-cloud.version>
 
-        <!-- Security patch overrides for the Jackson BOMs managed by Spring Boot 4.1.1.
+        <!-- Security patch overrides for the Jackson BOMs managed by Spring Boot 4.1.3.
              CVE-2026-89407 / CVE-2026-89425 / CVE-2026-68497 / CVE-2026-91776 /
              CVE-2026-91777 are fixed in 2.21.7 (Jackson 2) and 3.1.7 (Jackson 3). -->
         <jackson-2-bom.version>2.21.7</jackson-2-bom.version>
@@ -66,7 +66,7 @@
         <guava.version>33.8.0-jre</guava.version>
         <snappy-java.version>1.1.10.12</snappy-java.version>
         <lz4-java.version>1.15.0</lz4-java.version>
-        <tomcat.version>11.0.29</tomcat.version>
+        <tomcat.version>11.0.30</tomcat.version>
 
         <!-- SonarQube analysis (issue #182). The SonarScanner for Maven reads
              analysis parameters from the <properties> section of the pom; it
