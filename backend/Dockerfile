@@ -8,31 +8,17 @@ COPY backend/identity/pom.xml identity/pom.xml
 # Issue #291: the shared protobuf contract lives outside the Maven module tree.
 COPY contracts/proto contracts/proto
 # Maven Central answers HTTP 429 to bursts of requests from shared CI egress IPs.
-# A cold cache (for example right after the repository changed owner) downloads
-# everything at once, so retry with backoff instead of failing the required
-# Docker Build check on a transient rate limit.
-RUN set -eu; \
-    attempt=1; \
-    until mvn -B -q -DskipTests dependency:go-offline; do \
-      if [ "$attempt" -ge 5 ]; then \
-        echo "dependency:go-offline failed after $attempt attempts" >&2; \
-        exit 1; \
-      fi; \
-      attempt=$((attempt + 1)); \
-      sleep $((attempt * 10)); \
-    done
+# Issue 539: the retry policy lives in one wrapper (scripts/maven-retry.sh) that
+# CI uses too, and the BuildKit cache mount keeps a warm ~/.m2 across builds so a
+# cold cache does not download everything at once again.
+COPY scripts/maven-retry.sh /usr/local/bin/maven-retry
+RUN chmod 0555 /usr/local/bin/maven-retry
+RUN --mount=type=cache,target=/root/.m2,sharing=locked \
+    maven-retry --attempts 6 --budget 900 -- mvn -B -q -DskipTests dependency:go-offline
 COPY backend/common/src common/src
 COPY backend/identity/src identity/src
-RUN set -eu; \
-    attempt=1; \
-    until mvn -B -q -DskipTests -Dproto.root=/app/contracts/proto package; do \
-      if [ "$attempt" -ge 5 ]; then \
-        echo "package failed after $attempt attempts" >&2; \
-        exit 1; \
-      fi; \
-      attempt=$((attempt + 1)); \
-      sleep $((attempt * 10)); \
-    done
+RUN --mount=type=cache,target=/root/.m2,sharing=locked \
+    maven-retry --attempts 6 --budget 1800 -- mvn -B -q -DskipTests -Dproto.root=/app/contracts/proto package
 
 # Runtime stage. Issue #407: run as UID 10001 (the Kubernetes securityContext in #406 pins this),
 # size the JVM from the container limit, and ship an image healthcheck for Compose/Swarm. The image

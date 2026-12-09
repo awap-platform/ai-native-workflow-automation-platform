@@ -36,6 +36,40 @@ node scripts/ci/run-gate.mjs --retries 1 -- node scripts/trivy-regression-report
   required check or explicitly listed as an allowed non-required job, and the drift workflow verifies
   the live protection against `settings/branch-protection.json`.
 
+## Maven retries (HTTP 429 from Maven Central)
+
+Maven Central answers `429` to bursts from shared CI egress IPs. Every Maven invocation in CI and in
+the images goes through one wrapper, so the policy is identical everywhere:
+
+```bash
+scripts/maven-retry.sh --attempts 6 --budget 900 -- mvn -B verify
+```
+
+- exponential backoff with +/-25% jitter, 10s base, 120s per-attempt cap, `Retry-After` from the
+  response wins over the computed delay;
+- 6 attempts and a 900s total budget by default (`--attempts`, `--budget`, `--base-delay`,
+  `--max-delay`, or the `MAVEN_RETRY_*` environment variables);
+- **only** `429`, `5xx` and transport failures are retried. A compile error, a failing test or any
+  other `4xx` fails on the first attempt, so retries can never hide a real problem, and the exit code
+  is always the command's own, which keeps the gate contract above intact;
+- the wrapper writes its own progress to stderr, so command substitution
+  (`$(scripts/maven-retry.sh -- mvn -q help:evaluate -DforceStdout)`) still returns only the value.
+
+`MAVEN_MIRROR_URL` points every wrapped build at a mirror/proxy: the wrapper generates a temporary
+`settings.xml` with `<mirrorOf>*</mirrorOf>` and passes it with `-s`, unless the command already
+carries its own `-s`/`--settings`. `backend/Dockerfile` reuses the same wrapper and keeps a BuildKit
+cache mount on `/root/.m2`, so a cold cache no longer downloads everything in one burst.
+
+Diagnosing a persistent 429: the wrapper logs the attempt, the matched signature and the delay. If
+all six attempts hit the throttle, the repository is being throttled for longer than the budget —
+set `MAVEN_MIRROR_URL` to a caching proxy for that run rather than raising `--attempts`. A failure
+that mentions `status code: 429` on one artifact and then succeeds on retry is throttling; a
+`status code: 404` or a checksum mismatch is not retried by design.
+
+The wrapper's contract is covered by `scripts/test/maven-retry.test.mjs` (fake `mvn` binaries:
+retryable and non-retryable failures, attempt cap, budget, `Retry-After`, mirror injection, stdout
+passthrough), which runs in the `Backend` job on every PR.
+
 ## Tests
 
 `scripts/test/security-gates.test.mjs` covers T27-N01 … T27-N05 (missing, empty, no `Results`,
