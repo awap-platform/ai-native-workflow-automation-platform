@@ -176,7 +176,7 @@ services:
   # the Compose network so the backend container can reach it, and exposes its control/requests
   # endpoints on the host for Playwright assertions.
   fake-webhook:
-    image: ${NODE_IMAGE:-node:24-alpine}
+    image: ${NODE_IMAGE:-node:26-alpine}
     profiles: ["full"]
     working_dir: /app
     command: ["node", "load-test/fake-webhook.mjs"]
@@ -294,7 +294,7 @@ services:
 
   # Idempotent connector provisioning: create-or-update, then poll the status endpoint.
   debezium-init:
-    image: node:24-alpine
+    image: node:26-alpine
     profiles: ["full"]
     depends_on:
       connect:

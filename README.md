@@ -79,7 +79,7 @@ The authoritative compatibility matrix is maintained in
 ### Prerequisites
 
 - Docker + Docker Compose (recommended; no local JDK/Node/Python needed)
-- For local development only: JDK 25 (Temurin), Node.js 24 LTS + pnpm, Python 3.15 (uv)
+- For local development only: JDK 25 (Temurin), Node.js 26 LTS + pnpm, Python 3.15 (uv)
 
 ### Quick start (one command)
 

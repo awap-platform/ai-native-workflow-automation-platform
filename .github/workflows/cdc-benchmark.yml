@@ -36,7 +36,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           cache: pnpm
       - name: Install root tooling (yaml)
         run: pnpm install --frozen-lockfile
@@ -67,7 +67,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
 
       - name: Start PostgreSQL, Kafka and the backend
         # The optional full-stack integrations are not part of this job; keep their flags off.

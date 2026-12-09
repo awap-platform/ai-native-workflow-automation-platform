@@ -14,7 +14,7 @@ on every version change (see `CLAUDE.md` — Version Compatibility Rules).
 | TypeScript | 7.0.2 | ✅ | Native compiler; `typecheck`/`build` on TS 7, `lint` via TS 6 API |
 | Next.js | 16.4.x | ✅ | `next build` (Turbopack) OK |
 | React | 19.3.x | ✅ | |
-| Node.js | 24 LTS | ✅ | |
+| Node.js | 26 LTS | ✅ | |
 | pnpm | 12.x | ✅ | |
 | Python | 3.15.x (uv) | ✅ | uv-managed with committed `uv.lock`; patch pin in `ai-layer/.python-version`; cp315 wheels verified |
 | FastAPI | 0.135.x | ✅ | installed via `uv` from PyPI |

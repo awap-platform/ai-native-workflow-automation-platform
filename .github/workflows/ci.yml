@@ -32,7 +32,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -300,7 +300,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -389,7 +389,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -659,7 +659,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -916,7 +916,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           cache: pnpm
       - name: Install root tooling (yaml)
         run: pnpm install --frozen-lockfile
@@ -960,7 +960,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           cache: pnpm
       - uses: astral-sh/setup-uv@v7
       - uses: actions/setup-python@v7
@@ -1035,7 +1035,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           cache: pnpm
       - name: Install root tooling (yaml)
         run: pnpm install --frozen-lockfile
@@ -1062,7 +1062,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
       - name: Documentation drift gate
         # Issue 431: capability statuses, implementation/proof links, governance gaps and the
         # single-sourced version matrix are checked on every PR, alongside the anchor-aware
@@ -1080,7 +1080,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
       - name: File size ratchet
         # Issue 432: a new oversized Java/TS/Python/SQL file fails; baselined files may only shrink.
         run: |
@@ -1094,7 +1094,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
       # The release suite needs a full history checkout and the root commitlint
       # install, so it runs in the dedicated `release` job instead of here.
       - name: Trivy and branch-protection tooling tests
@@ -1151,7 +1151,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
       - name: Start the full stack
         env:
           # The proof asserts the real counter, target, dashboard and trace/log correlation.
@@ -1203,7 +1203,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           cache: pnpm
       - name: Install root tooling (yaml)
         run: pnpm install --frozen-lockfile
@@ -1280,7 +1280,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
       - name: Shell syntax check
         run: |
           bash -n scripts/apply-branch-protection.sh
@@ -1322,7 +1322,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           cache: pnpm
       - name: Install root tooling (commitlint)
         run: pnpm install --frozen-lockfile
@@ -1383,7 +1383,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
       - name: Connector, trigger, topic and e2e-helper tests
         run: >-
           node --test "infra/debezium/test/*.test.mjs"
@@ -1412,7 +1412,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           cache: pnpm
       - name: Install root tooling (yaml)
         run: pnpm install --frozen-lockfile
@@ -1440,7 +1440,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
       - name: Download consumer Pact
         uses: actions/download-artifact@v8
         with:
