@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@v10.4.2
       - uses: actions/setup-python@v7
         with:
           python-version: "3.15"
@@ -52,7 +52,7 @@ jobs:
           uv run python -m eval.live_eval --gate --budget-usd 5 $BASELINE_ARGS
       - name: Upload evaluation artefacts
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: copilot-live-eval
           path: ai-layer/eval/results

@@ -108,7 +108,7 @@ jobs:
         run: pnpm exec playwright test e2e/copilot-live-provider.spec.ts --workers=1
       - name: Upload Playwright report
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: copilot-nightly-report
           path: frontend/playwright-report

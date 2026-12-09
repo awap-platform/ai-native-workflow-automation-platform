@@ -165,7 +165,7 @@ jobs:
       - uses: pnpm/action-setup@v6
         if: steps.release.outputs.release_created == 'true'
 
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         if: steps.release.outputs.release_created == 'true'
 
       - uses: actions/setup-python@v7
@@ -206,7 +206,7 @@ jobs:
 
       - name: Install cosign
         if: steps.release.outputs.release_created == 'true'
-        uses: sigstore/cosign-installer@v3
+        uses: sigstore/cosign-installer@v4.1.4
 
       - name: Sign the SBOMs (keyless)
         if: steps.release.outputs.release_created == 'true'
@@ -259,7 +259,7 @@ jobs:
           java-version: "25"
           cache: maven
       - uses: pnpm/action-setup@v6
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@v10.4.2
       - uses: actions/setup-python@v7
         with:
           python-version: "3.15"
@@ -291,7 +291,7 @@ jobs:
             cyclonedx validate --input-file "$file" --input-format json
           done
       - name: Install cosign
-        uses: sigstore/cosign-installer@v3
+        uses: sigstore/cosign-installer@v4.1.4
       - name: Sign the SBOMs (keyless)
         run: |
           for file in sbom/*.cdx.json; do
