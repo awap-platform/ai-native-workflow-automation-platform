@@ -136,6 +136,25 @@ branch, so those PRs can never satisfy branch protection. If a future run needs
 Dependabot PRs, add the secrets under *Settings -> Secrets and variables ->
 Dependabot* first.
 
+### Monthly major window
+
+Majors wait for a click on the Dependency Dashboard, and a dashboard nobody clicks becomes a graveyard:
+the approval queue had nine majors sitting for weeks. The first week of every month is therefore a
+**major window** with a fixed script:
+
+1. Open the Dependency Dashboard and read every section - Pending Approval, Awaiting Schedule, Errored.
+2. Take the majors that need no migration first, as one PR per family (actions, toolchain, frontend,
+   backend), each with its own green CI before the next one opens.
+3. For every major that needs a migration, either start the migration in that window or record it in
+   the held-lines table in [`COMPATIBILITY.md`](../COMPATIBILITY.md) with an unlock condition and a
+   tracking issue - "next month" is not an unlock condition.
+4. Re-read every row of that table. A row whose condition is met is removed in the PR that takes the
+   upgrade; a row that stayed without progress gets a tracking issue, not another silent month.
+5. Close the window by writing the result into the window's tracking issue: what merged, what was
+   held, what moved to a migration issue.
+
+The window is a review ritual, not a bulk merge: `main` stays green, one PR at a time, squash only.
+
 ## Labels and milestones
 
 The label taxonomy, milestone structure, ownership and merge policy are defined once in [`settings/repository-governance.json`](../settings/repository-governance.json). The tables below are validated against that file by [`scripts/test/apply-repo-governance.test.mjs`](../scripts/test/apply-repo-governance.test.mjs), so the documentation cannot silently diverge from the desired state.
