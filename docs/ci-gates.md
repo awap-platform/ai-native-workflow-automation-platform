@@ -38,8 +38,9 @@ node scripts/ci/run-gate.mjs --retries 1 -- node scripts/trivy-regression-report
 
 ## Maven retries (HTTP 429 from Maven Central)
 
-Maven Central answers `429` to bursts from shared CI egress IPs. Every Maven invocation in CI and in
-the images goes through one wrapper, so the policy is identical everywhere:
+Maven Central answers `429` to bursts from shared CI egress IPs. Every Maven invocation in every
+workflow (`ci`, `chaos`, `nightly`, `nvd-refresh`, `release`) and in the images goes through one
+wrapper, so the policy is identical everywhere:
 
 ```bash
 scripts/maven-retry.sh --attempts 6 --budget 900 -- mvn -B verify

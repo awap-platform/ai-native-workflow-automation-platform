@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -249,5 +249,38 @@ test("rejects a malformed invocation with exit 2", () => {
     const result = spawnSync("bash", [script, ...args], { encoding: "utf8" });
     assert.equal(result.status, 2, `args ${JSON.stringify(args)} should fail the invocation contract`);
     assert.match(result.stderr, /maven-retry\.sh/);
+  }
+});
+
+test("no workflow invokes Maven without the wrapper", () => {
+  const workflows = fileURLToPath(new URL("../../.github/workflows/", import.meta.url));
+  const offenders = [];
+  for (const name of readdirSync(workflows).filter((file) => file.endsWith(".yml"))) {
+    const lines = readFileSync(join(workflows, name), "utf8").split("\n");
+    lines.forEach((line, index) => {
+      const trimmed = line.trim();
+      if (trimmed.startsWith("#")) return;
+      if (!/(^|[\s$({])(\.\/mvnw|mvn)\s/.test(line)) return;
+      if (line.includes("scripts/maven-retry.sh")) return;
+      offenders.push(`${name}:${index + 1}: ${trimmed}`);
+    });
+  }
+  assert.deepEqual(offenders, [], "every Maven call must go through scripts/maven-retry.sh");
+});
+
+test("retries the parent-POM throttling shape Maven uses", () => {
+  // Maven phrases this one differently from the plugin download: the CI log said
+  // "HTTP Status: 429 and 'parent.relativePath' points at no local POM".
+  const message =
+    "echo \"[ERROR] Non-resolvable parent POM: Could not transfer artifact org.springframework.boot:spring-boot-starter-parent:pom:4.1.1 from/to central: HTTP Status: 429 and 'parent.relativePath' points at no local POM\"; exit 1";
+  for (const failure of [message, message.replace("429", "503")]) {
+    const box = sandbox([`if [ "$calls" -le 1 ]; then`, failure, "fi", 'echo "ok"'].join("\n"));
+    try {
+      const result = run(box, ["--attempts", "3"]);
+      assert.equal(result.status, 0);
+      assert.equal(box.calls(), 2);
+    } finally {
+      box.cleanup();
+    }
   }
 });

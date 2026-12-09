@@ -126,11 +126,14 @@ fi
 
 # Retryable signatures. 429 first, then 5xx, then transport failures; anything
 # else (compile error, failed test, 404, checksum mismatch) fails immediately.
+# Maven reports throttling in more than one shape ("status code: 429" while
+# downloading a plugin, "HTTP Status: 429" while resolving a parent POM), so the
+# pattern accepts any of the status phrasings.
 classify_failure() {
   local file=$1
-  if grep -qiE 'status code: 429|429 too many requests|too many requests' "$file"; then
+  if grep -qiE '(status code|http status|http response code|response status|returned a response status of)[^0-9]{0,12}429|429 too many requests|too many requests' "$file"; then
     printf 'throttled (429)'
-  elif grep -qiE 'status code: 5[0-9][0-9]|returned a response status of 5[0-9][0-9]|server returned http response code: 5[0-9][0-9]' "$file"; then
+  elif grep -qiE '(status code|http status|http response code|response status|returned a response status of)[^0-9]{0,12}5[0-9][0-9]' "$file"; then
     printf 'server error (5xx)'
   elif grep -qiE 'connection reset|connection timed out|read timed out|temporary failure in name resolution|network is unreachable|no route to host|ssl handshake|connection refused' "$file"; then
     printf 'network failure'

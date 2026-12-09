@@ -177,7 +177,7 @@ jobs:
         if: steps.release.outputs.release_created == 'true'
         run: |
           mkdir -p sbom
-          mvn -B -f backend/pom.xml org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom
+          ${GITHUB_WORKSPACE}/scripts/maven-retry.sh -- mvn -B -f backend/pom.xml org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom
           cp backend/target/bom.json sbom/backend.cdx.json
           (cd frontend && pnpm install --frozen-lockfile)
           (cd ai-layer && uv sync --locked)
@@ -266,7 +266,7 @@ jobs:
       - name: Generate the layer SBOMs
         run: |
           mkdir -p sbom
-          mvn -B -f backend/pom.xml org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom
+          ${GITHUB_WORKSPACE}/scripts/maven-retry.sh -- mvn -B -f backend/pom.xml org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom
           cp backend/target/bom.json sbom/backend.cdx.json
           (cd frontend && pnpm install --frozen-lockfile)
           (cd ai-layer && uv sync --locked)

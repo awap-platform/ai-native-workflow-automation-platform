@@ -37,6 +37,6 @@ jobs:
             exit 1
           fi
           # Failsafe 3.6 ignores -DskipTests; skip the integration tests explicitly.
-          mvn -B -DskipTests -DskipITs install
-          mvn -B -Dnvd.api.key="$NVD_API_KEY" -Dnvd.api.delay=8000 org.owasp:dependency-check-maven:check
+          ${GITHUB_WORKSPACE}/scripts/maven-retry.sh -- mvn -B -DskipTests -DskipITs install
+          ${GITHUB_WORKSPACE}/scripts/maven-retry.sh -- mvn -B -Dnvd.api.key="$NVD_API_KEY" -Dnvd.api.delay=8000 org.owasp:dependency-check-maven:check
         working-directory: backend
