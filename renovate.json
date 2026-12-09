@@ -11,6 +11,7 @@
   "recreateWhen": "never",
   "prConcurrentLimit": 2,
   "prHourlyLimit": 1,
+  "minimumReleaseAge": "1 day",
   "lockFileMaintenance": {
     "enabled": true,
     "schedule": [
