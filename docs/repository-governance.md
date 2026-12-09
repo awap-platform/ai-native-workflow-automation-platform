@@ -121,6 +121,8 @@ keeps the noise low and the signal high:
   closed update never reappears and at most two update PRs are open at a time;
 - one group per area (Maven, npm, uv), one group for every container image and one
   for GitHub Actions; majors wait for a click on the Dependency Dashboard;
+- `minimumReleaseAge: "1 day"` mirrors pnpm's own supply-chain policy, so Renovate never opens a PR
+  whose new version pnpm would reject as too fresh (the whole group used to fail that way);
 - `lockFileMaintenance` refreshes the lockfiles once a week in a single PR;
 - `vulnerabilityAlerts` opens the security PRs with the `security` label and the
   highest priority.
