@@ -10,5 +10,5 @@
   "python": "3.15",
   "fastapi": "0.135",
   "langchain": "1.4",
-  "langgraph": "1.2"
+  "langgraph": "1.3"
 }
