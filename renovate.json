@@ -5,7 +5,9 @@
     "config:recommended"
   ],
   "timezone": "Europe/Istanbul",
-  "dependencyDashboard": true,
+  "dependencyDashboard": {
+    "enabled": true
+  },
   "recreateWhen": "never",
   "prConcurrentLimit": 2,
   "prHourlyLimit": 1,
@@ -19,13 +21,19 @@
     "enabled": true,
     "labels": [
       "security"
-    ],
-    "prPriority": 10
+    ]
   },
   "ignoreDeps": [
     "typescript"
   ],
   "packageRules": [
+    {
+      "description": "Vulnerability-alert PRs outrank routine dependency PRs, so a security fix is never queued behind a group bump.",
+      "matchJsonata": [
+        "isVulnerabilityAlert"
+      ],
+      "prPriority": 10
+    },
     {
       "description": "Major updates wait for an explicit click on the Dependency Dashboard.",
       "matchUpdateTypes": [
