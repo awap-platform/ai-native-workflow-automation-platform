@@ -8,8 +8,8 @@ on every version change (see `CLAUDE.md` — Version Compatibility Rules).
 
 | Component | Fixed Version | Verified | Notes |
 |---|---|---|---|
-| Java | 25 (LTS, Temurin) | ✅ | `mvn verify` BUILD SUCCESS with Spring Boot 4.1.1 |
-| Spring Boot | 4.1.1 | ✅ | Parent BOM; `--release 25` compile |
+| Java | 25 (LTS, Temurin) | ✅ | `mvn verify` BUILD SUCCESS with Spring Boot 4.1.3 |
+| Spring Boot | 4.1.3 | ✅ | Parent BOM; `--release 25` compile |
 | Maven | 3.9.x | ✅ | 3.9.9 used for the pilot test; Maven Wrapper committed |
 | TypeScript | 7.0.2 | ✅ | Native compiler; `typecheck`/`build` on TS 7, `lint` via TS 6 API |
 | Next.js | 16.4.x | ✅ | `next build` (Turbopack) OK |
@@ -55,7 +55,7 @@ on every version change (see `CLAUDE.md` — Version Compatibility Rules).
 
 `backend/pom.xml` pins `jackson-2-bom.version` to 2.21.7 and `jackson-bom.version` to 3.1.7 to
 close CVE-2026-89407, CVE-2026-89425, CVE-2026-68497, CVE-2026-91776 and CVE-2026-91777 (Spring
-Boot 4.1.1 manages lower versions).
+Boot 4.1.3 manages lower versions).
 
 - Removal condition: Spring Boot's own BOM manages at least 2.21.7 (Jackson 2) and 3.1.7
   (Jackson 3).

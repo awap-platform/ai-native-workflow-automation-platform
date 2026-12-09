@@ -49,7 +49,7 @@ flowchart LR
 
 | Layer | Responsibility | Stack |
 |---|---|---|
-| `backend/` | Identity, organization, workflow definitions, engine, tasks, forms, files | Java 25, Spring Boot 4.1.1, Maven |
+| `backend/` | Identity, organization, workflow definitions, engine, tasks, forms, files | Java 25, Spring Boot 4.1.3, Maven |
 | `frontend/` | Workflow designer, form builder, task/approval screens, admin | Next.js 16, TypeScript 7.0.2, TanStack Query, React Flow, Tailwind |
 | `ai-layer/` | Copilot API, gRPC transport, prompt/tool orchestration | Python 3.15.x, FastAPI, pinned LangGraph |
 | `infra/` | Local stack, Kubernetes manifests, observability | Docker Compose, Kafka + Schema Registry, PostgreSQL, MinIO, OpenSearch, Vault, Prometheus, Grafana |
@@ -63,7 +63,7 @@ The authoritative compatibility matrix is maintained in
 
 ```
 .
-├── backend/       # Java 25 + Spring Boot 4.1.1 (Maven multi-module: common, identity)
+├── backend/       # Java 25 + Spring Boot 4.1.3 (Maven multi-module: common, identity)
 ├── frontend/      # Next.js 16 + TypeScript (pnpm)
 ├── ai-layer/      # Python + FastAPI (health/readiness contract today)
 ├── infra/         # Docker Compose, Kubernetes manifests, observability

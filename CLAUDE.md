@@ -17,7 +17,7 @@ The language and platform versions to be used throughout the project are fixed a
 | Technology | Fixed Version |
 |---|---|
 | Java | Java 25 (LTS) |
-| Spring Boot | 4.1.1 (fixed version) |
+| Spring Boot | 4.1.3 (fixed version) |
 | Python | Python 3.15.x (uv); patch pinned in `ai-layer/.python-version` |
 | TypeScript | TypeScript 7.0.2 |
 | Node.js | The current LTS version supported by TypeScript 7.x and Next.js |
@@ -99,7 +99,7 @@ Compilation will be performed with `--release 25`.
 
 # Spring Rules
 
-Spring Boot 4.1.1 will be used.
+Spring Boot 4.1.3 will be used.
 
 Business Logic cannot be written in the Controller.
 
