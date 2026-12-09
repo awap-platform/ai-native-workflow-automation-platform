@@ -1,6 +1,9 @@
 # Build stage (monorepo context: the repository root is the build context)
-FROM node:24-alpine AS base
-RUN corepack enable
+FROM node:26-alpine AS base
+# Node 25 and later no longer ship Corepack, so the pinned package manager is installed directly
+# instead of enabled through corepack. Keep the version in step with "packageManager".
+ARG PNPM_VERSION=12.28.0
+RUN npm install --global pnpm@${PNPM_VERSION} && pnpm --version
 
 FROM base AS deps
 WORKDIR /app
@@ -15,7 +18,7 @@ RUN pnpm build
 
 # Runtime stage. Issue #407: non-root UID 10001; telemetry off; the cache directory is writable in
 # case the orchestrator does not mount an emptyDir over it.
-FROM node:24-alpine AS runner
+FROM node:26-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1

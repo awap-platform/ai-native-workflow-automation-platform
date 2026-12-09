@@ -52,13 +52,13 @@ fi
 
 if [ -f frontend/.nvmrc ]; then
   NODE="$(tr -d '[:space:]' < frontend/.nvmrc)"
-  if [ "$NODE" = "24" ]; then
-    ok "Node.js 24 (.nvmrc)"
+  if [ "$NODE" = "26" ]; then
+    ok "Node.js 26 (.nvmrc)"
   else
-    fail "frontend/.nvmrc must be 24 (got '$NODE')"
+    fail "frontend/.nvmrc must be 26 (got '$NODE')"
   fi
 else
-  fail "frontend/.nvmrc is missing; it must pin Node.js 24"
+  fail "frontend/.nvmrc is missing; it must pin Node.js 26"
 fi
 
 # --- AI Layer: Python 3.15 line, patch pinned in .python-version ---
