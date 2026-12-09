@@ -4,6 +4,11 @@
 docs
 settings
 scripts
+# Issue 539: the backend build stage reuses the shared Maven retry wrapper, so it
+# is the one file under scripts/ that belongs in the build context.
+!scripts
+scripts/*
+!scripts/maven-retry.sh
 load-test
 **/node_modules
 **/target

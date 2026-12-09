@@ -66,14 +66,17 @@ jobs:
         with:
           name: pact
           path: backend/identity/src/test/resources/pacts
+      - name: Maven retry wrapper tests
+        # Issue 539: the wrapper decides what CI retries; its contract is proved on every PR.
+        run: node --test "scripts/test/maven-retry.test.mjs"
       - name: Build and test (includes Pact provider verification)
-        run: mvn -B verify
+        run: ${GITHUB_WORKSPACE}/scripts/maven-retry.sh -- mvn -B verify
         working-directory: backend
       - name: Report coverage minimums
         # Issue #196: the exact active ratchet values must be visible in the CI log.
         run: |
-          LINE=$(mvn -q -Dexpression=coverage.bundle.line.min help:evaluate -DforceStdout)
-          BRANCH=$(mvn -q -Dexpression=coverage.bundle.branch.min help:evaluate -DforceStdout)
+          LINE=$(${GITHUB_WORKSPACE}/scripts/maven-retry.sh -- mvn -q -Dexpression=coverage.bundle.line.min help:evaluate -DforceStdout)
+          BRANCH=$(${GITHUB_WORKSPACE}/scripts/maven-retry.sh -- mvn -q -Dexpression=coverage.bundle.branch.min help:evaluate -DforceStdout)
           echo "Bundle coverage minimums (ratchet step 1): line=${LINE} branch=${BRANCH}"
         working-directory: backend
       - name: Upload JaCoCo reports
@@ -178,13 +181,13 @@ jobs:
             echo "No coverage delta was generated; skipping the comment."
           fi
       - name: Format check (Spotless)
-        run: mvn -B spotless:check
+        run: ${GITHUB_WORKSPACE}/scripts/maven-retry.sh -- mvn -B spotless:check
         working-directory: backend
       - name: Check Jackson BOM override floor
         run: ./scripts/check-jackson-versions.sh
         working-directory: backend
       - name: Generate SBOM
-        run: mvn -B org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom
+        run: ${GITHUB_WORKSPACE}/scripts/maven-retry.sh -- mvn -B org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom
         working-directory: backend
       - name: Upload SBOM
         uses: actions/upload-artifact@v6
@@ -275,14 +278,14 @@ jobs:
           # Failsafe 3.6 no longer honours -DskipTests, so the integration tests
           # have to be skipped explicitly; they need Docker and would also fail
           # the JaCoCo gate with partial data.
-          mvn -B -DskipTests -DskipITs install
+          ${GITHUB_WORKSPACE}/scripts/maven-retry.sh -- mvn -B -DskipTests -DskipITs install
           DATA_DIR="$HOME/.m2/repository/org/owasp/dependency-check-data"
           if [ -d "$DATA_DIR" ] && [ -n "$(ls -A "$DATA_DIR" 2>/dev/null)" ]; then
             echo "NVD cache present; running offline scan (autoUpdate=false)."
-            mvn -B -Dnvd.api.key="$NVD_API_KEY" -DautoUpdate=false org.owasp:dependency-check-maven:check
+            ${GITHUB_WORKSPACE}/scripts/maven-retry.sh -- mvn -B -Dnvd.api.key="$NVD_API_KEY" -DautoUpdate=false org.owasp:dependency-check-maven:check
           else
             echo "NVD cache missing; running a full NVD update."
-            mvn -B -Dnvd.api.key="$NVD_API_KEY" -Dnvd.api.delay=8000 org.owasp:dependency-check-maven:check
+            ${GITHUB_WORKSPACE}/scripts/maven-retry.sh -- mvn -B -Dnvd.api.key="$NVD_API_KEY" -Dnvd.api.delay=8000 org.owasp:dependency-check-maven:check
           fi
         working-directory: backend
 
@@ -418,7 +421,7 @@ jobs:
         # OpenSearch Testcontainers variant runs in the backend job.
         working-directory: backend
         run: >-
-          ./mvnw -B -q -pl identity -am
+          ${GITHUB_WORKSPACE}/scripts/maven-retry.sh -- ./mvnw -B -q -pl identity -am
           -Dtest=KnowledgeAnalyticsE2ETest
           -Dsurefire.failIfNoSpecifiedTests=false
           test
@@ -667,7 +670,7 @@ jobs:
         # Spring Boot BOM imports, so it reported jackson-databind 2.19.1 while
         # the build resolves the patched 2.21.7. Scan the CycloneDX SBOM instead:
         # it reflects exactly what ships.
-        run: mvn -B org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom
+        run: ${GITHUB_WORKSPACE}/scripts/maven-retry.sh -- mvn -B org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom
         working-directory: backend
       - name: Scan the Maven SBOM (JSON)
         uses: aquasecurity/trivy-action@v0.36.0
@@ -863,7 +866,7 @@ jobs:
           key: sonar-${{ runner.os }}-${{ env.SONAR_MAVEN_PLUGIN_VERSION }}
       - name: Test and generate JaCoCo coverage
         if: env.SONAR_SKIP != 'true'
-        run: mvn -B -pl identity -am test jacoco:report
+        run: ${GITHUB_WORKSPACE}/scripts/maven-retry.sh -- mvn -B -pl identity -am test jacoco:report
         working-directory: backend
       - name: Verify coverage reports are present and non-empty
         if: env.SONAR_SKIP != 'true'
@@ -883,7 +886,7 @@ jobs:
             EXTRA+=("-Dsonar.pullrequest.branch=$PR_BRANCH")
             EXTRA+=("-Dsonar.scm.revision=$GITHUB_SHA")
           fi
-          mvn -B "org.sonarsource.scanner.maven:sonar-maven-plugin:${SONAR_MAVEN_PLUGIN_VERSION}:sonar" \
+          ${GITHUB_WORKSPACE}/scripts/maven-retry.sh -- mvn -B "org.sonarsource.scanner.maven:sonar-maven-plugin:${SONAR_MAVEN_PLUGIN_VERSION}:sonar" \
             -Dsonar.projectKey="$SONAR_PROJECT_KEY" \
             -Dsonar.organization="$SONAR_ORGANIZATION" \
             -Dsonar.host.url="$SONAR_HOST_URL" \
@@ -969,7 +972,7 @@ jobs:
         # Issue #193: every validation, merge and license branch is exercised.
         run: node --test "scripts/test/sbom.test.mjs"
       - name: Generate the backend SBOM (CycloneDX Maven)
-        run: mvn -B org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom
+        run: ${GITHUB_WORKSPACE}/scripts/maven-retry.sh -- mvn -B org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom
         working-directory: backend
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
