@@ -21,6 +21,34 @@ on every version change (see `CLAUDE.md` — Version Compatibility Rules).
 | LangChain | 1.4.x | ✅ | installed via `uv` from PyPI |
 | LangGraph | 1.3.x | ✅ | installed via `uv` from PyPI |
 
+## Held dependency lines
+
+A hold is a decision with an expiry, not a pin. Each row names the rule in `renovate.json`, why the
+line is held, and what unlocks it; `renovate.json` carries the same text in the rule's `description`
+so the reminder sits next to the constraint. Line-level holds (`<16.5.0`, `<4.2.0`, …) keep patch and
+minor releases flowing, so a hold never starves the repository of security fixes.
+
+| Line held | Rule | Why | Unlock condition | Owner / review |
+|---|---|---|---|---|
+| Spring Boot `<4.2.0` | `allowedVersions` | `awap-common` still uses `com.fasterxml.jackson`; Boot 4.2 moves the default mapper to Jackson 3 | Jackson 2 -> 3 migration lands (`docs/adr/0005-jackson-bom-override.md`) | Backend · next major window |
+| springdoc `<3.2.0` | `allowedVersions` | springdoc 3.2 moves swagger-core to `tools.jackson` and drops the Jackson 2 databind the backend uses | same time as the Jackson 3 migration | Backend · next major window |
+| spring-cloud `<2026` | `allowedVersions` | spring-cloud 2026 requires Spring Boot 4.2 | after the Spring Boot 4.2 row | Backend · next major window |
+| Next.js `<16.5.0` | `allowedVersions` | the 16.5.1 group failed the login-security E2E spec | that spec passes on 16.5.x | Frontend · every major window |
+| `@axe-core/playwright` `<4.14.0` | `allowedVersions` | 4.14 adds `label-content-name-mismatch` and WCAG 2.2 rules the current UI does not satisfy | the a11y fixes land | Frontend · every major window |
+| `typescript-6` `<7.0.0` | `allowedVersions` | the alias exists so the OpenAPI generator gets the TypeScript 6 JavaScript factory API; TS 7's native compiler has none | `openapi-typescript` supports TS 7 | Frontend · check per Renovate cycle |
+| `io.minio:minio` `<9.0.0` | `allowedVersions` | 9.0 renames the client surface (`ComposeSource`/`CopySource` -> `SourceObject`, `io.minio.http.Method`, `MakeBucketArgs` -> `CreateBucketArgs`) | the file-object store migration lands | Backend · separate issue |
+| postgres `<19` | `allowedVersions` (docker) | data-layer major; needs a dump/restore rehearsal | restore drill passes on 19 | Infra · runbook |
+| redis `<8` | `allowedVersions` (docker) | persistence and ACL default changes affect the rate-limit and notification paths | Redis migration note + stack smoke test | Infra · runbook |
+| Kafka / Schema Registry `<8` | `allowedVersions` (docker) | broker protocol and the two images move together | `docs/cdc-cutover-runbook.md` | Infra · runbook |
+| OpenSearch `<3` | `allowedVersions` (docker) | 3.x drops index/mapping behaviour the knowledge index relies on | knowledge re-index rehearsal | Infra · runbook |
+| Python patch pin `3.15.3` | closed PR, `recreateWhen: "never"` | `uv` has no `cpython-3.15.3-linux-x86_64-gnu` build, so `uv sync --locked` fails in the AI Layer job as soon as `.python-version` moves (reproduced with uv 0.13.13) | `uv` ships the 3.15.3 build for linux-x86_64 | AI layer · check per Renovate cycle |
+| `protobuf-java-util` / `checker-qual` | taken, no hold | — | — | — |
+
+Every hold is re-read at the monthly major window (see
+`docs/repository-governance.md`): a row whose unlock condition is met is removed in the same PR that
+takes the upgrade, and a row that has been re-read without progress gets a tracking issue instead of
+another silent month.
+
 ## AI Layer Notes
 
 - The AI Layer environment is managed **with uv**; `ai-layer/pyproject.toml`

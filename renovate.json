@@ -171,6 +171,65 @@
         "typescript-6"
       ],
       "allowedVersions": "<7.0.0"
+    },
+    {
+      "description": "MinIO 9 renames the client surface this repository uses (ComposeSource/CopySource become SourceObject, io.minio.http.Method moves, MakeBucketArgs becomes CreateBucketArgs). Unlock with the storage migration on the file-object store.",
+      "matchDatasources": [
+        "docker",
+        "maven"
+      ],
+      "matchPackageNames": [
+        "io.minio:minio"
+      ],
+      "allowedVersions": "<9.0.0"
+    },
+    {
+      "description": "spring-cloud 2026 requires Spring Boot 4.2, which needs the Jackson 2 -> 3 migration first (awap-common still uses com.fasterxml.jackson). Unlock together with spring-boot 4.2 and springdoc 3.2.",
+      "matchPackageNames": [
+        "org.springframework.cloud:spring-cloud-dependencies"
+      ],
+      "allowedVersions": "<2026"
+    },
+    {
+      "description": "PostgreSQL 19 is a data-layer major: it needs a dump/restore rehearsal in the restore drill before the compose and helm overlays move. Unlock with that runbook, not with a compose edit.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "postgres"
+      ],
+      "allowedVersions": "<19"
+    },
+    {
+      "description": "Redis 8 changes the persistence/ACL defaults the notification and rate-limit paths rely on; unlock with the Redis migration note and a stack smoke test.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "redis"
+      ],
+      "allowedVersions": "<8"
+    },
+    {
+      "description": "Kafka and Schema Registry 8 move the broker protocol and the confluent images together; unlock with the CDC cutover runbook (docs/cdc-cutover-runbook.md).",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "confluentinc/cp-kafka",
+        "confluentinc/cp-schema-registry"
+      ],
+      "allowedVersions": "<8"
+    },
+    {
+      "description": "OpenSearch 3 drops the 2.x index/mapping behaviours the knowledge index depends on; unlock together with a knowledge re-index rehearsal.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "opensearchproject/opensearch"
+      ],
+      "allowedVersions": "<3"
     }
   ]
 }
