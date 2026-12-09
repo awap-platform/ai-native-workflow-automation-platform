@@ -34,7 +34,7 @@ jobs:
         working-directory: backend
       - name: Upload failure artifacts
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: chaos-surefire-reports
           path: |
