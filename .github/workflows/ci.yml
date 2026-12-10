@@ -1137,6 +1137,15 @@ jobs:
           docker run --rm -v "$PWD/infra/prometheus:/etc/prometheus" \
             --entrypoint promtool prom/prometheus:v2.55.0 \
             test rules /etc/prometheus/test/alert-rules.test.yml
+      # Issue 522: the tenant signup and session alert files ship promtool tests, so they are
+      # executed here instead of only parsed.
+      - name: Test the signup and session alert rules (promtool test rules)
+        run: |
+          for rules in auth-session tenant-signup; do
+            docker run --rm -v "$PWD/infra/observability/alerts:/etc/prometheus" \
+              --entrypoint promtool prom/prometheus:v2.55.0 \
+              test rules "/etc/prometheus/${rules}.rules.test.yml"
+          done
       # Issue #160: execute every panel query against a real Prometheus fed by the
       # synthetic exporter, and assert the explicit empty (sentinel) case.
       - name: Validate dashboard queries against a live Prometheus

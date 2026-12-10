@@ -34,6 +34,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -68,9 +69,9 @@ public class TenantSignupService {
   private final TenantVerificationTokenRepository verificationRepository;
   private final TenantSignupRateLimiter rateLimiter;
   private final SignupProofOfWork proofOfWork;
+  private final ApplicationEventPublisher events;
   private final MeterRegistry meterRegistry;
   private final boolean verificationRequired;
-  private final boolean logVerificationLink;
   private final Clock clock;
   private final SecureRandom random = new SecureRandom();
 
@@ -83,9 +84,9 @@ public class TenantSignupService {
       TenantVerificationTokenRepository verificationRepository,
       TenantSignupRateLimiter rateLimiter,
       SignupProofOfWork proofOfWork,
+      ApplicationEventPublisher events,
       MeterRegistry meterRegistry,
-      @Value("${awap.tenant-signup.verification-required:true}") boolean verificationRequired,
-      @Value("${awap.tenant-signup.log-verification-link:false}") boolean logVerificationLink) {
+      @Value("${awap.tenant-signup.verification-required:true}") boolean verificationRequired) {
     this(
         tenantRepository,
         userRepository,
@@ -94,9 +95,9 @@ public class TenantSignupService {
         verificationRepository,
         rateLimiter,
         proofOfWork,
+        events,
         meterRegistry,
         verificationRequired,
-        logVerificationLink,
         Clock.systemUTC());
   }
 
@@ -108,9 +109,9 @@ public class TenantSignupService {
       TenantVerificationTokenRepository verificationRepository,
       TenantSignupRateLimiter rateLimiter,
       SignupProofOfWork proofOfWork,
+      ApplicationEventPublisher events,
       MeterRegistry meterRegistry,
       boolean verificationRequired,
-      boolean logVerificationLink,
       Clock clock) {
     this.tenantRepository = tenantRepository;
     this.userRepository = userRepository;
@@ -119,9 +120,9 @@ public class TenantSignupService {
     this.verificationRepository = verificationRepository;
     this.rateLimiter = rateLimiter;
     this.proofOfWork = proofOfWork;
+    this.events = events;
     this.meterRegistry = meterRegistry;
     this.verificationRequired = verificationRequired;
-    this.logVerificationLink = logVerificationLink;
     this.clock = clock;
   }
 
@@ -179,9 +180,9 @@ public class TenantSignupService {
 
     Instant verificationExpiresAt = null;
     if (tenant.isPendingVerification()) {
-      TenantVerificationToken token = issueToken(tenant.getId(), email);
-      verificationExpiresAt = token.getExpiresAt();
-      notifier(tenant, email, token);
+      IssuedVerification issued = issueToken(tenant.getId(), email);
+      verificationExpiresAt = issued.entity().getExpiresAt();
+      deliverVerification(tenant, admin, issued);
     }
     audit(tenant.getId(), AUDIT_REQUESTED, "slug=" + slug);
     count("requested", "none");
@@ -295,16 +296,17 @@ public class TenantSignupService {
           tenant.getMaxAiCallsPerMonth(),
           null);
     }
-    userRepository
-        .findByTenantIdAndEmailRls(tenant.getId(), normalisedEmail)
-        .orElseThrow(
-            () ->
-                new AwapException(
-                    ErrorCode.TENANT_VERIFICATION_INVALID,
-                    HttpStatus.NOT_FOUND,
-                    "Invalid or unknown tenant."));
-    TenantVerificationToken token = issueToken(tenant.getId(), normalisedEmail);
-    notifier(tenant, normalisedEmail, token);
+    User admin =
+        userRepository
+            .findByTenantIdAndEmailRls(tenant.getId(), normalisedEmail)
+            .orElseThrow(
+                () ->
+                    new AwapException(
+                        ErrorCode.TENANT_VERIFICATION_INVALID,
+                        HttpStatus.NOT_FOUND,
+                        "Invalid or unknown tenant."));
+    IssuedVerification issued = issueToken(tenant.getId(), normalisedEmail);
+    deliverVerification(tenant, admin, issued);
     audit(tenant.getId(), AUDIT_REQUESTED, "resend=true");
     count("resent", "none");
     return new TenantSignupResponse(
@@ -317,10 +319,10 @@ public class TenantSignupService {
         tenant.getMaxUsers(),
         tenant.getMaxWorkflows(),
         tenant.getMaxAiCallsPerMonth(),
-        token.getExpiresAt());
+        issued.entity().getExpiresAt());
   }
 
-  private TenantVerificationToken issueToken(UUID tenantId, String email) {
+  private IssuedVerification issueToken(UUID tenantId, String email) {
     byte[] material = new byte[32];
     random.nextBytes(material);
     String rawToken = Base64.getUrlEncoder().withoutPadding().encodeToString(material);
@@ -328,29 +330,42 @@ public class TenantSignupService {
         new TenantVerificationToken(
             tenantId, hash(rawToken), email, clock.instant().plus(TOKEN_TTL));
     verificationRepository.save(token);
-    if (logVerificationLink) {
-      LOGGER.info(
-          "Tenant verification link issued: tenantId={} email={} token={}",
-          tenantId,
-          mask(email),
-          rawToken);
-    }
-    return token;
+    return new IssuedVerification(token, rawToken);
   }
 
   /**
-   * Delivery seam. Identity has no SMTP dependency of its own; wiring the notification channel in
-   * here replaces this log line without touching the signup flow.
+   * Hands the message to the notification channel inside this transaction (issue 522).
+   *
+   * <p>A delivery failure must not fail the signup: the tenant stays pending and the operator sees
+   * {@code outcome="delivery_failed"} on the signup metric, so the address can request a resend.
+   * The record itself was already committed with the tenant by the caller's transaction.
    */
-  private void notifier(Tenant tenant, String email, TenantVerificationToken token) {
-    LOGGER.info(
-        "Tenant verification requested: tenantId={} slug={} email={} expiresAt={} tokenId={}",
-        tenant.getId(),
-        tenant.getSlug(),
-        mask(email),
-        token.getExpiresAt(),
-        token.getId());
+  private void deliverVerification(Tenant tenant, User admin, IssuedVerification issued) {
+    try {
+      // In-process, same transaction: the notification listener writes the delivery row here, so a
+      // rollback sends nothing. Identity must not call the notification module directly (module
+      // cycle), so the request travels as an application event carrying the raw token.
+      events.publishEvent(
+          new TenantSignupVerificationRequested(
+              tenant.getId(),
+              tenant.getSlug(),
+              tenant.getName(),
+              admin.getFullName(),
+              admin.getEmail(),
+              issued.entity().getId(),
+              issued.rawToken(),
+              issued.entity().getExpiresAt()));
+    } catch (RuntimeException ex) {
+      count("delivery_failed", "channel");
+      LOGGER.warn(
+          "Tenant verification e-mail could not be enqueued: tenantId={} reason={}",
+          tenant.getId(),
+          ex.getMessage());
+    }
   }
+
+  /** A freshly persisted verification token together with the raw value only the e-mail carries. */
+  private record IssuedVerification(TenantVerificationToken entity, String rawToken) {}
 
   private void audit(UUID tenantId, String action, String detail) {
     verificationRepository.recordSignupAudit(tenantId, action, detail);

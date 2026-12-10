@@ -394,6 +394,38 @@ class NotificationTemplateRendererTest {
         .findByTenantIdAndTemplateKeyAndLocaleAndActiveTrue(any(), eq("notification"), any());
   }
 
+  @Test
+  void theSignupVerificationTemplateRendersItsFourVariables() {
+    NotificationTemplateRenderer.RenderedNotificationTemplate rendered =
+        renderer.render(
+            UUID.randomUUID(),
+            "tenant-signup-verification",
+            "en",
+            "{\"tenantName\":\"Acme\",\"adminName\":\"Ada\",\"verifyUrl\":"
+                + "\"https://app.awap.example/register/verify?token=x\","
+                + "\"expiresAt\":\"2026-12-06T10:00:00Z\"}");
+
+    assertThat(rendered.subject()).isEqualTo("Confirm your AWAP workspace");
+    assertThat(rendered.body())
+        .contains("Ada")
+        .contains("Acme")
+        .contains("https://app.awap.example/register/verify?token=x")
+        .contains("2026-12-06T10:00:00Z");
+  }
+
+  @Test
+  void aSignupTemplateWithAMissingVariableFailsLoudly() {
+    assertThatThrownBy(
+            () ->
+                renderer.render(
+                    UUID.randomUUID(),
+                    "tenant-signup-verification",
+                    "en",
+                    "{\"tenantName\":\"Acme\"}"))
+        .isInstanceOf(AwapException.class)
+        .hasMessageContaining("Unknown template placeholders");
+  }
+
   private NotificationTemplate template(UUID tenant, String locale, String body) {
     return new NotificationTemplate(tenant, "welcome", locale, "Welcome", body, UUID.randomUUID());
   }

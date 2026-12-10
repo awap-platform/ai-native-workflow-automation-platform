@@ -35,6 +35,37 @@ creates a workspace nobody can enter.
 single conditional `UPDATE` so a token can win exactly once. Unknown token → `404`, reused → `409`,
 expired → `410`.
 
+## Verification e-mail
+
+The link is delivered through the notification channel (issue 522), not logged:
+
+| Piece | Value |
+| --- | --- |
+| Template key | `tenant-signup-verification` (built-in `en`/`tr` copy, overridable per tenant later) |
+| Channel | `EMAIL` |
+| Variables | `{{tenantName}}`, `{{adminName}}`, `{{verifyUrl}}`, `{{expiresAt}}` |
+| Link | `${awap.public-base-url}/register/verify?token=…` |
+| Subject | `Confirm your AWAP workspace` |
+
+The message is **enqueued inside the signup transaction** as a durable delivery row (`PENDING`,
+due immediately) and the notification retry scheduler performs the provider call after the commit.
+A rolled-back signup therefore sends nothing, and a crash after the commit still delivers, because
+the row is durable. `TenantSignupVerificationNotifier` binds the new tenant to the transaction
+(`set_config('awap.tenant_id', …, true)`) — signup is unauthenticated, so there is no tenant
+context to propagate and the RLS policy on `notification_deliveries` would otherwise reject the
+insert.
+
+A failure to enqueue does not fail the signup: the tenant stays `PENDING_VERIFICATION`, the
+outcome appears as `awap_tenant_signup_total{outcome="delivery_failed",reason="channel"}`, and
+`AwapTenantSignupDeliveryFailureRate` fires above a 10 % failure ratio over 30 minutes.
+
+`TENANT_VERIFICATION_LINK_LOGGING=true` logs the full link for local debugging. It stays off
+everywhere else; the default log line carries the tenant, the masked address, the expiry and the
+token id — never the token.
+
+The resend endpoint issues a fresh token and enqueues a second message through the same template,
+under the existing 1/minute throttle.
+
 ## Configuration
 
 | Property | Env var | Default |
@@ -45,6 +76,7 @@ expired → `410`.
 | `awap.tenant-signup.rate-limit.ip-burst` | `TENANT_SIGNUP_IP_BURST` | `5` |
 | `awap.tenant-signup.proof-of-work.enabled` | `TENANT_SIGNUP_PROOF_OF_WORK` | `false` |
 | `awap.tenant-signup.log-verification-link` | `TENANT_VERIFICATION_LINK_LOGGING` | `false` |
+| `awap.public-base-url` | `AWAP_PUBLIC_BASE_URL` | `http://localhost:3000` |
 
 `infra/docker-compose.yml` sets `TENANT_VERIFICATION_REQUIRED=false` and
 `TENANT_SIGNUP_RATE_LIMIT_ENABLED=false`: the local stack and the E2E suite seed tenants through the
@@ -53,13 +85,18 @@ public endpoint and sign in immediately. Deployed environments keep both on.
 ## Operating the signup funnel
 
 Metrics: `awap_tenant_signup_total{outcome, reason}` with `outcome` in `requested`, `verified`,
-`resent`, `rejected`. Alerts live in
+`resent`, `rejected`, `delivery_failed`; `awap_notification_enqueued_total` (rendered as
+`awap_notification_enqueued_total{template}`) counts enqueued deliveries and the notification
+retry metrics cover the provider calls. Alerts live in
 [`infra/observability/alerts/tenant-signup.rules.yml`](../infra/observability/alerts/tenant-signup.rules.yml):
 
 - `AwapTenantSignupRejectionSpike` — more than 20 rejections in ten minutes; read the `reason` tag.
 - `AwapTenantSignupSilent` — no successful request for seven days; the funnel is probably broken.
 - `AwapTenantVerificationStalled` — requests arrive but no verification follows; usually e-mail
   deliverability or a wrong verification base URL.
+- `AwapTenantSignupDeliveryFailureRate` — more than 10 % of signups in 30 minutes could not enqueue
+  their verification message. The signups committed, so nobody in that window can activate; check
+  SMTP and `awap.public-base-url`.
 
 Audit trail (`organization_audit_events`, written through `awap_record_tenant_signup_audit`):
 `TENANT_SIGNUP_REQUESTED`, `TENANT_SIGNUP_VERIFIED`, `TENANT_SIGNUP_REJECTED` with the reason. A

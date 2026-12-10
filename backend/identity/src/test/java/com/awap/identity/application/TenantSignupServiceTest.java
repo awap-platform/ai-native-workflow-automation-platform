@@ -36,6 +36,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 /** Public signup, verification and resend (issue #424). */
@@ -52,6 +53,7 @@ class TenantSignupServiceTest {
   @Mock private TenantVerificationTokenRepository verificationRepository;
   @Mock private TenantSignupRateLimiter rateLimiter;
   @Mock private SignupProofOfWork proofOfWork;
+  @Mock private ApplicationEventPublisher events;
 
   private SimpleMeterRegistry meterRegistry;
 
@@ -64,9 +66,9 @@ class TenantSignupServiceTest {
         verificationRepository,
         rateLimiter,
         proofOfWork,
+        events,
         meterRegistry,
         verificationRequired,
-        false,
         Clock.fixed(NOW, ZoneOffset.UTC));
   }
 
@@ -402,24 +404,37 @@ class TenantSignupServiceTest {
   }
 
   @Test
-  void theVerificationLinkIsLoggedOnlyWhenExplicitlyEnabled() {
+  void signupHandsTheRawTokenToTheNotifierOnce() {
     when(proofOfWork.verify(any(), any())).thenReturn(true);
     when(passwordEncoder.encode(anyString())).thenReturn("encoded");
-    TenantSignupService logging =
-        new TenantSignupService(
-            tenantRepository,
-            userRepository,
-            passwordEncoder,
-            passwordPolicyService,
-            verificationRepository,
-            rateLimiter,
-            proofOfWork,
-            meterRegistry,
-            true,
-            true,
-            Clock.fixed(NOW, ZoneOffset.UTC));
 
-    assertThat(logging.request(request(), IP, "proof").status()).isEqualTo("PENDING_VERIFICATION");
+    service(true).request(request(), IP, "proof");
+
+    ArgumentCaptor<Object> published = ArgumentCaptor.forClass(Object.class);
+    verify(events).publishEvent(published.capture());
+    TenantSignupVerificationRequested request =
+        (TenantSignupVerificationRequested) published.getValue();
+    // 32 random bytes, base64url, no padding: the e-mail carries the only copy of the value.
+    assertThat(request.rawToken()).matches("^[A-Za-z0-9_-]{43}$");
+    assertThat(request.adminEmail()).isEqualTo("admin@acme.com");
+    assertThat(request.expiresAt()).isEqualTo(NOW.plusSeconds(86_400));
+    assertThat(request.tenantSlug()).isEqualTo("acme-corp");
+    // The event must not leak the token when somebody logs it.
+    assertThat(request.toString()).doesNotContain(request.rawToken());
+  }
+
+  @Test
+  void aDeliveryFailureKeepsTheSignupAndCountsTheOutcome() {
+    when(proofOfWork.verify(any(), any())).thenReturn(true);
+    when(passwordEncoder.encode(anyString())).thenReturn("encoded");
+    doThrow(new IllegalStateException("smtp down")).when(events).publishEvent(any(Object.class));
+
+    TenantSignupResponse response = service(true).request(request(), IP, "proof");
+
+    assertThat(response.status()).isEqualTo("PENDING_VERIFICATION");
+    assertThat(count("delivery_failed", "channel")).isEqualTo(1.0);
+    assertThat(count("requested", "none")).isEqualTo(1.0);
+    verify(tenantRepository).save(any(Tenant.class));
   }
 
   @Test
