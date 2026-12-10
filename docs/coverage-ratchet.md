@@ -171,12 +171,22 @@ when a marker disappears from **both** workflows.
 | Build + unit + integration tests, Pact provider verification | every PR and push | `ci.yml` → Backend |
 | JaCoCo bundle minimums, changed-line coverage, coverage baseline ratchet | every PR and push | `ci.yml` → Backend |
 | Spotless, Jackson BOM floor, SBOM | every PR and push | `ci.yml` → Backend |
-| PIT mutation, **changed profile only** | every PR that touches `backend/**` | `ci.yml` → Backend mutation |
+| PIT mutation, **changed profile only** — **required check** | every PR that touches `backend/**` | `ci.yml` → Backend mutation |
 | PIT mutation, all six profiles | nightly 02:00 UTC and `workflow_dispatch` | `nightly.yml` → Mutation (full suite) |
 | Gate ownership + feedback-time budget | nightly and `workflow_dispatch` | `nightly.yml` → Gate ownership |
 | Frontend lint, types, jest, Playwright E2E | every PR and push | `ci.yml` → Frontend / End-to-end |
 | OpenAPI lint, controller coverage, breaking-change gate | every PR and push | `ci.yml` → OpenAPI |
 | Secrets, dependencies, containers | every PR and push | `ci.yml` → Gitleaks / OWASP / Trivy |
+
+`Backend mutation` is a **required** branch-protection check (issue 524), not an advisory one: the
+profile a change touches has to survive mutation testing before the PR can merge. The job reports
+success from an explicit step (`no backend change; mutation not applicable`) when the selector
+returns `none`, so a frontend-only or docs-only PR gets a green required check instead of waiting on
+a skipped job. The policy lives exactly once in `scripts/apply-branch-protection.sh`
+(`REQUIRED_CHECKS`) and is mirrored in `settings/branch-protection.json`; the
+`Branch Protection Drift` workflow fails when the live protection on `main` disagrees with it.
+Renaming the job therefore has to update both files, or the drift check — not a reviewer — is what
+notices.
 
 `scripts/ci/select-pit-profile.mjs` maps a change set onto the profile that owns it
 (`identity/**` → `-Ppit`, `common/**/knowledge/**` → `-Ppit-knowledge`, notification/saga/organization

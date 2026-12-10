@@ -23,7 +23,8 @@
       "Load Tests",
       "Kubernetes Overlays",
       "Branch Protection",
-      "Release Checks"
+      "Release Checks",
+      "Backend mutation"
     ]
   },
   "enforce_admins": true,

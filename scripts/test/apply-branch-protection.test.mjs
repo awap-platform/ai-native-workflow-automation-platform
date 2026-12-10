@@ -279,6 +279,7 @@ test("the committed policy snapshot matches --expected", async () => {
     "Kubernetes Overlays",
     "Branch Protection",
     "Release Checks",
+    "Backend mutation",
   ]);
 });
 

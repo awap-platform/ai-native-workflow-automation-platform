@@ -86,6 +86,10 @@ REQUIRED_CHECKS=(
   "Branch Protection"
   # Issue #179: commitlint, the changelog guard and the release dry run.
   "Release Checks"
+  # Issue 524: the scoped mutation job is a merge gate for the profile a PR touches. The job
+  # reports success explicitly when no backend file changed, so a frontend-only or docs-only PR
+  # still satisfies it instead of waiting on a skipped job.
+  "Backend mutation"
 )
 
 # Jobs that are intentionally not required: `pact-gate` only runs once a Pact
@@ -95,10 +99,8 @@ ALLOWED_UNREQUIRED_CHECKS=(
   "Contract Verification"
   # Caller job of the reusable Docker workflow; the real checks are the matrix entries above.
   "Docker Build"
-  # Issue #425: the pact generator gates Backend through `needs`, and the PR mutation job is a
-  # scoped preview of the nightly suite; neither is a merge blocker on its own.
+  # Issue #425: the pact generator gates Backend through `needs`; it is not a merge blocker.
   "Pact Consumer"
-  "Backend mutation"
   # Issue #431: the documentation drift gate runs on every PR and surfaces as a check; making it
   # a hard merge gate needs a live branch-protection change, which is reviewed separately.
   "Docs Drift"

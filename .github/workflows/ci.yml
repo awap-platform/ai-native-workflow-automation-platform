@@ -237,6 +237,11 @@ jobs:
         run: |
           COMMAND=$(grep '^command=' /tmp/pit-plan.txt | cut -d= -f2-)
           cd backend && eval "$COMMAND"
+      - name: Report that no backend change needs mutation testing
+        # Issue 524: the job is a required check, so the "nothing to mutate" case has to report
+        # success from a real step; a skipped job is not a green required check.
+        if: steps.pit.outputs.profile == 'none'
+        run: echo "no backend change; mutation not applicable"
       - name: Upload PIT reports
         if: always() && steps.pit.outputs.profile != 'none'
         uses: actions/upload-artifact@v7
