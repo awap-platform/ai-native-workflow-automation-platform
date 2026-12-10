@@ -76,8 +76,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
       String jti = claims.getId();
       if (jti != null) {
         switch (denylist.check(jti)) {
-          case DENIED -> throw new TokenRejected("revoked");
-          case UNAVAILABLE -> throw new TokenRejected("denylist_unavailable");
+          case DENIED -> {
+            recordDenylist("denied");
+            throw new TokenRejected("revoked");
+          }
+          case UNAVAILABLE -> {
+            recordDenylist("unavailable");
+            throw new TokenRejected("denylist_unavailable");
+          }
           case ALLOWED -> {
             // continue
           }
@@ -113,6 +119,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
   private void recordDenial(String reason) {
     if (metrics != null) {
       metrics.record(reason);
+    }
+  }
+
+  private void recordDenylist(String outcome) {
+    if (metrics != null) {
+      metrics.recordDenylistLookup(outcome);
     }
   }
 

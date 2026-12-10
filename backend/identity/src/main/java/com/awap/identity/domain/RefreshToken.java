@@ -50,6 +50,12 @@ public class RefreshToken {
   @Column(name = "reuse_detected", nullable = false)
   private boolean reuseDetected;
 
+  @Column(name = "access_jti")
+  private UUID accessJti;
+
+  @Column(name = "access_expires_at")
+  private Instant accessExpiresAt;
+
   @CreatedBy
   @Column(name = "created_by")
   private UUID createdBy;
@@ -82,13 +88,31 @@ public class RefreshToken {
   /** A freshly issued token inside {@code familyId}. */
   public static RefreshToken issued(
       UUID tenantId, UUID userId, String tokenHash, Instant expiresAt, UUID familyId) {
+    return issued(tenantId, userId, tokenHash, expiresAt, familyId, null, null);
+  }
+
+  /**
+   * A freshly issued token inside {@code familyId} that also remembers the access token issued with
+   * it (issue 523), so a family revocation can denylist that token's {@code jti}.
+   */
+  public static RefreshToken issued(
+      UUID tenantId,
+      UUID userId,
+      String tokenHash,
+      Instant expiresAt,
+      UUID familyId,
+      UUID accessJti,
+      Instant accessExpiresAt) {
     if (tokenHash == null || tokenHash.isBlank()) {
       throw new IllegalArgumentException("tokenHash is required.");
     }
     if (expiresAt == null) {
       throw new IllegalArgumentException("expiresAt is required.");
     }
-    return new RefreshToken(tenantId, userId, tokenHash, expiresAt, familyId);
+    RefreshToken token = new RefreshToken(tenantId, userId, tokenHash, expiresAt, familyId);
+    token.accessJti = accessJti;
+    token.accessExpiresAt = accessExpiresAt;
+    return token;
   }
 
   public UUID getId() {
@@ -129,6 +153,15 @@ public class RefreshToken {
 
   public boolean isReuseDetected() {
     return reuseDetected;
+  }
+
+  /** The {@code jti} of the access token issued together with this refresh token (issue 523). */
+  public UUID getAccessJti() {
+    return accessJti;
+  }
+
+  public Instant getAccessExpiresAt() {
+    return accessExpiresAt;
   }
 
   public boolean isExpired(Instant now) {

@@ -2,6 +2,7 @@ package com.awap.identity.infrastructure;
 
 import com.awap.identity.domain.RefreshToken;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -37,4 +38,14 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
    */
   @Query(value = "SELECT awap_revoke_refresh_family(:familyId, :markReuse)", nativeQuery = true)
   int revokeFamily(@Param("familyId") UUID familyId, @Param("markReuse") boolean markReuse);
+
+  /**
+   * Every token of the family that remembers an access token (issue 523), so a compromise can
+   * denylist the ones that still have lifetime left. RLS-bypassing like the other pre-auth helpers:
+   * the reuse and logout paths have no tenant context.
+   */
+  @Query(
+      value = "SELECT * FROM awap_find_refresh_family_access_tokens(:familyId)",
+      nativeQuery = true)
+  List<RefreshToken> findFamilyAccessTokens(@Param("familyId") UUID familyId);
 }

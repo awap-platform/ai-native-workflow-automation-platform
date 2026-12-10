@@ -54,6 +54,22 @@ class JwtServiceTest {
   }
 
   @Test
+  void theIssuedAccessTokenCarriesItsJtiAndExactExpiry() {
+    JwtService service = new JwtService(properties());
+
+    JwtService.IssuedAccessToken issued =
+        service.issueAccessToken(UUID.randomUUID(), UUID.randomUUID(), "a@b.c", Role.EMPLOYEE);
+
+    Claims claims = service.parse(issued.token());
+    // The jti the rotation family stores must be the jti the filter will check.
+    assertThat(claims.getId()).isEqualTo(issued.jti().toString());
+    assertThat(claims.getExpiration().toInstant()).isEqualTo(issued.expiresAt());
+    // The expiry is the denylist TTL, so it has to match the configured lifetime.
+    assertThat(issued.expiresAt())
+        .isAfter(Instant.now().plus(service.accessTokenTtl()).minusSeconds(5));
+  }
+
+  @Test
   void aTokenWithTheWrongAudienceIsRejected() {
     JwtService service = new JwtService(properties());
     String token =

@@ -1,5 +1,6 @@
 package com.awap.identity.infrastructure.security;
 
+import com.awap.identity.application.AccessTokenRevocation;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import java.time.Duration;
@@ -17,7 +18,7 @@ import org.springframework.stereotype.Component;
  * token's remaining lifetime so the denylist cannot grow without bound.
  */
 @Component
-public class JwtDenylist {
+public class JwtDenylist implements AccessTokenRevocation {
 
   private static final Logger log = LoggerFactory.getLogger(JwtDenylist.class);
   static final String KEY_PREFIX = "jwt:deny:";
@@ -39,6 +40,7 @@ public class JwtDenylist {
     this.redisTemplate = redisEnabled ? redisTemplateProvider.getIfAvailable() : null;
   }
 
+  @Override
   public void deny(String jti, Instant expiresAt) {
     if (jti == null || jti.isBlank() || expiresAt == null) {
       return;

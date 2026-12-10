@@ -57,12 +57,14 @@ public class AuthService {
     this.rotationService = rotationService;
   }
 
+  /** Test convenience: no account rate limiting, caller-supplied access-token revocation. */
   public AuthService(
       TenantRepository tenantRepository,
       UserRepository userRepository,
       RefreshTokenRepository refreshTokenRepository,
       JwtService jwtService,
-      PasswordEncoder passwordEncoder) {
+      PasswordEncoder passwordEncoder,
+      AccessTokenRevocation accessTokens) {
     this(
         tenantRepository,
         userRepository,
@@ -72,6 +74,7 @@ public class AuthService {
         AuthAccountRateLimiter.disabled(),
         new RefreshTokenRotationService(
             refreshTokenRepository,
+            accessTokens,
             new io.micrometer.core.instrument.simple.SimpleMeterRegistry(),
             java.time.Duration.ofSeconds(10L),
             java.time.Clock.systemUTC()));
@@ -199,8 +202,8 @@ public class AuthService {
    * claim the old row first (issue #423).
    */
   private IssuedTokens issueTokens(User user, UUID familyId) {
-    String accessToken =
-        jwtService.generateAccessToken(
+    JwtService.IssuedAccessToken accessToken =
+        jwtService.issueAccessToken(
             user.getId(), user.getTenantId(), user.getEmail(), user.getRole());
     String refreshToken = generateOpaqueToken();
     RefreshToken entity =
@@ -209,9 +212,11 @@ public class AuthService {
             user.getId(),
             hashToken(refreshToken),
             Instant.now().plus(jwtService.refreshTokenTtl()),
-            familyId);
+            familyId,
+            accessToken.jti(),
+            accessToken.expiresAt());
     TokenPair pair =
-        new TokenPair(accessToken, refreshToken, jwtService.accessTokenTtl().toSeconds());
+        new TokenPair(accessToken.token(), refreshToken, jwtService.accessTokenTtl().toSeconds());
     return new IssuedTokens(pair, entity);
   }
 

@@ -6,6 +6,7 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -58,25 +59,40 @@ public class JwtService {
   }
 
   public String generateAccessToken(UUID userId, UUID tenantId, String email, Role role) {
+    return issueAccessToken(userId, tenantId, email, role).token();
+  }
+
+  /**
+   * Issues an access token together with the claims a caller needs to revoke it later (issue 523):
+   * the {@code jti} and the exact expiry, which is also the denylist TTL. Parsing our own token to
+   * learn them would be a signature verification per login for no benefit.
+   */
+  public IssuedAccessToken issueAccessToken(UUID userId, UUID tenantId, String email, Role role) {
     Instant now = Instant.now();
-    return Jwts.builder()
-        .subject(userId.toString())
-        .issuer(properties.issuer())
-        .audience()
-        .add(properties.audience())
-        .and()
-        .id(UUID.randomUUID().toString())
-        .notBefore(Date.from(now.minusSeconds(5)))
-        .issuedAt(Date.from(now))
-        .expiration(Date.from(now.plus(properties.accessTokenTtl())))
-        .claim("tenantId", tenantId.toString())
-        .claim("email", email)
-        .claim("role", role.name())
-        .header()
-        .keyId(activeKid)
-        .and()
-        .signWith(activeKey, Jwts.SIG.HS256)
-        .compact();
+    // The token serialises `exp` in whole seconds; truncating here keeps the value the denylist
+    // uses identical to the value the filter enforces.
+    Instant expiresAt = now.plus(properties.accessTokenTtl()).truncatedTo(ChronoUnit.SECONDS);
+    String jti = UUID.randomUUID().toString();
+    String token =
+        Jwts.builder()
+            .subject(userId.toString())
+            .issuer(properties.issuer())
+            .audience()
+            .add(properties.audience())
+            .and()
+            .id(jti)
+            .notBefore(Date.from(now.minusSeconds(5)))
+            .issuedAt(Date.from(now))
+            .expiration(Date.from(expiresAt))
+            .claim("tenantId", tenantId.toString())
+            .claim("email", email)
+            .claim("role", role.name())
+            .header()
+            .keyId(activeKid)
+            .and()
+            .signWith(activeKey, Jwts.SIG.HS256)
+            .compact();
+    return new IssuedAccessToken(token, UUID.fromString(jti), expiresAt);
   }
 
   public Claims parse(String token) {
@@ -110,4 +126,7 @@ public class JwtService {
   public String activeKid() {
     return activeKid;
   }
+
+  /** An access token plus the claims needed to revoke it later. */
+  public record IssuedAccessToken(String token, UUID jti, Instant expiresAt) {}
 }
