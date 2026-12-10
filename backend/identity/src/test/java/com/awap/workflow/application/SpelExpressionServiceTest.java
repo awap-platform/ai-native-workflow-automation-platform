@@ -2,23 +2,37 @@ package com.awap.workflow.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.awap.common.api.AwapException;
+import com.awap.common.api.ErrorCode;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.springframework.expression.EvaluationContext;
 import org.springframework.expression.Expression;
 import org.springframework.expression.spel.support.SimpleEvaluationContext;
 
-/** Verifies the SpEL sandbox: forbidden patterns, parsing and read-only evaluation. */
+/**
+ * Verifies the SpEL sandbox: forbidden patterns, parsing and read-only evaluation.
+ *
+ * <p>The timing-sensitive tests use a latch-driven evaluator instead of sleeping: the evaluator
+ * signals that it started and then blocks until the test releases it, so the interrupt (or the
+ * timeout) is guaranteed to arrive while the evaluation is in flight. A hang therefore fails on the
+ * class-level timeout instead of on a machine-speed assumption.
+ */
+@Timeout(5)
 class SpelExpressionServiceTest {
 
   private final SpelExpressionService service = new SpelExpressionService();
@@ -215,44 +229,164 @@ class SpelExpressionServiceTest {
   @Test
   void runtimeFailuresAreMappedToValidationFailed() {
     Expression broken = mock(Expression.class);
-    when(broken.getValue(any(EvaluationContext.class)))
-        .thenThrow(new IllegalStateException("boom"));
+    IllegalStateException failure = new IllegalStateException("boom");
+    when(broken.getValue(any(EvaluationContext.class))).thenThrow(failure);
     EvaluationContext context = SimpleEvaluationContext.forReadOnlyDataBinding().build();
 
     assertThatThrownBy(() -> service.evaluateWithTimeout(broken, context))
         .isInstanceOf(AwapException.class)
-        .hasMessageContaining("evaluation failed");
+        .hasMessageContaining("evaluation failed")
+        .hasCause(failure);
+  }
+
+  /**
+   * Interrupt mid-evaluation: the caller is blocked in {@code future.get} while the evaluator sits
+   * on its latch, so the interrupt cannot arrive before or after the evaluation window.
+   */
+  @Test
+  void interruptedEvaluationIsMappedAndRestoresTheInterrupt() throws Exception {
+    SpelExpressionService guarded = new SpelExpressionService(new SimpleMeterRegistry());
+    CountDownLatch started = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    CountDownLatch finished = new CountDownLatch(1);
+    AtomicInteger invocations = new AtomicInteger();
+    Expression blocking = blockingExpression(started, release, finished, invocations);
+    ThreadPoolExecutor executor = dedicatedExecutor();
+    Thread caller = Thread.currentThread();
+    Thread interrupter =
+        new Thread(
+            () -> {
+              awaitLatch(started);
+              caller.interrupt();
+            },
+            "spel-interrupter");
+
+    interrupter.start();
+    try {
+      Throwable thrown =
+          catchThrowable(() -> guarded.evaluateWithTimeout(blocking, readOnlyContext(), executor));
+
+      // 1. the failure is mapped to the shared error code, not a raw InterruptedException
+      assertThat(thrown).isInstanceOf(AwapException.class);
+      assertThat(((AwapException) thrown).errorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED);
+      assertThat(thrown).hasMessageContaining("interrupted");
+
+      // 2. the calling thread keeps its interrupt status, so shutdown/cancellation is not swallowed
+      assertThat(Thread.interrupted()).isTrue();
+    } finally {
+      release.countDown();
+      interrupter.join(TimeUnit.SECONDS.toMillis(2));
+    }
+
+    // 3. the abandoned evaluation produced no result and left nothing behind in the cache
+    assertThat(finished.await(2, TimeUnit.SECONDS)).isTrue();
+    assertThat(invocations).hasValue(1);
+    assertThat(guarded.cachedExpressionCount()).isZero();
+    assertThat(guarded.evaluate("#amount > 100", Map.of("amount", 101))).isEqualTo(Boolean.TRUE);
+    assertThat(guarded.cachedExpressionCount()).isEqualTo(1);
+    awaitNoActiveEvaluations(executor);
   }
 
   @Test
-  void interruptedEvaluationIsMappedAndRestoresTheInterrupt() throws Exception {
-    Expression slow = mock(Expression.class);
-    when(slow.getValue(any(EvaluationContext.class)))
-        .thenAnswer(
-            invocation -> {
-              Thread.sleep(500);
-              return Boolean.TRUE;
-            });
-    EvaluationContext context = SimpleEvaluationContext.forReadOnlyDataBinding().build();
+  void interruptBeforeEvaluationFailsFastWithoutDispatching() {
+    Expression neverEvaluated = mock(Expression.class);
+    ThreadPoolExecutor executor = dedicatedExecutor();
 
-    // Raise the interrupt before the call. The evaluation budget is 100 ms, so an
-    // interrupt from another thread races future.get and the timeout wins on a
-    // loaded runner; setting the flag here exercises the same catch block
-    // deterministically.
     Thread.currentThread().interrupt();
     try {
-      assertThatThrownBy(() -> service.evaluateWithTimeout(slow, context))
+      assertThatThrownBy(
+              () -> service.evaluateWithTimeout(neverEvaluated, readOnlyContext(), executor))
           .isInstanceOf(AwapException.class)
           .hasMessageContaining("interrupted");
+      assertThat(Thread.currentThread().isInterrupted()).isTrue();
+    } finally {
+      Thread.interrupted();
+      executor.shutdownNow();
+    }
+
+    verifyNoInteractions(neverEvaluated);
+    assertThat(executor.getTaskCount()).isZero();
+  }
+
+  @Test
+  void interruptBeforeAPublicEvaluationLeavesNoCachedEntry() {
+    SpelExpressionService guarded = new SpelExpressionService(new SimpleMeterRegistry());
+
+    Thread.currentThread().interrupt();
+    try {
+      assertThatThrownBy(() -> guarded.evaluate("#amount > 100", Map.of("amount", 101)))
+          .isInstanceOf(AwapException.class)
+          .hasMessageContaining("interrupted");
+      assertThat(Thread.interrupted()).isTrue();
     } finally {
       Thread.interrupted();
     }
 
-    long deadline = System.currentTimeMillis() + 2_000;
-    while (SpelExpressionService.activeThreads() > 0 && System.currentTimeMillis() < deadline) {
-      Thread.sleep(25);
+    assertThat(guarded.cachedExpressionCount()).isZero();
+    assertThat(guarded.parseCount()).isZero();
+  }
+
+  @Test
+  void aCompletedEvaluationDoesNotSwallowTheNextInterrupt() {
+    Expression quick = mock(Expression.class);
+    when(quick.getValue(any(EvaluationContext.class))).thenReturn(Boolean.TRUE);
+    EvaluationContext context = readOnlyContext();
+    ThreadPoolExecutor executor = dedicatedExecutor();
+
+    try {
+      assertThat(service.evaluateWithTimeout(quick, context, executor)).isEqualTo(Boolean.TRUE);
+
+      Thread.currentThread().interrupt();
+      assertThatThrownBy(() -> service.evaluateWithTimeout(quick, context, executor))
+          .isInstanceOf(AwapException.class)
+          .hasMessageContaining("interrupted");
+      assertThat(Thread.interrupted()).isTrue();
+    } finally {
+      Thread.interrupted();
+      executor.shutdownNow();
     }
-    assertThat(SpelExpressionService.activeThreads()).isZero();
+  }
+
+  /** Re-entry path: a second interrupted call is mapped the same way after the flag is cleared. */
+  @Test
+  void twoInterruptsInARowAreBothMapped() throws Exception {
+    SpelExpressionService guarded = new SpelExpressionService(new SimpleMeterRegistry());
+    ThreadPoolExecutor executor = dedicatedExecutor();
+
+    try {
+      for (int attempt = 0; attempt < 2; attempt++) {
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch finished = new CountDownLatch(1);
+        Expression blocking = blockingExpression(started, release, finished, new AtomicInteger());
+        Thread caller = Thread.currentThread();
+        Thread interrupter =
+            new Thread(
+                () -> {
+                  awaitLatch(started);
+                  caller.interrupt();
+                },
+                "spel-interrupter-" + attempt);
+
+        interrupter.start();
+        try {
+          assertThatThrownBy(
+                  () -> guarded.evaluateWithTimeout(blocking, readOnlyContext(), executor))
+              .isInstanceOf(AwapException.class)
+              .hasMessageContaining("interrupted");
+          assertThat(Thread.interrupted()).isTrue();
+        } finally {
+          release.countDown();
+          interrupter.join(TimeUnit.SECONDS.toMillis(2));
+        }
+        assertThat(finished.await(2, TimeUnit.SECONDS)).isTrue();
+      }
+    } finally {
+      Thread.interrupted();
+      executor.shutdownNow();
+    }
+
+    awaitNoActiveEvaluations(executor);
   }
 
   @Test
@@ -272,31 +406,28 @@ class SpelExpressionServiceTest {
 
   @Test
   void slowEvaluationTimesOutAndTracksTheAbandonedTask() throws Exception {
-    Expression slow = mock(Expression.class);
-    when(slow.getValue(any(EvaluationContext.class)))
-        .thenAnswer(
-            invocation -> {
-              Thread.sleep(300);
-              return Boolean.TRUE;
-            });
-    EvaluationContext context = SimpleEvaluationContext.forReadOnlyDataBinding().build();
+    SpelExpressionService guarded = new SpelExpressionService(new SimpleMeterRegistry());
+    CountDownLatch started = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    CountDownLatch finished = new CountDownLatch(1);
+    Expression slow = blockingExpression(started, release, finished, new AtomicInteger());
+    ThreadPoolExecutor executor = dedicatedExecutor();
 
     // The counters are static and cumulative, so a leftover value from another test must not
     // satisfy the wait below; measure the delta for this evaluation instead.
     long abandonedBefore = SpelExpressionService.abandonedThreads();
 
-    assertThatThrownBy(() -> service.evaluateWithTimeout(slow, context))
-        .isInstanceOf(AwapException.class)
-        .hasMessageContaining("timed out");
-
-    long deadline = System.currentTimeMillis() + 2_000;
-    while ((SpelExpressionService.abandonedThreads() <= abandonedBefore
-            || SpelExpressionService.activeThreads() != 0)
-        && System.currentTimeMillis() < deadline) {
-      Thread.sleep(25);
+    try {
+      assertThatThrownBy(() -> guarded.evaluateWithTimeout(slow, readOnlyContext(), executor))
+          .isInstanceOf(AwapException.class)
+          .hasMessageContaining("timed out");
+    } finally {
+      release.countDown();
     }
+
+    assertThat(finished.await(2, TimeUnit.SECONDS)).isTrue();
+    awaitNoActiveEvaluations(executor);
     assertThat(SpelExpressionService.abandonedThreads()).isGreaterThan(abandonedBefore);
-    assertThat(SpelExpressionService.activeThreads()).isZero();
   }
 
   @Test
@@ -307,7 +438,7 @@ class SpelExpressionServiceTest {
             1,
             0,
             TimeUnit.SECONDS,
-            new java.util.concurrent.ArrayBlockingQueue<>(1),
+            new ArrayBlockingQueue<>(1),
             new ThreadPoolExecutor.AbortPolicy());
     CountDownLatch release = new CountDownLatch(1);
     Expression quick = mock(Expression.class);
@@ -344,5 +475,64 @@ class SpelExpressionServiceTest {
     assertThat(
             registry.counter("awap_expression_rejected_total", "reason", "legacy_invalid").count())
         .isEqualTo(1.0);
+  }
+
+  /** An evaluator that signals its start and then blocks until the test releases it. */
+  private static Expression blockingExpression(
+      CountDownLatch started,
+      CountDownLatch release,
+      CountDownLatch finished,
+      AtomicInteger invocations) {
+    Expression expression = mock(Expression.class);
+    when(expression.getValue(any(EvaluationContext.class)))
+        .thenAnswer(
+            invocation -> {
+              invocations.incrementAndGet();
+              started.countDown();
+              try {
+                release.await(2, TimeUnit.SECONDS);
+              } catch (InterruptedException interrupted) {
+                // The service cancels an abandoned evaluation; the worker keeps its own state.
+                Thread.currentThread().interrupt();
+              } finally {
+                finished.countDown();
+              }
+              return Boolean.TRUE;
+            });
+    return expression;
+  }
+
+  /** Unshared pool: a saturation elsewhere in the suite cannot decide this test's outcome. */
+  private static ThreadPoolExecutor dedicatedExecutor() {
+    return new ThreadPoolExecutor(
+        1,
+        1,
+        0,
+        TimeUnit.SECONDS,
+        new ArrayBlockingQueue<>(1),
+        new ThreadPoolExecutor.AbortPolicy());
+  }
+
+  private static EvaluationContext readOnlyContext() {
+    return SimpleEvaluationContext.forReadOnlyDataBinding().build();
+  }
+
+  private static void awaitLatch(CountDownLatch latch) {
+    try {
+      latch.await(2, TimeUnit.SECONDS);
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+    }
+  }
+
+  /** Waits for the abandoned task to leave the pool; no sleep, the wait is bounded and short. */
+  private static void awaitNoActiveEvaluations(ThreadPoolExecutor executor) {
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+    while ((executor.getActiveCount() > 0 || !executor.getQueue().isEmpty())
+        && System.nanoTime() < deadline) {
+      Thread.onSpinWait();
+    }
+    assertThat(executor.getActiveCount()).isZero();
+    executor.shutdownNow();
   }
 }

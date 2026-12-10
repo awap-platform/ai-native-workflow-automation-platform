@@ -14,6 +14,12 @@ public class AwapException extends RuntimeException {
     this.status = status;
   }
 
+  public AwapException(ErrorCode errorCode, HttpStatus status, String detail, Throwable cause) {
+    super(detail, cause);
+    this.errorCode = errorCode;
+    this.status = status;
+  }
+
   public ErrorCode errorCode() {
     return errorCode;
   }

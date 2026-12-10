@@ -154,6 +154,7 @@ public class SpelExpressionService {
     if (expression == null || expression.isBlank()) {
       return Boolean.TRUE;
     }
+    assertNotInterrupted();
     Expression parsed = assertSafeAndParse(expression);
     EvaluationContext context =
         SimpleEvaluationContext.forReadOnlyDataBinding()
@@ -169,6 +170,7 @@ public class SpelExpressionService {
     if (expression == null || expression.isBlank()) {
       return Boolean.TRUE;
     }
+    assertNotInterrupted();
     Expression parsed = assertSafeAndParse(expression);
     assertPrimitiveVariables(variables);
     EvaluationContext context =
@@ -287,6 +289,7 @@ public class SpelExpressionService {
 
   Object evaluateWithTimeout(
       Expression expression, EvaluationContext context, ThreadPoolExecutor executor) {
+    assertNotInterrupted();
     AtomicInteger abandonedFlag = new AtomicInteger();
     Future<Object> future;
     try {
@@ -321,15 +324,43 @@ public class SpelExpressionService {
           HttpStatus.REQUEST_TIMEOUT,
           "Expression evaluation timed out.");
     } catch (InterruptedException ex) {
+      // The caller gave up on the result but the worker is still evaluating: cancel it and count
+      // it as abandoned, otherwise the gauge hides a thread that keeps burning a pool slot.
+      // The interrupt is restored so the caller's shutdown or cancellation is not swallowed.
+      abandonedFlag.set(1);
+      future.cancel(true);
       Thread.currentThread().interrupt();
+      throw interruptedEvaluation();
+    } catch (ExecutionException ex) {
+      // Keep the evaluator's own failure attached: the message stays stable for clients while the
+      // cause survives for the logs and for anyone debugging a rejected expression.
       throw new AwapException(
           ErrorCode.VALIDATION_FAILED,
-          HttpStatus.INTERNAL_SERVER_ERROR,
-          "Expression evaluation interrupted.");
-    } catch (ExecutionException ex) {
-      throw new AwapException(
-          ErrorCode.VALIDATION_FAILED, HttpStatus.BAD_REQUEST, "Expression evaluation failed.");
+          HttpStatus.BAD_REQUEST,
+          "Expression evaluation failed.",
+          ex.getCause());
     }
+  }
+
+  /**
+   * Fails fast when the calling thread is already interrupted, without clearing the flag.
+   *
+   * <p>A request thread can arrive here already interrupted (shutdown, cancellation, a previous
+   * timeout). Dispatching an evaluation for a caller that will never read the result only burns a
+   * pool slot, so the call is mapped to the same error the blocking path produces.
+   */
+  private static void assertNotInterrupted() {
+    if (Thread.currentThread().isInterrupted()) {
+      throw interruptedEvaluation();
+    }
+  }
+
+  /** Single definition of the interrupted mapping so both exit points stay identical. */
+  private static AwapException interruptedEvaluation() {
+    return new AwapException(
+        ErrorCode.VALIDATION_FAILED,
+        HttpStatus.INTERNAL_SERVER_ERROR,
+        "Expression evaluation interrupted.");
   }
 
   int parseCount() {
