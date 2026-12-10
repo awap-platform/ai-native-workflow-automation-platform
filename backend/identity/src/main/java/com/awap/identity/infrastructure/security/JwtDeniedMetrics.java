@@ -21,6 +21,9 @@ public class JwtDeniedMetrics {
 
   static final String METRIC = "awap.jwt.denied";
 
+  /** Issue 523: requests stopped (or refused) by the access-token denylist. */
+  static final String DENYLIST_METRIC = "awap.auth.denylisted.requests";
+
   private final MeterRegistry registry;
 
   public JwtDeniedMetrics(MeterRegistry registry) {
@@ -31,6 +34,19 @@ public class JwtDeniedMetrics {
     Counter.builder(METRIC)
         .description("Access tokens rejected by the JWT authentication filter, by reason")
         .tag("reason", reason)
+        .register(registry)
+        .increment();
+  }
+
+  /**
+   * Counts a request the denylist decided on: {@code denied} for a revoked token, {@code
+   * unavailable} when the denylist store could not answer (fail-closed). The outcome tag is the
+   * alerting signal; the reason tag on the denied metric stays for the finer breakdown.
+   */
+  public void recordDenylistLookup(String outcome) {
+    Counter.builder(DENYLIST_METRIC)
+        .description("Access tokens checked against the denylist, by outcome")
+        .tag("outcome", outcome)
         .register(registry)
         .increment();
   }

@@ -31,3 +31,18 @@ groups:
             once; a sustained spike can also mean a client retry loop or token theft probing the
             window.
           runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#session-compromise-handling"
+
+      - alert: AwapAccessTokenDenylistUnavailable
+        expr: sum(increase(awap_auth_denylisted_requests_total{outcome="unavailable"}[5m])) > 0
+        for: 0m
+        labels:
+          severity: critical
+          service: awap-identity
+        annotations:
+          summary: "Access-token denylist cannot answer; requests fail closed"
+          description: >-
+            The JWT filter could not reach the denylist store, so it refused the tokens instead of
+            allowing them. Requests carrying a valid access token get 503 until Redis answers again;
+            refresh tokens keep working from the database. Restore Redis first, then confirm
+            `awap_auth_denylisted_requests_total{outcome="denied"}` starts moving again.
+          runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#session-compromise-handling"

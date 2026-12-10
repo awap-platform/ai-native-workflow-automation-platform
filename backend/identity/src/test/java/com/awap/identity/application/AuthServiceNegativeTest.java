@@ -45,7 +45,12 @@ class AuthServiceNegativeTest {
   void setUp() {
     authService =
         new AuthService(
-            tenantRepository, userRepository, refreshTokenRepository, jwtService, passwordEncoder);
+            tenantRepository,
+            userRepository,
+            refreshTokenRepository,
+            jwtService,
+            passwordEncoder,
+            (jti, expiresAt) -> {});
   }
 
   private Tenant tenant() {

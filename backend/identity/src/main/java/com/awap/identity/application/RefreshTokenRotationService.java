@@ -42,6 +42,7 @@ public class RefreshTokenRotationService {
   private static final String UNKNOWN_TENANT = "unknown";
 
   private final RefreshTokenRepository repository;
+  private final AccessTokenRevocation accessTokens;
   private final MeterRegistry meterRegistry;
   private final Duration graceWindow;
   private final Clock clock;
@@ -49,10 +50,12 @@ public class RefreshTokenRotationService {
   @Autowired
   public RefreshTokenRotationService(
       RefreshTokenRepository repository,
+      AccessTokenRevocation accessTokens,
       MeterRegistry meterRegistry,
       @Value("${awap.auth.refresh-grace-seconds:10}") long graceSeconds) {
     this(
         repository,
+        accessTokens,
         meterRegistry,
         Duration.ofSeconds(Math.max(0L, graceSeconds)),
         Clock.systemUTC());
@@ -60,10 +63,12 @@ public class RefreshTokenRotationService {
 
   RefreshTokenRotationService(
       RefreshTokenRepository repository,
+      AccessTokenRevocation accessTokens,
       MeterRegistry meterRegistry,
       Duration graceWindow,
       Clock clock) {
     this.repository = repository;
+    this.accessTokens = accessTokens;
     this.meterRegistry = meterRegistry;
     this.graceWindow = graceWindow;
     this.clock = clock;
@@ -99,9 +104,17 @@ public class RefreshTokenRotationService {
     repository.save(replacement);
   }
 
-  /** Revokes every token of the family and records the compromise signal. */
+  /**
+   * Revokes every token of the family, denylists its still-valid access tokens and records the
+   * compromise signal.
+   *
+   * <p>Revoking the refresh tokens alone left a stolen access token usable until it expired, which
+   * the runbook had to describe as accepted risk (issue 523). The denylisted {@code jti} set is
+   * read after the revocation, so no new access token can slip into the window.
+   */
   public int revokeFamilyAfterReuse(RefreshToken token) {
     int revoked = repository.revokeFamily(token.getFamilyId(), true);
+    int denylisted = denylistFamilyAccessTokens(token.getFamilyId());
     Counter.builder(REUSE_METRIC)
         .description("Refresh tokens presented after rotation outside the grace window")
         .tag("tenant", tenantTag(token.getTenantId()))
@@ -109,11 +122,13 @@ public class RefreshTokenRotationService {
         .increment();
     // Security audit trail: identifiers only, never token material.
     LOGGER.warn(
-        "Refresh token reuse detected: tenantId={} userId={} familyId={} revokedTokens={}",
+        "Refresh token reuse detected: tenantId={} userId={} familyId={} revokedTokens={}"
+            + " denylistedAccessTokens={}",
         token.getTenantId(),
         token.getUserId(),
         token.getFamilyId(),
-        revoked);
+        revoked,
+        denylisted);
     return revoked;
   }
 
@@ -128,7 +143,26 @@ public class RefreshTokenRotationService {
 
   /** Revokes the whole family of a logged-out token without flagging a compromise. */
   public int revokeFamilyOnLogout(UUID familyId) {
-    return familyId == null ? 0 : repository.revokeFamily(familyId, false);
+    if (familyId == null) {
+      return 0;
+    }
+    int revoked = repository.revokeFamily(familyId, false);
+    denylistFamilyAccessTokens(familyId);
+    return revoked;
+  }
+
+  /** Denies every access token of the family that still has lifetime left. */
+  private int denylistFamilyAccessTokens(UUID familyId) {
+    Instant now = clock.instant();
+    int denied = 0;
+    for (RefreshToken stored : repository.findFamilyAccessTokens(familyId)) {
+      // An access token that already expired needs no entry: nothing would ever check it.
+      if (stored.getAccessExpiresAt() != null && stored.getAccessExpiresAt().isAfter(now)) {
+        accessTokens.deny(stored.getAccessJti().toString(), stored.getAccessExpiresAt());
+        denied++;
+      }
+    }
+    return denied;
   }
 
   public Duration graceWindow() {

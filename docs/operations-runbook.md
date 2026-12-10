@@ -1554,17 +1554,24 @@ revoked, the user must log in again, and the event is counted.
    The response to the caller is a plain `401` with the same body as an invalid token — by design,
    so an attacker learns nothing.
 2. **What already happened.** `awap_revoke_refresh_family(family, true)` revoked every active token
-   of that login session and set `reuse_detected` on the family rows. Access tokens keep working
-   until they expire (15 minutes); there is no server-side access-token denylist entry for this
-   path, so treat the 15-minute window as part of the blast radius.
+   of that login session and set `reuse_detected` on the family rows. The access tokens issued by
+   that family are denylisted in the same step (issue 523): each refresh-token row carries the
+   `access_jti` of the access token issued with it, so the revocation writes every still-valid
+   `jti` to the denylist with its remaining lifetime as the TTL. The attacker's bearer token is
+   refused on the **next request** with the same `401` body as any other invalid token; there is no
+   fifteen-minute window left to accept. `awap_auth_denylisted_requests_total{outcome="denied"}`
+   counts those refusals. If the denylist store is unreachable the lookup fails closed
+   (`outcome="unavailable"`, `503` to the caller) and `AwapAccessTokenDenylistUnavailable` pages.
 3. **Evidence.** Search the logs for `Refresh token reuse detected`; the line carries `tenantId`,
-   `userId`, `familyId` and the number of revoked tokens, never token material. Correlate with
-   `awap_auth_refresh_grace_reissue_total` to separate a real replay from a two-tab race.
+   `userId`, `familyId`, the number of revoked tokens and the number of denylisted access tokens,
+   never token material. Correlate with `awap_auth_refresh_grace_reissue_total` to separate a real
+   replay from a two-tab race.
 4. **Contact the tenant.** Use the tenant id from the log line and the break-glass procedure only
    if the tenant owner cannot be reached.
 5. **Legitimate concurrent refreshes** (two tabs, a retry loop) land inside
    `awap.auth.refresh-grace-seconds` (default 10 s). They get a fresh token in the same family and
    are counted in `awap_auth_refresh_grace_reissue_total`; `AwapRefreshGraceReissueSpike` warns when
    that becomes abnormal.
-6. **Logout** revokes the whole family of the presented token, so a logged-out session cannot be
-   replayed from another device.
+6. **Logout** revokes the whole family of the presented token and denylists the family's
+   still-valid access tokens, so a logged-out session cannot be replayed from another device with
+   either token.

@@ -33,6 +33,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
 
+  private static final java.util.UUID ACCESS_JTI = java.util.UUID.randomUUID();
+
   @Mock private TenantRepository tenantRepository;
   @Mock private UserRepository userRepository;
   @Mock private RefreshTokenRepository refreshTokenRepository;
@@ -45,7 +47,12 @@ class AuthServiceTest {
   void setUp() {
     authService =
         new AuthService(
-            tenantRepository, userRepository, refreshTokenRepository, jwtService, passwordEncoder);
+            tenantRepository,
+            userRepository,
+            refreshTokenRepository,
+            jwtService,
+            passwordEncoder,
+            (jti, expiresAt) -> {});
   }
 
   @Test
@@ -56,9 +63,10 @@ class AuthServiceTest {
     when(userRepository.findByTenantIdAndEmailRls(tenant.getId(), "admin@acme.com"))
         .thenReturn(Optional.of(user));
     when(passwordEncoder.matches("secret123", "hash")).thenReturn(true);
-    when(jwtService.generateAccessToken(
-            user.getId(), tenant.getId(), user.getEmail(), user.getRole()))
-        .thenReturn("access-token");
+    when(jwtService.issueAccessToken(user.getId(), tenant.getId(), user.getEmail(), user.getRole()))
+        .thenReturn(
+            new com.awap.identity.infrastructure.security.JwtService.IssuedAccessToken(
+                "access-token", ACCESS_JTI, Instant.now().plus(Duration.ofMinutes(15))));
     when(jwtService.accessTokenTtl()).thenReturn(Duration.ofMinutes(15));
     when(jwtService.refreshTokenTtl()).thenReturn(Duration.ofDays(7));
 
@@ -67,7 +75,11 @@ class AuthServiceTest {
     assertThat(pair.accessToken()).isEqualTo("access-token");
     assertThat(pair.refreshToken()).isNotBlank();
     assertThat(pair.expiresIn()).isEqualTo(900L);
-    verify(refreshTokenRepository).save(any(RefreshToken.class));
+    ArgumentCaptor<RefreshToken> saved = ArgumentCaptor.forClass(RefreshToken.class);
+    verify(refreshTokenRepository).save(saved.capture());
+    // Issue 523: the family can only denylist the access token if the row remembers its jti.
+    assertThat(saved.getValue().getAccessJti()).isEqualTo(ACCESS_JTI);
+    assertThat(saved.getValue().getAccessExpiresAt()).isNotNull();
   }
 
   @Test
@@ -81,9 +93,10 @@ class AuthServiceTest {
     when(passwordEncoder.matches("secret123", "legacy-hash")).thenReturn(true);
     when(passwordEncoder.upgradeEncoding("legacy-hash")).thenReturn(true);
     when(passwordEncoder.encode("secret123")).thenReturn("{argon2}upgraded");
-    when(jwtService.generateAccessToken(
-            user.getId(), tenant.getId(), user.getEmail(), user.getRole()))
-        .thenReturn("access-token");
+    when(jwtService.issueAccessToken(user.getId(), tenant.getId(), user.getEmail(), user.getRole()))
+        .thenReturn(
+            new com.awap.identity.infrastructure.security.JwtService.IssuedAccessToken(
+                "access-token", ACCESS_JTI, Instant.now().plus(Duration.ofMinutes(15))));
     when(jwtService.accessTokenTtl()).thenReturn(Duration.ofMinutes(15));
     when(jwtService.refreshTokenTtl()).thenReturn(Duration.ofDays(7));
 
@@ -103,9 +116,10 @@ class AuthServiceTest {
         .thenReturn(Optional.of(user));
     when(passwordEncoder.matches("secret123", "{argon2}current")).thenReturn(true);
     when(passwordEncoder.upgradeEncoding("{argon2}current")).thenReturn(false);
-    when(jwtService.generateAccessToken(
-            user.getId(), tenant.getId(), user.getEmail(), user.getRole()))
-        .thenReturn("access-token");
+    when(jwtService.issueAccessToken(user.getId(), tenant.getId(), user.getEmail(), user.getRole()))
+        .thenReturn(
+            new com.awap.identity.infrastructure.security.JwtService.IssuedAccessToken(
+                "access-token", ACCESS_JTI, Instant.now().plus(Duration.ofMinutes(15))));
     when(jwtService.accessTokenTtl()).thenReturn(Duration.ofMinutes(15));
     when(jwtService.refreshTokenTtl()).thenReturn(Duration.ofDays(7));
 
@@ -140,9 +154,10 @@ class AuthServiceTest {
         .thenReturn(Optional.of(stored));
     when(refreshTokenRepository.claimRotation(any(), any(), any())).thenReturn(true);
     when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
-    when(jwtService.generateAccessToken(
-            user.getId(), tenant.getId(), user.getEmail(), user.getRole()))
-        .thenReturn("new-access");
+    when(jwtService.issueAccessToken(user.getId(), tenant.getId(), user.getEmail(), user.getRole()))
+        .thenReturn(
+            new com.awap.identity.infrastructure.security.JwtService.IssuedAccessToken(
+                "new-access", ACCESS_JTI, Instant.now().plus(Duration.ofMinutes(15))));
     when(jwtService.accessTokenTtl()).thenReturn(Duration.ofMinutes(15));
     when(jwtService.refreshTokenTtl()).thenReturn(Duration.ofDays(7));
 
@@ -186,9 +201,10 @@ class AuthServiceTest {
     when(refreshTokenRepository.findByTokenHashRls(any(String.class)))
         .thenReturn(Optional.of(stored));
     when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
-    when(jwtService.generateAccessToken(
-            user.getId(), tenant.getId(), user.getEmail(), user.getRole()))
-        .thenReturn("tabs-access");
+    when(jwtService.issueAccessToken(user.getId(), tenant.getId(), user.getEmail(), user.getRole()))
+        .thenReturn(
+            new com.awap.identity.infrastructure.security.JwtService.IssuedAccessToken(
+                "tabs-access", ACCESS_JTI, Instant.now().plus(Duration.ofMinutes(15))));
     when(jwtService.accessTokenTtl()).thenReturn(Duration.ofMinutes(15));
     when(jwtService.refreshTokenTtl()).thenReturn(Duration.ofDays(7));
 
@@ -216,7 +232,10 @@ class AuthServiceTest {
         .thenReturn(Optional.of(stored), Optional.of(reloaded));
     when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
     when(refreshTokenRepository.claimRotation(any(), any(), any())).thenReturn(false);
-    when(jwtService.generateAccessToken(any(), any(), any(), any())).thenReturn("access");
+    when(jwtService.issueAccessToken(any(), any(), any(), any()))
+        .thenReturn(
+            new com.awap.identity.infrastructure.security.JwtService.IssuedAccessToken(
+                "access", ACCESS_JTI, Instant.now().plus(Duration.ofMinutes(15))));
     when(jwtService.accessTokenTtl()).thenReturn(Duration.ofMinutes(15));
     when(jwtService.refreshTokenTtl()).thenReturn(Duration.ofDays(7));
 

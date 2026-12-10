@@ -47,6 +47,10 @@ class JwtAuthenticationFilterTest {
     filter.doFilter(request, new MockHttpServletResponse(), mock(FilterChain.class));
   }
 
+  private double denylisted(String outcome) {
+    return registry.get(JwtDeniedMetrics.DENYLIST_METRIC).tag("outcome", outcome).counter().count();
+  }
+
   private double denied(String reason) {
     Counter counter = registry.get(JwtDeniedMetrics.METRIC).tag("reason", reason).counter();
     return counter == null ? 0.0 : counter.count();
@@ -102,6 +106,7 @@ class JwtAuthenticationFilterTest {
     assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
     assertThat(TenantContext.current()).isEmpty();
     assertThat(denied("revoked")).isEqualTo(1.0);
+    assertThat(denylisted("denied")).isEqualTo(1.0);
   }
 
   @Test
@@ -116,6 +121,7 @@ class JwtAuthenticationFilterTest {
 
     assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
     assertThat(denied("denylist_unavailable")).isEqualTo(1.0);
+    assertThat(denylisted("unavailable")).isEqualTo(1.0);
   }
 
   @Test

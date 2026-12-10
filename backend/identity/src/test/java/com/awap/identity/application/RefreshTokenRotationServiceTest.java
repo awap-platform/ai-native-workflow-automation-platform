@@ -2,6 +2,7 @@ package com.awap.identity.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -12,6 +13,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +30,7 @@ class RefreshTokenRotationServiceTest {
   private static final UUID TENANT = UUID.randomUUID();
 
   @Mock private RefreshTokenRepository repository;
+  @Mock private AccessTokenRevocation accessTokens;
 
   private SimpleMeterRegistry meterRegistry;
   private RefreshTokenRotationService service;
@@ -37,7 +40,7 @@ class RefreshTokenRotationServiceTest {
     meterRegistry = new SimpleMeterRegistry();
     service =
         new RefreshTokenRotationService(
-            repository, meterRegistry, GRACE, Clock.fixed(NOW, ZoneOffset.UTC));
+            repository, accessTokens, meterRegistry, GRACE, Clock.fixed(NOW, ZoneOffset.UTC));
   }
 
   private static RefreshToken rotated(Duration ago, boolean withReplacement) {
@@ -145,5 +148,69 @@ class RefreshTokenRotationServiceTest {
 
     assertThat(service.revokeFamilyOnLogout(null)).isZero();
     assertThat(service.graceWindow()).isEqualTo(GRACE);
+  }
+
+  @Test
+  void reuseDenylistsEveryStillValidAccessTokenOfTheFamily() {
+    RefreshToken token = rotated(Duration.ofSeconds(600), true);
+    UUID first = UUID.randomUUID();
+    UUID second = UUID.randomUUID();
+    UUID expired = UUID.randomUUID();
+    when(repository.revokeFamily(token.getFamilyId(), true)).thenReturn(2);
+    when(repository.findFamilyAccessTokens(token.getFamilyId()))
+        .thenReturn(
+            List.of(
+                withAccessToken(first, NOW.plusSeconds(900)),
+                withAccessToken(second, NOW.plusSeconds(60)),
+                withAccessToken(expired, NOW.minusSeconds(1))));
+
+    service.revokeFamilyAfterReuse(token);
+
+    verify(accessTokens).deny(first.toString(), NOW.plusSeconds(900));
+    verify(accessTokens).deny(second.toString(), NOW.plusSeconds(60));
+    // An expired access token needs no entry: nothing would ever check it.
+    verify(accessTokens, never()).deny(expired.toString(), NOW.minusSeconds(1));
+  }
+
+  @Test
+  void logoutDenylistsTheFamilysAccessTokensAndSkipsAMissingFamily() {
+    UUID family = UUID.randomUUID();
+    UUID jti = UUID.randomUUID();
+    when(repository.revokeFamily(family, false)).thenReturn(1);
+    when(repository.findFamilyAccessTokens(family))
+        .thenReturn(List.of(withAccessToken(jti, NOW.plusSeconds(120))));
+
+    service.revokeFamilyOnLogout(family);
+
+    verify(accessTokens).deny(jti.toString(), NOW.plusSeconds(120));
+
+    service.revokeFamilyOnLogout(null);
+    verify(repository, never()).findFamilyAccessTokens(null);
+  }
+
+  @Test
+  void aFamilyTokenWithoutAnAccessTokenIsSkipped() {
+    UUID family = UUID.randomUUID();
+    when(repository.revokeFamily(family, false)).thenReturn(1);
+    when(repository.findFamilyAccessTokens(family))
+        .thenReturn(
+            List.of(
+                RefreshToken.issued(
+                    TENANT, UUID.randomUUID(), "legacy", NOW.plusSeconds(60), family)));
+
+    service.revokeFamilyOnLogout(family);
+
+    verify(accessTokens, never()).deny(any(), any());
+  }
+
+  private static RefreshToken withAccessToken(UUID jti, Instant accessExpiresAt) {
+    return RefreshToken.issued(
+        TENANT,
+        UUID.randomUUID(),
+        UUID.randomUUID().toString(),
+        NOW.plusSeconds(60),
+        UUID.randomUUID(),
+        jti,
+        accessExpiresAt);
   }
 }
