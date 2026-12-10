@@ -47,3 +47,25 @@ groups:
             Requests arrive, verifications do not follow. Usually e-mail deliverability or a wrong
             verification base URL; the tokens still expire after 24 hours.
           runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/tenant-onboarding.md#operating-the-signup-funnel"
+
+      - alert: AwapTenantSignupDeliveryFailureRate
+        expr: |
+          (
+            sum(rate(awap_tenant_signup_total{outcome="delivery_failed"}[30m]))
+              /
+            clamp_min(sum(rate(awap_tenant_signup_total{outcome="requested"}[30m])), 0.0001)
+          ) > 0.10
+          and
+          sum(increase(awap_tenant_signup_total{outcome="delivery_failed"}[30m])) > 2
+        for: 10m
+        labels:
+          severity: warning
+          service: awap-identity
+        annotations:
+          summary: "More than 10% of signups cannot enqueue their verification e-mail"
+          description: >-
+            The signup committed but the verification message was not enqueued, so nobody can
+            activate the tenant. Check the notification channel configuration (SMTP relay,
+            `awap.public-base-url`) and the notification delivery metrics; every affected address
+            can request a resend once delivery works again.
+          runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/tenant-onboarding.md#operating-the-signup-funnel"

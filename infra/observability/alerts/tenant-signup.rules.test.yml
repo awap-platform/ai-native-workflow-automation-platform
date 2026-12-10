@@ -1,4 +1,7 @@
 # promtool test rules infra/observability/alerts/tenant-signup.rules.test.yml
+#
+# Run by the `Observability Checks` job. Every annotation is asserted in full because promtool
+# compares the whole annotation set, so a copy change in the rule file has to reach this file too.
 rule_files:
   - tenant-signup.rules.yml
 
@@ -18,6 +21,8 @@ tests:
               service: awap-identity
             exp_annotations:
               summary: "Tenant signup rejection spike (possible abuse)"
+              description: "More than 20 signup attempts were rejected in ten minutes. Check the `reason` tag: `duplicate_slug`, `reserved`, `invalid_format`, `disposable_email`, `missing_proof` or `rate_limited`. Rate limiting happens in the filter, so a sustained spike means the IP budget is doing its job; a `missing_proof` spike means clients are not mining."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/tenant-onboarding.md#operating-the-signup-funnel"
 
   - interval: 1m
     input_series:
@@ -28,12 +33,13 @@ tests:
         alertname: AwapTenantSignupRejectionSpike
         exp_alerts: []
 
+  # `for: 1h` means the evaluation has to be an hour past the first pending sample.
   - interval: 1m
     input_series:
       - series: 'awap_tenant_signup_total{outcome="requested",reason="none"}'
-        values: "0+0x5"
+        values: "0+0x70"
     alert_rule_test:
-      - eval_time: 5m
+      - eval_time: 1h5m
         alertname: AwapTenantSignupSilent
         exp_alerts:
           - exp_labels:
@@ -41,15 +47,18 @@ tests:
               service: awap-identity
             exp_annotations:
               summary: "No tenant signups for seven days (funnel may be broken)"
+              description: "Zero successful signup requests in a week. Confirm the endpoint is reachable, the proof-of-work setting matches the frontend, and the verification e-mail is delivered."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/tenant-onboarding.md#operating-the-signup-funnel"
 
+  # `for: 2h`: requests arrive, verifications never follow.
   - interval: 1m
     input_series:
       - series: 'awap_tenant_signup_total{outcome="requested",reason="none"}'
-        values: "1+1x10"
+        values: "1+1x130"
       - series: 'awap_tenant_signup_total{outcome="verified",reason="none"}'
-        values: "0+0x10"
+        values: "0+0x130"
     alert_rule_test:
-      - eval_time: 8m
+      - eval_time: 2h5m
         alertname: AwapTenantVerificationStalled
         exp_alerts:
           - exp_labels:
@@ -57,3 +66,36 @@ tests:
               service: awap-identity
             exp_annotations:
               summary: "Signups are requested but never verified"
+              description: "Requests arrive, verifications do not follow. Usually e-mail deliverability or a wrong verification base URL; the tokens still expire after 24 hours."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/tenant-onboarding.md#operating-the-signup-funnel"
+
+  # A third of the signups cannot enqueue their verification e-mail: the ratio alert fires.
+  - interval: 1m
+    input_series:
+      - series: 'awap_tenant_signup_total{outcome="requested",reason="none"}'
+        values: "0+10x40"
+      - series: 'awap_tenant_signup_total{outcome="delivery_failed",reason="channel"}'
+        values: "0+4x40"
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: AwapTenantSignupDeliveryFailureRate
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: awap-identity
+            exp_annotations:
+              summary: "More than 10% of signups cannot enqueue their verification e-mail"
+              description: "The signup committed but the verification message was not enqueued, so nobody can activate the tenant. Check the notification channel configuration (SMTP relay, `awap.public-base-url`) and the notification delivery metrics; every affected address can request a resend once delivery works again."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/tenant-onboarding.md#operating-the-signup-funnel"
+
+  # Exactly ten percent is the documented budget, not a breach: the alert stays quiet.
+  - interval: 1m
+    input_series:
+      - series: 'awap_tenant_signup_total{outcome="requested",reason="none"}'
+        values: "0+10x40"
+      - series: 'awap_tenant_signup_total{outcome="delivery_failed",reason="channel"}'
+        values: "0+1x40"
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: AwapTenantSignupDeliveryFailureRate
+        exp_alerts: []

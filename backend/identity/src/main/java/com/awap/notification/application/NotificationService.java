@@ -51,7 +51,7 @@ public class NotificationService {
   /** Deliveries dropped because the recipient was blocked by a bounce or complaint (issue #204). */
   public static final String SUPPRESSED_RECIPIENT_METRIC = "awap.notification.suppressed";
 
-  static final String DEFAULT_EVENT_TYPE = "NOTIFICATION_REQUESTED";
+  public static final String DEFAULT_EVENT_TYPE = "NOTIFICATION_REQUESTED";
 
   private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
 

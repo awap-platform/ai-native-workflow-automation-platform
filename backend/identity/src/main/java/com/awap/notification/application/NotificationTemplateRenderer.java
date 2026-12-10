@@ -106,7 +106,21 @@ public class NotificationTemplateRenderer {
               Map.of(
                   "en", "Workflow {{workflowInstanceId}} resumed.",
                   "tr", "{{workflowInstanceId}} süreci devam etti.")),
+          Map.entry(
+              "tenant-signup-verification",
+              Map.of(
+                  "en",
+                  "Hello {{adminName}}, confirm your e-mail address to activate the {{tenantName}}"
+                      + " workspace: {{verifyUrl}} (link expires at {{expiresAt}}).",
+                  "tr",
+                  "Merhaba {{adminName}}, {{tenantName}} çalışma alanını etkinleştirmek için"
+                      + " e-posta adresinizi doğrulayın: {{verifyUrl}} (bağlantı {{expiresAt}}"
+                      + " tarihinde sona erer).")),
           Map.entry("notification", Map.of("en", "{{message}}", "tr", "{{message}}")));
+
+  /** Subjects for the built-in bodies; a stored tenant template carries its own subject. */
+  private static final Map<String, String> SUBJECTS =
+      Map.of("tenant-signup-verification", "Confirm your AWAP workspace");
 
   private final ObjectMapper objectMapper;
   private final NotificationTemplateRepository templateRepository;
@@ -305,7 +319,7 @@ public class NotificationTemplateRenderer {
   private ResolvedTemplate builtIn(String key, String locale) {
     Map<String, String> translations = TEMPLATES.getOrDefault(key, TEMPLATES.get("notification"));
     String body = translations.getOrDefault(locale, translations.getOrDefault("en", "{{message}}"));
-    return new ResolvedTemplate(DEFAULT_SUBJECT, body);
+    return new ResolvedTemplate(SUBJECTS.getOrDefault(key, DEFAULT_SUBJECT), body);
   }
 
   private static TemplateSnapshot snapshot(NotificationTemplate template) {
