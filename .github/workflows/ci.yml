@@ -1165,6 +1165,9 @@ jobs:
       - name: Gate exit-contract fixtures
         # Issue #525: missing, empty, malformed and wrong-schema inputs must exit 2 for every gate.
         run: node --test "scripts/test/gate-contract.test.mjs"
+      - name: Weak-password importer tests
+        # Issue #533: the list is generated; its importer and checksum are proved on every PR.
+        run: node --test "scripts/test/import-weak-passwords.test.mjs"
       - name: Nightly health alert tests
         # Issue #531: the streak calculation and the tracking-issue lifecycle are tested with a fake
         # GitHub client, so the nightly alert cannot rot silently either.

@@ -59,3 +59,20 @@ the call fails; the browser check stays UX only, the server decision is authorit
 licensed, © Daniel Miessler). It is a static classpath resource so a rejection is deterministic and
 needs no network access. A missing or empty resource fails startup rather than silently disabling
 the rule.
+
+The file is **generated, never edited by hand** (issue 533). Its header records the source, the
+retrieval date, the entry count and the canonical SHA-256, and a sibling
+`weak-passwords.txt.sha256` carries the same hash. `WeakPasswordList.loadDefault()` verifies that
+checksum at startup — a tampered or half-copied list fails loudly — and logs one `WARN` when the
+retrieval date is older than 180 days.
+
+| Piece | Value |
+| --- | --- |
+| Importer | `scripts/security/import-weak-passwords.mjs --download` (or `--input <file>`) |
+| Normalisation | trim, lower-case, drop blanks and comments, de-duplicate, sort |
+| Minimum | 9 000 unique entries; below that the importer refuses to write |
+| Checksum | SHA-256 over the sorted entries, one per line, no header |
+| Refresh | `.github/workflows/weak-password-refresh.yml` runs the importer quarterly and opens one pull request whose diff is the review |
+
+The list applies to **new** passwords only: existing hashes are never re-validated, so a refresh
+cannot lock a user out.
