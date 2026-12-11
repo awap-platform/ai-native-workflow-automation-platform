@@ -18,6 +18,7 @@ import {
 } from "../../lib/passwordPolicy";
 import { isValidEmail, isValidFullName, isValidTenantName, isValidTenantSlug } from "../../lib/validation";
 import { Button } from "../ui/button";
+import RegisterPendingPanel from "./RegisterPendingPanel";
 import { Checkbox, FormField, Input } from "../ui/form-controls";
 import { Stepper } from "../ui/data-display";
 
@@ -251,36 +252,12 @@ export default function RegisterWizard() {
 
   if (pendingVerification) {
     return (
-      <section className="awap-card mx-auto w-full max-w-2xl" data-testid="register-pending">
-        <header className="grid gap-2">
-          <h1 className="awap-auth-title">Check your inbox</h1>
-          <p className="awap-auth-subtitle">
-            We created <strong>{slug.trim()}</strong> but it stays inactive until{" "}
-            <strong>{adminEmail.trim()}</strong> is verified. The link is valid for 24 hours and can
-            be used once.
-          </p>
-        </header>
-        <div className="grid gap-3 py-4">
-          <p className="text-sm">
-            Nothing is charged and no one can sign in before verification, so a typo in the address
-            cannot hand the workspace to somebody else.
-          </p>
-          <button
-            type="button"
-            className="awap-btn awap-btn-secondary"
-            onClick={resendVerification}
-            disabled={resendState === "sending" || resendState === "sent"}
-            data-testid="register-resend"
-          >
-            {resendState === "sent" ? "Verification e-mail sent" : "Resend the e-mail"}
-          </button>
-          {resendState === "error" ? (
-            <p role="alert" className="awap-error">
-              The e-mail could not be sent yet. Try again in a minute.
-            </p>
-          ) : null}
-        </div>
-      </section>
+      <RegisterPendingPanel
+        slug={slug.trim()}
+        email={adminEmail.trim()}
+        resendState={resendState}
+        onResend={resendVerification}
+      />
     );
   }
 
