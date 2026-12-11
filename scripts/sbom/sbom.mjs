@@ -11,9 +11,11 @@
 //   node scripts/sbom/sbom.mjs merge --backend b.json --frontend f.json --ai a.json --output sbom/awap-sbom.cdx.json
 //   node scripts/sbom/sbom.mjs licenses --file sbom/awap-sbom.cdx.json
 
-import { readFile, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+
+import { EXIT as GATE_EXIT, GateInputError, readJson } from "../lib/gate-exit.mjs";
 
 const SUPPORTED_SPEC_VERSIONS = ["1.4", "1.5", "1.6"];
 const LAYERS = ["backend", "frontend", "ai-layer"];
@@ -192,7 +194,7 @@ export function parseArguments(argv) {
 }
 
 async function load(file) {
-  return JSON.parse(await readFile(file, "utf8"));
+  return readJson(file, "sbom");
 }
 
 export async function main(argv = process.argv.slice(2)) {
@@ -237,8 +239,13 @@ export async function main(argv = process.argv.slice(2)) {
     );
     return 2;
   } catch (error) {
+    // A missing, empty, malformed or wrong-schema SBOM is exit 2: the gate could not evaluate it.
+    const undecidable =
+      error instanceof GateInputError ||
+      error instanceof SbomValidationError ||
+      error instanceof SyntaxError;
     console.error(error.message);
-    return 1;
+    return undecidable ? GATE_EXIT.UNDECIDABLE : GATE_EXIT.FAIL;
   }
 }
 

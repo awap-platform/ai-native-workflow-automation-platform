@@ -24,6 +24,25 @@ node scripts/ci/run-gate.mjs --retries 1 -- node scripts/trivy-regression-report
 
 ## Rules per gate
 
+Every gate below is invoked through the wrapper in CI, so the mapping is decided in one place
+(issue #525). `scripts/lib/gate-exit.mjs` carries the shared classification — a missing, empty or
+unparsable input raises `GateInputError`, which the script turns into exit `2` with a one-line
+reason on stderr.
+
+| Script | Input | `0` | `1` | `2` |
+| --- | --- | --- | --- | --- |
+| `scripts/check-changed-line-coverage.mjs` | JaCoCo XML per module + a git diff (or `--diff`) | no changed executable line is uncovered | an uncovered changed line | report missing, empty, not JaCoCo, no source files, or the base ref cannot be diffed |
+| `scripts/check-capability-matrix.mjs` | `## Capability status` tables in the AI docs | every row is well formed, Implemented rows link a test, Partial/Planned rows link an issue | an invalid row, id, status or evidence link | the document is missing or empty, has no table, or the table lacks a required column |
+| `scripts/check-release-policy.mjs` | `canary-policy.json`, the flag registry, the overlays, the runbooks | all four agree | a stage, threshold, expired flag, missing overlay flag or runbook anchor | a file is missing or empty, the policy is not JSON, or it is not an object |
+| `scripts/check-canary-evidence.mjs` | the committed drill record + `canary-policy.json` | every T/U row is PASS and the RTO is inside the budget | a rejected row, stage breach, policy drift or cross-tenant response | the record or the policy is missing, empty, not JSON, or lacks `stages`/`rollback` |
+| `scripts/sbom/sbom.mjs validate` / `merge` | CycloneDX BOMs per layer | every BOM is structurally valid | — | a BOM is missing, empty, not JSON, or not CycloneDX |
+| `scripts/sbom/sbom.mjs licenses` | the merged BOM + the license policy | no denied license | a denied license | the BOM or the policy cannot be read |
+| `scripts/trivy-regression-report.mjs` | merged Trivy JSON | no finding at or above `--fail-on` | a matching CVE | report missing, empty, truncated, or `Results` absent/empty |
+
+The four negative fixtures per script (missing, empty, malformed, wrong schema) live in
+`scripts/test/gate-contract.test.mjs` and run in the `Observability Checks` job; each script also
+keeps its own behavioural suite.
+
 - **Trivy** (`scripts/trivy-regression-report.mjs`): the report must exist, parse, carry an array
   `Results` with **at least one entry**, and the workflow requires both the SBOM and filesystem
   reports to be non-empty before merging them. An empty `Results` array is exit `2`

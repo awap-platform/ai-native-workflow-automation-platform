@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Issue #196: enforce coverage on changed executable Java lines.
+// Issue #525: a missing, empty or malformed JaCoCo report is exit 2 (cannot evaluate), not a pass.
 //
 // The script intersects the added lines of a git diff with the JaCoCo XML report
 // and fails when the changed executable lines are not covered to the requested
@@ -7,8 +8,10 @@
 // explicitly so the gate stays meaningful instead of noisy.
 
 import { execFileSync } from "node:child_process";
-import { readFileSync, appendFileSync } from "node:fs";
+import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+
+import { GateInputError, readInput, reportUndecidable } from "./lib/gate-exit.mjs";
 
 const EXCLUSIONS = [
   /\/interfaces\/dto\//,
@@ -186,7 +189,7 @@ export function evaluateChangedLines(changed, coverage, threshold = 100) {
 }
 
 function parseArgs(argv) {
-  const options = { xml: [], base: "origin/main", threshold: 100, summary: null };
+  const options = { xml: [], base: "origin/main", threshold: 100, summary: null, diff: null };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--xml") {
@@ -197,17 +200,62 @@ function parseArgs(argv) {
       options.threshold = Number(argv[++i]);
     } else if (arg === "--summary") {
       options.summary = argv[++i];
+    } else if (arg === "--diff") {
+      options.diff = argv[++i];
     } else {
-      throw new Error(`Unknown argument: ${arg}`);
+      throw new GateInputError(`Unknown argument: ${arg}`);
     }
   }
   if (options.xml.length === 0) {
-    throw new Error("At least one --xml JaCoCo report is required");
+    throw new GateInputError("At least one --xml JaCoCo report is required");
   }
   if (!Number.isFinite(options.threshold) || options.threshold < 0 || options.threshold > 100) {
-    throw new Error("--threshold must be between 0 and 100");
+    throw new GateInputError("--threshold must be between 0 and 100");
   }
   return options;
+}
+
+/**
+ * Reads every JaCoCo report and merges it into one map.
+ *
+ * <p>A missing, empty or non-JaCoCo file is undecidable input: the gate would otherwise conclude
+ * that no changed line is executable, which is exactly the "green build with no evidence" case the
+ * exit-2 contract exists for.
+ */
+export function loadCoverage(xmlPaths) {
+  const coverage = new Map();
+  for (const xmlPath of xmlPaths) {
+    const text = readInput(xmlPath, "changed-line-coverage");
+    if (!/<report\b/.test(text)) {
+      throw new GateInputError(`changed-line-coverage: ${xmlPath} is not a JaCoCo XML report`);
+    }
+    const parsed = parseJacocoXml(text);
+    if (parsed.size === 0) {
+      throw new GateInputError(`changed-line-coverage: ${xmlPath} contains no source files`);
+    }
+    for (const [key, lines] of parsed) {
+      coverage.set(key, lines);
+    }
+  }
+  return coverage;
+}
+
+/** Reads the changed lines from a fixture or from git; an unreachable base ref is undecidable. */
+export function readDiff({ diff, base }) {
+  if (diff) {
+    return readInput(diff, "changed-line-coverage");
+  }
+  try {
+    return execFileSync(
+      "git",
+      ["diff", "--unified=0", `${base}...HEAD`, "--", "backend"],
+      { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+    );
+  } catch (error) {
+    throw new GateInputError(
+      `changed-line-coverage: cannot diff against ${base} (${error.message.split("\n")[0]})`,
+    );
+  }
 }
 
 export function formatSummary(result) {
@@ -234,28 +282,25 @@ export function formatSummary(result) {
 }
 
 function main() {
-  const options = parseArgs(process.argv.slice(2));
-  const diff = execFileSync(
-    "git",
-    ["diff", "--unified=0", `${options.base}...HEAD`, "--", "backend"],
-    { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
-  );
-  const changed = parseDiff(diff);
-  const coverage = new Map();
-  for (const xmlPath of options.xml) {
-    parseJacocoXml(readFileSync(xmlPath, "utf8"), coverage);
-  }
-  const result = evaluateChangedLines(changed, coverage, options.threshold);
-  const summary = formatSummary(result);
-  process.stdout.write(summary);
-  if (options.summary) {
-    appendFileSync(options.summary, summary);
-  }
-  if (!result.passed) {
-    process.stderr.write(
-      `Changed-line coverage ${result.percentage.toFixed(2)}% is below the required ${options.threshold}%.\n`,
-    );
-    process.exitCode = 1;
+  try {
+    const options = parseArgs(process.argv.slice(2));
+    const changed = parseDiff(readDiff(options));
+    const coverage = loadCoverage(options.xml);
+    const result = evaluateChangedLines(changed, coverage, options.threshold);
+    const summary = formatSummary(result);
+    process.stdout.write(summary);
+    if (options.summary) {
+      appendFileSync(options.summary, summary);
+    }
+    if (!result.passed) {
+      process.stderr.write(
+        `Changed-line coverage ${result.percentage.toFixed(2)}% is below the required ${options.threshold}%.\n`,
+      );
+      process.exitCode = 1;
+    }
+  } catch (error) {
+    // Missing, empty and malformed reports are "cannot evaluate", never "nothing to check".
+    process.exitCode = reportUndecidable("changed-line-coverage", error);
   }
 }
 

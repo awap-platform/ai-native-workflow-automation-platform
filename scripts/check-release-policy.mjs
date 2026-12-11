@@ -14,9 +14,16 @@
  * Usage: node scripts/check-release-policy.mjs [--now <iso>]
  */
 
-import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
+import {
+  GateInputError,
+  readInput,
+  readJson,
+  reportUndecidable,
+  requireObject,
+} from "./lib/gate-exit.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
@@ -166,31 +173,29 @@ export function checkRunbooks({ operationsRunbook, releaseRunbook }) {
 }
 
 /** Reads every input and returns the complete error list. */
-export function runChecks({ now = new Date() } = {}) {
+export function runChecks({ now = new Date(), root = ROOT } = {}) {
   const errors = [];
-  let policy;
-  try {
-    policy = JSON.parse(readFileSync(join(ROOT, "infra/release/canary-policy.json"), "utf8"));
-  } catch (error) {
-    return [`cannot read infra/release/canary-policy.json: ${error.message}`];
-  }
+  const policy = requireObject(
+    readJson(join(root, "infra/release/canary-policy.json"), "release-policy"),
+    "release-policy canary-policy.json",
+  );
   errors.push(...validatePolicy(policy).map((error) => `canary-policy: ${error}`));
 
-  const registry = readFileSync(join(ROOT, "frontend/lib/featureFlags.ts"), "utf8");
+  const registry = readInput(join(root, "frontend/lib/featureFlags.ts"), "release-policy");
   errors.push(...staleFlags(parseFlagRegistry(registry), now));
 
   for (const environment of OVERLAYS) {
-    const overlay = readFileSync(
-      join(ROOT, `infra/k8s/overlays/${environment}/kustomization.yaml`),
-      "utf8",
+    const overlay = readInput(
+      join(root, `infra/k8s/overlays/${environment}/kustomization.yaml`),
+      "release-policy",
     );
     errors.push(...checkOverlay(overlay, environment));
   }
 
   errors.push(
     ...checkRunbooks({
-      operationsRunbook: readFileSync(join(ROOT, "docs/operations-runbook.md"), "utf8"),
-      releaseRunbook: readFileSync(join(ROOT, "docs/release-runbook.md"), "utf8"),
+      operationsRunbook: readInput(join(root, "docs/operations-runbook.md"), "release-policy"),
+      releaseRunbook: readInput(join(root, "docs/release-runbook.md"), "release-policy"),
     }),
   );
 
@@ -199,17 +204,30 @@ export function runChecks({ now = new Date() } = {}) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const nowArgument = process.argv.indexOf("--now");
+  const rootArgument = process.argv.indexOf("--root");
   const now = nowArgument > -1 ? new Date(process.argv[nowArgument + 1]) : new Date();
+  const root = rootArgument > -1 ? resolve(process.argv[rootArgument + 1]) : ROOT;
   if (Number.isNaN(now.getTime())) {
-    console.error("check-release-policy: --now must be an ISO date");
-    process.exit(1);
-  }
-  const errors = runChecks({ now });
-  if (errors.length > 0) {
-    for (const error of errors) {
-      console.error(`release-policy: ${error}`);
+    process.exitCode = reportUndecidable(
+      "release-policy",
+      new GateInputError("release-policy: --now must be an ISO date"),
+    );
+  } else {
+    try {
+      const errors = runChecks({ now, root });
+      if (errors.length > 0) {
+        for (const error of errors) {
+          console.error(`release-policy: ${error}`);
+        }
+        process.exitCode = 1;
+      } else {
+        console.log(
+          "release-policy: canary stages, thresholds, feature flags and runbooks are consistent",
+        );
+      }
+    } catch (error) {
+      // A missing or malformed policy, registry, overlay or runbook is "cannot evaluate".
+      process.exitCode = reportUndecidable("release-policy", error);
     }
-    process.exit(1);
   }
-  console.log("release-policy: canary stages, thresholds, feature flags and runbooks are consistent");
 }
