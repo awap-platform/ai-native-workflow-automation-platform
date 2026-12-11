@@ -15,11 +15,12 @@ import org.springframework.stereotype.Component;
 /**
  * Remembers the refresh token issued inside the rotation grace window (issue 532).
  *
- * <p>Only SHA-256 hashes of refresh tokens are stored, so the previous value cannot be recovered from
- * the database. A client that fans out two refresh calls therefore receives two different tokens for
- * the same session, which a mobile SDK or a retry loop has to reconcile. This cache keeps the raw
- * value for the length of the grace window — the only period in which the reuse is treated as a
- * concurrent refresh rather than an attack — so the second call can answer with the identical token.
+ * <p>Only SHA-256 hashes of refresh tokens are stored, so the previous value cannot be recovered
+ * from the database. A client that fans out two refresh calls therefore receives two different
+ * tokens for the same session, which a mobile SDK or a retry loop has to reconcile. This cache
+ * keeps the raw value for the length of the grace window — the only period in which the reuse is
+ * treated as a concurrent refresh rather than an attack — so the second call can answer with the
+ * identical token.
  *
  * <p>The value is a credential: it is never logged, it lives for the grace window only, and the key
  * is namespaced by family. Redis is shared across replicas; when it is disabled or unavailable the
@@ -41,9 +42,7 @@ public class RefreshIdempotencyCache {
   public RefreshIdempotencyCache(
       ObjectProvider<StringRedisTemplate> redisTemplateProvider,
       @Value("${awap.auth.refresh-grace-seconds:10}") long graceSeconds) {
-    this(
-        redisTemplateProvider.getIfAvailable(),
-        Duration.ofSeconds(Math.max(0L, graceSeconds)));
+    this(redisTemplateProvider.getIfAvailable(), Duration.ofSeconds(Math.max(0L, graceSeconds)));
   }
 
   RefreshIdempotencyCache(StringRedisTemplate redisTemplate, Duration window) {
@@ -74,7 +73,8 @@ public class RefreshIdempotencyCache {
       return;
     }
     try {
-      // SET NX: a concurrent rotation that got there first keeps its token, so both callers converge
+      // SET NX: a concurrent rotation that got there first keeps its token, so both callers
+      // converge
       // on one value instead of racing to overwrite each other.
       redisTemplate.opsForValue().setIfAbsent(KEY_PREFIX + key, rawToken, window);
     } catch (RuntimeException ex) {

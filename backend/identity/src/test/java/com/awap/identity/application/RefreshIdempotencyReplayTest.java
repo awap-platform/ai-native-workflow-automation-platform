@@ -64,7 +64,10 @@ class RefreshIdempotencyReplayTest {
             passwordEncoder,
             AuthAccountRateLimiter.disabled(),
             new RefreshTokenRotationService(
-                refreshTokenRepository, accessTokens, meterRegistry, Duration.ofSeconds(10),
+                refreshTokenRepository,
+                accessTokens,
+                meterRegistry,
+                Duration.ofSeconds(10),
                 java.time.Clock.systemUTC()),
             cache,
             meterRegistry);
@@ -140,7 +143,10 @@ class RefreshIdempotencyReplayTest {
             passwordEncoder,
             AuthAccountRateLimiter.disabled(),
             new RefreshTokenRotationService(
-                refreshTokenRepository, accessTokens, meterRegistry, Duration.ofSeconds(10),
+                refreshTokenRepository,
+                accessTokens,
+                meterRegistry,
+                Duration.ofSeconds(10),
                 java.time.Clock.systemUTC()),
             expired,
             meterRegistry);

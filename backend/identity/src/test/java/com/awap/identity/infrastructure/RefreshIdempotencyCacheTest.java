@@ -9,7 +9,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
-import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -103,7 +102,8 @@ class RefreshIdempotencyCacheTest {
     UUID otherFamily = UUID.randomUUID();
     ValueOperations<String, String> operations = mock(ValueOperations.class);
     when(operations.get("auth:refresh-idem:" + otherFamily)).thenReturn("shared-token");
-    RefreshIdempotencyCache cache = new RefreshIdempotencyCache(redis(operations), Duration.ofSeconds(10));
+    RefreshIdempotencyCache cache =
+        new RefreshIdempotencyCache(redis(operations), Duration.ofSeconds(10));
 
     assertThat(cache.recall(otherFamily)).contains("shared-token");
   }
@@ -114,7 +114,8 @@ class RefreshIdempotencyCacheTest {
     UUID otherFamily = UUID.randomUUID();
     ValueOperations<String, String> operations = mock(ValueOperations.class);
     when(operations.get("auth:refresh-idem:" + otherFamily)).thenReturn(" ");
-    RefreshIdempotencyCache cache = new RefreshIdempotencyCache(redis(operations), Duration.ofSeconds(10));
+    RefreshIdempotencyCache cache =
+        new RefreshIdempotencyCache(redis(operations), Duration.ofSeconds(10));
 
     assertThat(cache.recall(otherFamily)).isEmpty();
   }
