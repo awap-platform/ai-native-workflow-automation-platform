@@ -15,11 +15,11 @@ import org.springframework.stereotype.Component;
  * Makes the readiness health group observable at startup (issue 527).
  *
  * <p>The group must not break startup when an optional integration is absent, so {@code
- * management.endpoint.health.validate-group-membership} stays {@code false}. The trade-off is that a
- * misspelled or renamed contributor is silently ignored as well: readiness reports UP while the
- * dependency that disappeared is unchecked. This reporter resolves every configured name against the
- * live {@link HealthContributorRegistry} and logs the memberships that exist and the ones that do
- * not, so the gap is visible in the startup log and can be asserted by a test.
+ * management.endpoint.health.validate-group-membership} stays {@code false}. The trade-off is that
+ * a misspelled or renamed contributor is silently ignored as well: readiness reports UP while the
+ * dependency that disappeared is unchecked. This reporter resolves every configured name against
+ * the live {@link HealthContributorRegistry} and logs the memberships that exist and the ones that
+ * do not, so the gap is visible in the startup log and can be asserted by a test.
  *
  * <p>Resolution never throws: a registry that cannot answer counts as an unresolved name, because a
  * health report must remain available.
@@ -36,8 +36,7 @@ public class ReadinessGroupReporter implements ApplicationRunner {
   private final List<String> configured;
 
   public ReadinessGroupReporter(
-      HealthContributorRegistry registry,
-      @Value("${" + GROUP_PROPERTY + ":}") String include) {
+      HealthContributorRegistry registry, @Value("${" + GROUP_PROPERTY + ":}") String include) {
     this.registry = registry;
     this.configured = parse(include);
   }

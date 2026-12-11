@@ -92,12 +92,12 @@ class ReadinessGroupReporterTest {
   void resolvesEveryMemberOfTheReadinessGroup() {
     ReadinessGroupReporter reporter =
         new ReadinessGroupReporter(
-            registryOf("db", "redis", "kafka", "outboxRelay"), "db,redis,kafka,outboxRelay,aiLayer");
+            registryOf("db", "redis", "kafka", "outboxRelay"),
+            "db,redis,kafka,outboxRelay,aiLayer");
 
     ReadinessGroupReporter.Membership membership = reporter.resolve();
 
-    assertThat(membership.resolved())
-        .containsExactly("db", "redis", "kafka", "outboxRelay");
+    assertThat(membership.resolved()).containsExactly("db", "redis", "kafka", "outboxRelay");
     assertThat(membership.unresolved()).containsExactly("aiLayer");
     assertThat(membership.complete()).isFalse();
   }
@@ -105,7 +105,8 @@ class ReadinessGroupReporterTest {
   @Test
   void aMisspelledMemberIsReportedInsteadOfIgnored() {
     ReadinessGroupReporter reporter =
-        new ReadinessGroupReporter(registryOf("db", "redis", "kafka", "outboxRelay"), "db,outboxRelai");
+        new ReadinessGroupReporter(
+            registryOf("db", "redis", "kafka", "outboxRelay"), "db,outboxRelai");
 
     ReadinessGroupReporter.Membership membership = reporter.resolve();
 
@@ -115,7 +116,8 @@ class ReadinessGroupReporterTest {
 
   @Test
   void aCompleteGroupIsComplete() {
-    ReadinessGroupReporter reporter = new ReadinessGroupReporter(registryOf("db", "redis"), "db,redis");
+    ReadinessGroupReporter reporter =
+        new ReadinessGroupReporter(registryOf("db", "redis"), "db,redis");
 
     ReadinessGroupReporter.Membership membership = reporter.resolve();
 
@@ -135,7 +137,8 @@ class ReadinessGroupReporterTest {
 
   @Test
   void theStartupLogRunsForBothTheCompleteAndTheDegradedGroup() {
-    // The runner only writes a log line; invoking it proves both branches execute with a live shape.
+    // The runner only writes a log line; invoking it proves both branches execute with a live
+    // shape.
     new ReadinessGroupReporter(registryOf("db"), "db").run(null);
     new ReadinessGroupReporter(registryOf("db"), "db,aiLayer").run(null);
     new ReadinessGroupReporter(registryOf("db"), "").run(null);

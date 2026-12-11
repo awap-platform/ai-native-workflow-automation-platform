@@ -23,13 +23,15 @@ import org.springframework.core.io.FileSystemResource;
  * Proves the readiness group names real contributors and that the probes stay safe (issue 527).
  *
  * <p>The membership assertion is what a typo fails: a renamed or misspelled contributor is neither
- * resolved by the registry nor part of the documented optional set, so this test goes red instead of
- * leaving a silently unchecked dependency in production.
+ * resolved by the registry nor part of the documented optional set, so this test goes red instead
+ * of leaving a silently unchecked dependency in production.
  */
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    // The test classpath ships its own application.yml, which replaces the shipped one; the group and
-    // the membership flag are therefore declared here. `theShippedGroupListsEveryDocumentedContributor`
+    // The test classpath ships its own application.yml, which replaces the shipped one; the group
+    // and
+    // the membership flag are therefore declared here.
+    // `theShippedGroupListsEveryDocumentedContributor`
     // keeps the two in step.
     properties = {
       "management.endpoint.health.group.readiness.include=db,redis,kafka,outboxRelay,aiLayer",
@@ -54,10 +56,14 @@ class ReadinessGroupITest {
   @Autowired private ObjectMapper objectMapper;
   @LocalServerPort private int port;
 
-  /** The shipped YAML is the source of truth for the group, so the test reads it the way Spring does. */
+  /**
+   * The shipped YAML is the source of truth for the group, so the test reads it the way Spring
+   * does.
+   */
   private static String shippedReadinessGroup() throws IOException {
     FileSystemResource resource = new FileSystemResource("src/main/resources/application.yml");
-    for (PropertySource<?> source : new YamlPropertySourceLoader().load("application.yml", resource)) {
+    for (PropertySource<?> source :
+        new YamlPropertySourceLoader().load("application.yml", resource)) {
       Object value = source.getProperty("management.endpoint.health.group.readiness.include");
       if (value != null) {
         return String.valueOf(value);
