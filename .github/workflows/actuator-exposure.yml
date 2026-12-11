@@ -45,12 +45,14 @@ jobs:
       - name: Install the reactor into the local repository
         # The identity module resolves awap-common, so the reactor is installed once before the
         # focused run. Issue 539: every Maven call goes through the retry wrapper.
-        run: ${GITHUB_WORKSPACE}/scripts/maven-retry.sh -- mvn -B -q -DskipTests install
+        # `-Djacoco.skip` because a test-skipping install has no execution data to check; the focused
+        # run below skips it too, since it covers two test classes rather than the whole bundle.
+        run: ${GITHUB_WORKSPACE}/scripts/maven-retry.sh -- mvn -B -q -DskipTests -Djacoco.skip=true install
         working-directory: backend
       - name: Deployed actuator matrix over HTTP
         # The failure message names the endpoint and the profile (prod), so a leak is obvious in the
         # check summary without opening the log.
-        run: ${GITHUB_WORKSPACE}/scripts/maven-retry.sh -- mvn -B -pl identity test -Dtest=ActuatorExposure* -DfailIfNoTests=false
+        run: ${GITHUB_WORKSPACE}/scripts/maven-retry.sh -- mvn -B -pl identity test -Dtest=ActuatorExposure* -DfailIfNoTests=false -Djacoco.skip=true
         working-directory: backend
       - name: Upload the surefire report
         if: always()
