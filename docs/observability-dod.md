@@ -80,4 +80,25 @@ deployed profile (`noDeployedProfileExposesADetailRichEndpoint`). Liveness stays
 (`ping`); readiness owns `db,redis,kafka,outboxRelay,aiLayer`, and `validate-group-membership: false`
 keeps startup working when an optional integration is absent.
 
+Because that flag also hides a **typo**, the group is verified from both ends (issue 527):
+
+- `ReadinessGroupReporter` resolves every configured name against the live
+  `HealthContributorRegistry` at startup and logs one line: `Readiness health group resolved N of M
+  contributor(s): [...]; unresolved (optional integration disabled or misspelled): [...]`.
+- `ReadinessGroupITest` asserts the shipped YAML list is exactly the documented one and that every
+  name resolves or belongs to the documented optional set (`redis`, `kafka` and `aiLayer` when the
+  profile has them off). A renamed contributor fails the build instead of disappearing from readiness.
+- `ReadinessGroupDegradationITest` pins the documented subset: with Kafka and Redis disabled,
+  readiness still checks `db` and `outboxRelay`, and the three absences are named.
+
+Expected membership per profile:
+
+| Contributor | dev (compose) | staging | prod | Absent when |
+| --- | --- | --- | --- | --- |
+| `db` | required | required | required | never (startup fails first) |
+| `redis` | required | required | required | `management.health.redis.enabled=false` |
+| `kafka` | required | required | required | `management.health.kafka.enabled=false` |
+| `outboxRelay` | required | required | required | never |
+| `aiLayer` | required (compose enables the AI layer) | optional | optional | `awap.ai.layer.enabled` is not `true` |
+
 Changing a row means changing the test and this table in the same PR.
