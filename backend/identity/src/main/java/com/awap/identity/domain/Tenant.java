@@ -100,6 +100,10 @@ public class Tenant {
             quotas.maxWorkflows(),
             quotas.maxAiCallsPerMonth());
     tenant.signupStatus = TenantSignupStatus.PENDING_VERIFICATION;
+    // Issue 529: a pending signup is not usable, so the entity must say so everywhere the flag is
+    // read (the API contract, tenant listings, quota checks). `awap_activate_tenant` flips both the
+    // status and this flag back when the link is opened.
+    tenant.active = false;
     tenant.verifiedAt = null;
     return tenant;
   }

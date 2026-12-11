@@ -1,0 +1,122 @@
+name: Tenant Verification
+
+# Issue 529: the main E2E stack keeps TENANT_VERIFICATION_REQUIRED=false so the seeded tenants stay
+# usable, which means the production signup path (pending -> verify -> login) is never exercised in a
+# browser. This workflow starts the same stack with verification on and a local SMTP sink, and runs
+# the journey spec against it. It is a separate workflow on purpose: it is path-filtered and it is not
+# a required merge check.
+on:
+  pull_request:
+    paths:
+      - "frontend/e2e/tenant-verification.spec.ts"
+      - "frontend/e2e/mailhog.ts"
+      - "frontend/components/auth/VerifySignupCard.tsx"
+      - "frontend/components/auth/RegisterWizard.tsx"
+      - "frontend/components/auth/RegisterPendingPanel.tsx"
+      - "frontend/app/register/**"
+      - "frontend/lib/api/auth.ts"
+      - "backend/identity/src/main/java/com/awap/identity/application/TenantSignupService.java"
+      - "backend/identity/src/main/java/com/awap/notification/**"
+      - "backend/identity/src/main/resources/application*.yml"
+      - "infra/docker-compose.yml"
+      - "infra/docker-compose.verification.yml"
+      - ".github/workflows/tenant-verification.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tenant-verification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verification:
+    name: Tenant Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: frontend
+      - name: Resolve Playwright version
+        id: playwright-version
+        working-directory: frontend
+        run: |
+          VERSION=$(node -p "require('@playwright/test/package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium || pnpm exec playwright install chromium
+        working-directory: frontend
+      - name: Start the verification stack
+        env:
+          KAFKA_ENABLED: "true"
+          CLAMAV_ENABLED: "false"
+          AI_NODE_ENABLED: "false"
+          AI_LAYER_ENABLED: "false"
+          OPENSEARCH_ENABLED: "false"
+          FILE_MANAGE_BUCKETS: "false"
+          AUTH_RATE_LIMIT_ENABLED: "false"
+        run: >-
+          docker compose -f infra/docker-compose.yml -f infra/docker-compose.verification.yml
+          -p awap-verification up -d --build
+          postgres redis kafka schema-registry backend frontend mailhog
+      - name: Wait for the backend
+        # Assert health first: a stack that never started must not look like a passing journey.
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/actuator/health >/dev/null; then
+              echo "Backend healthy after $attempt attempt(s)."
+              exit 0
+            fi
+            sleep 5
+          done
+          docker compose -f infra/docker-compose.yml -f infra/docker-compose.verification.yml \
+            -p awap-verification logs --tail=200 backend
+          exit 1
+      - name: Wait for the frontend and the mail sink
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://localhost:3000 >/dev/null && curl -fsS http://localhost:8025/api/v2/messages >/dev/null; then
+              echo "Frontend and MailHog ready after $attempt attempt(s)."
+              exit 0
+            fi
+            sleep 5
+          done
+          docker compose -f infra/docker-compose.yml -f infra/docker-compose.verification.yml \
+            -p awap-verification logs --tail=200 frontend mailhog
+          exit 1
+      - name: Run the verification journey
+        working-directory: frontend
+        env:
+          CI: "true"
+          E2E_VERIFICATION_STACK: "1"
+          E2E_EXTERNAL_STACK: "1"
+          E2E_BASE_URL: http://localhost:3000
+          E2E_API_URL: http://localhost:8080
+          E2E_MAILHOG_URL: http://localhost:8025
+          E2E_SEED_SUFFIX: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: pnpm exec playwright test e2e/tenant-verification.spec.ts --workers=1
+      - name: Upload the Playwright report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: tenant-verification-report
+          if-no-files-found: ignore
+          path: frontend/playwright-report
+      - name: Stop the stack
+        if: always()
+        run: >-
+          docker compose -f infra/docker-compose.yml -f infra/docker-compose.verification.yml
+          -p awap-verification down -v
