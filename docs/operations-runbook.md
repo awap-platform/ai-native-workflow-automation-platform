@@ -1463,6 +1463,11 @@ When readiness flaps:
    `DOWN`, follow O31 (node timeouts) / the outbox runbook.
 5. `aiLayer` is only in the readiness group when `awap.ai.layer.enabled=true`. A minimal
    deployment without the AI layer stays Ready.
+6. The startup log prints `Readiness health group resolved N of M contributor(s): [...]; unresolved
+   (optional integration disabled or misspelled): [...]`. An unresolved name that is **not** one of
+   the documented optional integrations (`aiLayer`, or `kafka`/`redis` when health is deliberately
+   disabled) is a typo or a rename in `application.yml`; fix the group list instead of ignoring it,
+   and `ReadinessGroupITest` fails the build for the same reason (issue 527).
 
 Do not "fix" a readiness flap by pointing liveness at the aggregate health endpoint or by removing
 the dependency from the group; scale/repair the dependency instead.
