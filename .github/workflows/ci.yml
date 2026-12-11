@@ -104,8 +104,10 @@ jobs:
           "scripts/test/coverage-trend.test.mjs"
       - name: Changed-line coverage
         # Issue #196: a changed executable Java line without a test fails the build.
+        # Issue #525: routed through run-gate so a missing or malformed report is exit 2, not a pass.
         if: github.event_name == 'pull_request'
         run: >-
+          node scripts/ci/run-gate.mjs --retries 1 --
           node scripts/check-changed-line-coverage.mjs
           --base "origin/${{ github.base_ref }}"
           --xml backend/identity/target/site/jacoco/jacoco.xml
@@ -380,9 +382,10 @@ jobs:
       - name: Release readiness policy
         # UI/UX phase 10: canary stages/thresholds, feature-flag expiry, overlay flags and the
         # rollback runbook anchors must stay consistent with the machine-readable policy.
+        # Issue #525: a missing or malformed policy is exit 2 through the shared wrapper.
         run: |
           node --test "scripts/test/check-release-policy.test.mjs"
-          node scripts/check-release-policy.mjs
+          node scripts/ci/run-gate.mjs --retries 1 -- node scripts/check-release-policy.mjs
       # The browser suite runs in the dedicated `e2e` job against the Compose stack.
 
   e2e:
@@ -992,12 +995,17 @@ jobs:
           syft dir:frontend -o cyclonedx-json=sbom/frontend.cdx.json
           syft dir:ai-layer -o cyclonedx-json=sbom/ai-layer.cdx.json
       - name: Validate each layer SBOM
+        # Issue #525: a missing, empty or wrong-schema SBOM is exit 2 through the shared wrapper.
         run: |
-          node scripts/sbom/sbom.mjs validate --file sbom/backend.cdx.json --layer backend
-          node scripts/sbom/sbom.mjs validate --file sbom/frontend.cdx.json --layer frontend
-          node scripts/sbom/sbom.mjs validate --file sbom/ai-layer.cdx.json --layer ai-layer
+          node scripts/ci/run-gate.mjs --retries 1 -- \
+            node scripts/sbom/sbom.mjs validate --file sbom/backend.cdx.json --layer backend
+          node scripts/ci/run-gate.mjs --retries 1 -- \
+            node scripts/sbom/sbom.mjs validate --file sbom/frontend.cdx.json --layer frontend
+          node scripts/ci/run-gate.mjs --retries 1 -- \
+            node scripts/sbom/sbom.mjs validate --file sbom/ai-layer.cdx.json --layer ai-layer
       - name: Merge the release inventory
         run: >-
+          node scripts/ci/run-gate.mjs --retries 1 --
           node scripts/sbom/sbom.mjs merge
           --backend sbom/backend.cdx.json
           --frontend sbom/frontend.cdx.json
@@ -1005,7 +1013,9 @@ jobs:
           --version "${GITHUB_SHA::12}"
           --output sbom/awap-sbom.cdx.json
       - name: Enforce the license policy
-        run: node scripts/sbom/sbom.mjs licenses --file sbom/awap-sbom.cdx.json
+        run: >-
+          node scripts/ci/run-gate.mjs --
+          node scripts/sbom/sbom.mjs licenses --file sbom/awap-sbom.cdx.json
       - name: Validate against the CycloneDX schema
         run: |
           curl -fsSL https://github.com/CycloneDX/cyclonedx-cli/releases/latest/download/cyclonedx-linux-x64 \
@@ -1129,7 +1139,11 @@ jobs:
         # an issue, must fail the docs check.
         run: node --test "scripts/test/check-capability-matrix.test.mjs"
       - name: Capability matrix check
-        run: node scripts/check-capability-matrix.mjs
+        # Issue #525: an unreadable or wrong-format document is exit 2 through the shared wrapper.
+        run: node scripts/ci/run-gate.mjs --retries 1 -- node scripts/check-capability-matrix.mjs
+      - name: Gate exit-contract fixtures
+        # Issue #525: missing, empty, malformed and wrong-schema inputs must exit 2 for every gate.
+        run: node --test "scripts/test/gate-contract.test.mjs"
       - name: Validate Prometheus rules
         run: |
           docker run --rm -v "$PWD/infra/prometheus:/etc/prometheus" \
@@ -1386,9 +1400,10 @@ jobs:
       - name: Canary and rollback drill evidence
         # Issue #367: the committed drill record must follow the policy, keep
         # RTO < 30 minutes, show zero cross-tenant responses and pass T1-T10/U1-U6.
+        # Issue #525: missing or malformed evidence is exit 2 through the shared wrapper.
         run: |
           node --test "scripts/test/canary-drill.test.mjs" "scripts/test/check-canary-evidence.test.mjs"
-          node scripts/check-canary-evidence.mjs
+          node scripts/ci/run-gate.mjs --retries 1 -- node scripts/check-canary-evidence.mjs
 
   cdc-deployment:
     name: CDC Checks

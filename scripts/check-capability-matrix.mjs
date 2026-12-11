@@ -17,6 +17,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { GateInputError, reportUndecidable } from "./lib/gate-exit.mjs";
+
 export const STATUSES = ["Implemented", "Partial", "Planned"];
 export const DEFAULT_DOCS = ["docs/ai-copilot.md", "docs/ai-and-script-security.md"];
 
@@ -138,23 +140,39 @@ export function validateRows(rows, { root, docPath }) {
 /** Checks every configured document; returns the rows seen and the accumulated errors. */
 export function checkDocuments({ root = process.cwd(), docs = DEFAULT_DOCS } = {}) {
   const errors = [];
+  // Inputs the gate could not evaluate at all (missing, empty, no table, missing column). These
+  // make the script exit 2 instead of reporting a documentation finding (issue #525).
+  const inputErrors = [];
   const rows = [];
   const ids = new Map();
   for (const docPath of docs) {
     const file = resolve(root, docPath);
     if (!existsSync(file)) {
-      errors.push(`${docPath}: document does not exist`);
+      const message = `${docPath}: document does not exist`;
+      errors.push(message);
+      inputErrors.push(message);
       continue;
     }
-    const parsed = parseCapabilityRows(readFileSync(file, "utf8"));
+    const markdown = readFileSync(file, "utf8");
+    if (markdown.trim() === "") {
+      const message = `${docPath}: document is empty`;
+      errors.push(message);
+      inputErrors.push(message);
+      continue;
+    }
+    const parsed = parseCapabilityRows(markdown);
     if (parsed.length === 0) {
-      errors.push(`${docPath}: no '## Capability status' table found`);
+      const message = `${docPath}: no '## Capability status' table found`;
+      errors.push(message);
+      inputErrors.push(message);
       continue;
     }
     const headers = Object.keys(parsed[0]);
     for (const header of REQUIRED_HEADERS) {
       if (!headers.includes(header)) {
-        errors.push(`${docPath}: capability table is missing the '${header}' column`);
+        const message = `${docPath}: capability table is missing the '${header}' column`;
+        errors.push(message);
+        inputErrors.push(message);
       }
     }
     for (const row of parsed) {
@@ -170,7 +188,7 @@ export function checkDocuments({ root = process.cwd(), docs = DEFAULT_DOCS } = {
       }
     }
   }
-  return { rows, errors };
+  return { rows, errors, inputErrors };
 }
 
 function parseArgs(argv) {
@@ -191,7 +209,15 @@ function parseArgs(argv) {
 }
 
 function main() {
-  const { rows, errors } = checkDocuments(parseArgs(process.argv.slice(2)));
+  const { rows, errors, inputErrors } = checkDocuments(parseArgs(process.argv.slice(2)));
+  if (inputErrors.length > 0) {
+    // The documents could not be evaluated (missing, empty, wrong format): exit 2, not a finding.
+    process.exitCode = reportUndecidable(
+      "capability-matrix",
+      new GateInputError(`capability-matrix: ${inputErrors.join("; ")}`),
+    );
+    return;
+  }
   if (errors.length > 0) {
     for (const error of errors) {
       console.error(`FAIL: ${error}`);

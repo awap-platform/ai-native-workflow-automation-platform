@@ -7,9 +7,15 @@
  * record cannot pass.
  */
 
-import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
+import {
+  GateInputError,
+  readJson,
+  reportUndecidable,
+  requireObject,
+} from "./lib/gate-exit.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..");
@@ -122,25 +128,44 @@ export function validateCanaryEvidence(evidence, policy) {
   return errors;
 }
 
-export function runCheck(evidencePath = DEFAULT_EVIDENCE) {
-  const evidence = JSON.parse(readFileSync(evidencePath, "utf8"));
-  const policy = JSON.parse(readFileSync(POLICY, "utf8"));
+/** The evidence is only evaluable when the fields the policy compares exist with the right shape. */
+export function assertCanarySchema(evidence, policy) {
+  requireObject(evidence, "canary-evidence: the drill record");
+  requireObject(policy, "canary-evidence: the canary policy");
+  if (!Array.isArray(policy.stages) || policy.stages.length === 0) {
+    throw new GateInputError("canary-evidence: the policy has no stages array");
+  }
+  if (!Array.isArray(evidence.stages)) {
+    throw new GateInputError("canary-evidence: the drill record has no stages array");
+  }
+  if (!evidence.rollback || typeof evidence.rollback !== "object") {
+    throw new GateInputError("canary-evidence: the drill record has no rollback object");
+  }
+}
+
+export function runCheck(evidencePath = DEFAULT_EVIDENCE, policyPath = POLICY) {
+  const evidence = readJson(evidencePath, "canary-evidence");
+  const policy = readJson(policyPath, "canary-evidence");
+  assertCanarySchema(evidence, policy);
   return { evidencePath, errors: validateCanaryEvidence(evidence, policy) };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const policyArgument = process.argv.indexOf("--policy");
+  const policyPath = policyArgument > -1 ? process.argv[policyArgument + 1] : POLICY;
   try {
-    const { evidencePath, errors } = runCheck(process.argv[2]);
+    const { evidencePath, errors } = runCheck(process.argv[2], policyPath);
     if (errors.length > 0) {
       console.error(`Canary drill evidence failed (${evidencePath}):`);
       for (const error of errors) {
         console.error(`  - ${error}`);
       }
-      process.exit(1);
+      process.exitCode = 1;
+    } else {
+      console.log(`Canary drill evidence is complete and releasable: ${evidencePath}`);
     }
-    console.log(`Canary drill evidence is complete and releasable: ${evidencePath}`);
   } catch (error) {
-    console.error(error.message);
-    process.exit(1);
+    // Missing, empty, malformed or wrong-schema evidence/policy is "cannot evaluate", not a pass.
+    process.exitCode = reportUndecidable("canary-evidence", error);
   }
 }

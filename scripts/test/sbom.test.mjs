@@ -214,7 +214,8 @@ test("CLI fails with a clear message for an invalid SBOM", async () => {
   const directory = await mkdtemp(join(tmpdir(), "awap-sbom-"));
   const invalid = join(directory, "invalid.json");
   await writeFile(invalid, JSON.stringify({ bomFormat: "SPDX" }));
-  assert.equal(await main(["validate", "--file", invalid]), 1);
+  // Issue #525: a wrong-schema SBOM is "cannot evaluate" (2), not a finding about the inventory.
+  assert.equal(await main(["validate", "--file", invalid]), 2);
 });
 
 test("CLI fails the license policy for a denied component", async () => {
