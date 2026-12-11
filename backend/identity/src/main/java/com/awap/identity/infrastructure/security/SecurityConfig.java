@@ -98,6 +98,7 @@ public class SecurityConfig {
                     .ignoringRequestMatchers(
                         "/api/v1/auth/login",
                         "/api/v1/tenants",
+                        "/api/v1/tenants/signup/resend",
                         "/api/v1/tenant-invitations/*/accept",
                         "/internal/tools/**"))
         .cors(Customizer.withDefaults())
@@ -116,6 +117,13 @@ public class SecurityConfig {
                   .requestMatchers(HttpMethod.GET, "/api/v1/auth/password-policy")
                   .permitAll()
                   .requestMatchers(HttpMethod.POST, "/api/v1/tenants")
+                  .permitAll()
+                  // Issue 529: the verification link and its resend are used by a person who has no
+                  // session yet. Without these two rules the link in the e-mail answers 401 and the
+                  // workspace can never be activated from the browser.
+                  .requestMatchers(HttpMethod.GET, "/api/v1/tenants/signup/verify")
+                  .permitAll()
+                  .requestMatchers(HttpMethod.POST, "/api/v1/tenants/signup/resend")
                   .permitAll()
                   .requestMatchers(HttpMethod.POST, "/api/v1/tenant-invitations/*/accept")
                   .permitAll()

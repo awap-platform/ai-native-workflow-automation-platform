@@ -1,0 +1,39 @@
+# Signup-verification stack for the onboarding journey E2E (issue 529).
+#
+# The main Compose stack runs with TENANT_VERIFICATION_REQUIRED=false so the seeded tenants stay
+# immediately usable. This override turns the production path on and adds a fake SMTP sink the spec
+# can read over its HTTP API, so the pending -> verify -> login journey is exercised against real
+# services instead of mocks.
+#
+# Usage:
+#   docker compose -f infra/docker-compose.yml -f infra/docker-compose.verification.yml \
+#     -p awap-verification up -d --build postgres redis kafka schema-registry backend frontend mailhog
+
+services:
+  backend:
+    environment:
+      # Production keeps verification on; so does this stack.
+      TENANT_VERIFICATION_REQUIRED: "true"
+      # The resend throttle (one per minute per address) is part of the journey, so the limiter stays
+      # on. Only the per-IP *signup* budget is lifted, because a CI run and a local loop both come
+      # from a single address.
+      TENANT_SIGNUP_RATE_LIMIT_ENABLED: "true"
+      TENANT_SIGNUP_IP_PER_HOUR: "100"
+      TENANT_SIGNUP_IP_BURST: "100"
+      # The verification link must point at the browser, not at the container.
+      AWAP_PUBLIC_BASE_URL: http://localhost:3000
+      # Deliver through the local SMTP sink instead of the log-only transport.
+      NOTIFICATION_EMAIL_ENABLED: "true"
+      NOTIFICATION_SMTP_HOST: mailhog
+      NOTIFICATION_SMTP_PORT: "1025"
+      NOTIFICATION_SMTP_STARTTLS: "false"
+      NOTIFICATION_SMTP_USERNAME: ""
+      NOTIFICATION_SMTP_PASSWORD: ""
+      NOTIFICATION_EMAIL_FROM: no-reply@awap.local
+
+  mailhog:
+    # Pinned: the sink is part of the test contract, so an implicit `latest` would be a flake source.
+    image: mailhog/mailhog:v1.0.1
+    ports:
+      # API only; the SMTP port stays on the Compose network.
+      - "8025:8025"

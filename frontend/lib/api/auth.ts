@@ -83,6 +83,26 @@ export async function resendSignupVerification(
   return (await response.json()) as TenantSignupDto;
 }
 
+/**
+ * Opens a signup verification link (issue 424): unknown token `404`, reused `409`, expired `410`.
+ *
+ * <p>The raw token is never logged; only the HTTP status and the correlation id reach the caller.
+ */
+export async function verifyTenantSignup(token: string): Promise<TenantDto> {
+  const response = await fetch(
+    `${apiBase()}/api/v1/tenants/signup/verify?token=${encodeURIComponent(token)}`,
+    { credentials: "include" },
+  );
+  if (!response.ok) {
+    throw new ApiError(
+      response.status,
+      await readErrorDetail(response, "The verification link could not be used"),
+      correlationHeader(response),
+    );
+  }
+  return (await response.json()) as TenantDto;
+}
+
 /** Extracts the RFC 7807 `detail` (or `title`) from a failed response, if present. */
 export async function login(
   tenantSlug: string,

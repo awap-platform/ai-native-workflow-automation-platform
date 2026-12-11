@@ -107,3 +107,26 @@ rejection that happens before a tenant exists is recorded against the nil UUID
 
 Migration `V68` fails when an existing tenant already holds a reserved slug. That is deliberate: a
 silent rename would break a live workspace's URLs, so the deploy stops and a human decides.
+
+## API contract
+
+- `POST /api/v1/tenants` answers **`202 Accepted`** with `{ "active": false, "status":
+  "PENDING_VERIFICATION", "verificationExpiresAt": … }` while verification is required. A pending
+  workspace is not active anywhere the flag is read — the entity, the listings and the API agree
+  (issue 529).
+- `GET /api/v1/tenants/signup/verify?token=…` and `POST /api/v1/tenants/signup/resend` are
+  **anonymous** endpoints: the person clicking the link in the e-mail has no session yet. Without
+  that exemption the link answers `401` and the workspace can never be activated from a browser.
+- `POST /api/v1/tenants/signup/resend` is throttled to one call per minute per address and answers
+  `429` with `Retry-After`. A resend for an already-verified workspace answers `202` and sends
+  nothing.
+
+## Browser journey
+
+The production path is covered end to end by
+[`frontend/e2e/tenant-verification.spec.ts`](../frontend/e2e/tenant-verification.spec.ts): register →
+"check your inbox" → read the link from the local SMTP sink → activate → sign in → replay the link
+(409, "already used") → resend twice (second is 429). It runs in the `Tenant Verification` workflow
+against [`infra/docker-compose.verification.yml`](../infra/docker-compose.verification.yml), which
+turns verification on and adds MailHog; the default stack keeps verification off so the seeded
+tenants stay usable. The helper never prints a raw token.
