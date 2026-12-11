@@ -1,0 +1,63 @@
+name: Actuator Exposure
+
+# Issue 528: issue 427 pinned the actuator matrix in YAML. This workflow proves the matrix over
+# HTTP — the deployed profile must not serve /actuator/env, /actuator/httpexchanges, /actuator/beans
+# or /actuator/configprops, and a deliberately exposed control context must serve /actuator/env so
+# the assertions cannot pass because the actuator is broken.
+on:
+  pull_request:
+    paths:
+      - "backend/identity/src/main/resources/application*.yml"
+      - "backend/identity/src/main/java/com/awap/identity/infrastructure/security/**"
+      - "backend/identity/src/main/java/com/awap/identity/infrastructure/*Health*.java"
+      - "backend/identity/src/test/java/com/awap/observability/**"
+      - "backend/identity/src/test/java/com/awap/identity/config/ActuatorProfileMatrixTest.java"
+      - "docs/observability-dod.md"
+      - ".github/workflows/actuator-exposure.yml"
+  push:
+    branches: [main]
+    paths:
+      - "backend/identity/src/main/resources/application*.yml"
+      - "backend/identity/src/main/java/com/awap/identity/infrastructure/security/**"
+      - "backend/identity/src/test/java/com/awap/observability/**"
+      - ".github/workflows/actuator-exposure.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: actuator-exposure-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  exposure:
+    name: Actuator Exposure
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - name: Install the reactor into the local repository
+        # The identity module resolves awap-common, so the reactor is installed once before the
+        # focused run. Issue 539: every Maven call goes through the retry wrapper.
+        # `-Djacoco.skip` because a test-skipping install has no execution data to check; the focused
+        # run below skips it too, since it covers two test classes rather than the whole bundle.
+        run: ${GITHUB_WORKSPACE}/scripts/maven-retry.sh -- mvn -B -q -DskipTests -Djacoco.skip=true install
+        working-directory: backend
+      - name: Deployed actuator matrix over HTTP
+        # The failure message names the endpoint and the profile (prod), so a leak is obvious in the
+        # check summary without opening the log.
+        run: ${GITHUB_WORKSPACE}/scripts/maven-retry.sh -- mvn -B -pl identity test -Dtest=ActuatorExposure* -DfailIfNoTests=false -Djacoco.skip=true
+        working-directory: backend
+      - name: Upload the surefire report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: actuator-exposure-report
+          if-no-files-found: ignore
+          path: backend/identity/target/surefire-reports
