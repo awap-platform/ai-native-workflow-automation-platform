@@ -16,7 +16,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.awap.identity.IdentityApplication;
 import com.awap.identity.application.AdminConsoleService;
+import com.awap.identity.application.AuditExport;
 import com.awap.identity.application.BreakGlassLogService;
+import com.awap.identity.application.PlatformAuditReader;
 import com.awap.identity.infrastructure.security.TenantContext;
 import com.awap.identity.interfaces.dto.AdminAuditPageResponse;
 import com.awap.identity.interfaces.dto.AdminDlqDelivery;
@@ -25,6 +27,7 @@ import com.awap.identity.interfaces.dto.AdminIdentityResponse;
 import com.awap.identity.interfaces.dto.AdminInvitationCreated;
 import com.awap.identity.interfaces.dto.AdminOperateResponse;
 import com.awap.identity.interfaces.dto.BreakGlassLogResponse;
+import com.awap.organization.domain.AuditScope;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import java.time.Instant;
 import java.util.List;
@@ -46,6 +49,7 @@ class AdminConsoleControllerWebMvcTest {
 
   @Autowired private WebApplicationContext context;
   @MockitoBean private AdminConsoleService adminConsoleService;
+  @MockitoBean private PlatformAuditReader platformAuditReader;
   @MockitoBean private BreakGlassLogService breakGlassLogService;
 
   private MockMvc mockMvc;
@@ -141,6 +145,7 @@ class AdminConsoleControllerWebMvcTest {
             List.of(
                 new AdminAuditPageResponse.AuditEntry(
                     UUID.randomUUID(),
+                    AuditScope.TENANT,
                     "USER",
                     UUID.randomUUID(),
                     "ROLE_CHANGED",
@@ -169,8 +174,7 @@ class AdminConsoleControllerWebMvcTest {
   void auditExportSetsCsvHeaders() throws Exception {
     when(adminConsoleService.exportAudit(any(), any(), any(), any(), any()))
         .thenReturn(
-            new AdminConsoleService.AuditExport(
-                "createdAt,action\n2026-11-21,ROLE_CHANGED\n".getBytes(), false));
+            new AuditExport("createdAt,action\n2026-11-21,ROLE_CHANGED\n".getBytes(), false));
 
     mockMvc
         .perform(
@@ -321,5 +325,89 @@ class AdminConsoleControllerWebMvcTest {
             get("/api/v1/admin/identity")
                 .with(user("admin").authorities(new SimpleGrantedAuthority("USER_MANAGE"))))
         .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void platformScopeIsServedByThePlatformReader() throws Exception {
+    AdminAuditPageResponse page =
+        new AdminAuditPageResponse(
+            List.of(
+                new AdminAuditPageResponse.AuditEntry(
+                    UUID.randomUUID(),
+                    AuditScope.PLATFORM,
+                    "TENANT",
+                    UUID.randomUUID(),
+                    "TENANT_SIGNUP_REJECTED",
+                    null,
+                    "reason=duplicate_slug",
+                    null,
+                    Instant.now())),
+            null,
+            false);
+    when(platformAuditReader.page("TENANT_ADMIN", null, 25)).thenReturn(page);
+
+    mockMvc
+        .perform(
+            get("/api/v1/admin/audit")
+                .param("scope", "PLATFORM")
+                .with(user("admin").authorities(new SimpleGrantedAuthority("USER_MANAGE"))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].scope").value("PLATFORM"))
+        .andExpect(jsonPath("$.items[0].action").value("TENANT_SIGNUP_REJECTED"))
+        .andExpect(jsonPath("$.hasMore").value(false));
+  }
+
+  @Test
+  void anUnknownScopeIsAClientErrorRatherThanASilentFallback() throws Exception {
+    mockMvc
+        .perform(
+            get("/api/v1/admin/audit")
+                .param("scope", "SYSTEM")
+                .with(user("admin").authorities(new SimpleGrantedAuthority("USER_MANAGE"))))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void platformExportIsServedByThePlatformReader() throws Exception {
+    when(platformAuditReader.export(any(), any(), any()))
+        .thenReturn(new AuditExport("createdAt,action\n".getBytes(), true));
+
+    mockMvc
+        .perform(
+            get("/api/v1/admin/audit/export")
+                .param("scope", "PLATFORM")
+                .with(user("admin").authorities(new SimpleGrantedAuthority("USER_MANAGE"))))
+        .andExpect(status().isOk())
+        .andExpect(header().string("X-AWAP-Export-Truncated", "true"));
+  }
+
+  @Test
+  void anExplicitTenantScopeKeepsTheTenantTrail() throws Exception {
+    AdminAuditPageResponse page =
+        new AdminAuditPageResponse(
+            List.of(
+                new AdminAuditPageResponse.AuditEntry(
+                    UUID.randomUUID(),
+                    AuditScope.TENANT,
+                    "USER",
+                    UUID.randomUUID(),
+                    "ROLE_CHANGED",
+                    "EMPLOYEE",
+                    "MANAGER",
+                    UUID.randomUUID(),
+                    Instant.now())),
+            null,
+            false);
+    when(adminConsoleService.audit(
+            eq(tenantId), eq(tenantId), eq("TENANT_ADMIN"), eq(null), eq(25)))
+        .thenReturn(page);
+
+    mockMvc
+        .perform(
+            get("/api/v1/admin/audit")
+                .param("scope", "tenant")
+                .with(user("admin").authorities(new SimpleGrantedAuthority("USER_MANAGE"))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].scope").value("TENANT"));
   }
 }

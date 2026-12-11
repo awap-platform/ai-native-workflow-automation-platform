@@ -3,7 +3,9 @@ package com.awap.identity.interfaces.api;
 import com.awap.common.api.AwapException;
 import com.awap.common.api.ErrorCode;
 import com.awap.identity.application.AdminConsoleService;
+import com.awap.identity.application.AuditExport;
 import com.awap.identity.application.BreakGlassLogService;
+import com.awap.identity.application.PlatformAuditReader;
 import com.awap.identity.infrastructure.security.TenantContext;
 import com.awap.identity.interfaces.dto.AdminAuditPageResponse;
 import com.awap.identity.interfaces.dto.AdminDlqDelivery;
@@ -14,6 +16,7 @@ import com.awap.identity.interfaces.dto.AdminInvitationRequest;
 import com.awap.identity.interfaces.dto.AdminOperateResponse;
 import com.awap.identity.interfaces.dto.AdminUserRoleRequest;
 import com.awap.identity.interfaces.dto.BreakGlassLogResponse;
+import com.awap.organization.domain.AuditScope;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.List;
@@ -48,11 +51,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminConsoleController {
 
   private final AdminConsoleService adminConsoleService;
+  private final PlatformAuditReader platformAuditReader;
   private final BreakGlassLogService breakGlassLogService;
 
   public AdminConsoleController(
-      AdminConsoleService adminConsoleService, BreakGlassLogService breakGlassLogService) {
+      AdminConsoleService adminConsoleService,
+      PlatformAuditReader platformAuditReader,
+      BreakGlassLogService breakGlassLogService) {
     this.adminConsoleService = adminConsoleService;
+    this.platformAuditReader = platformAuditReader;
     this.breakGlassLogService = breakGlassLogService;
   }
 
@@ -77,9 +84,13 @@ public class AdminConsoleController {
   @GetMapping("/audit")
   public ResponseEntity<AdminAuditPageResponse> audit(
       @RequestParam(name = "tenantId", required = false) UUID tenantId,
+      @RequestParam(name = "scope", required = false) String scope,
       @RequestParam(name = "cursor", required = false) String cursor,
       @RequestParam(name = "limit", defaultValue = "25") int limit) {
     TenantContext.Context context = context();
+    if (scopeOf(scope) == AuditScope.PLATFORM) {
+      return ResponseEntity.ok(platformAuditReader.page(context.role(), cursor, limit));
+    }
     return ResponseEntity.ok(
         adminConsoleService.audit(
             tenantOrDefault(tenantId, context), context.tenantId(), context.role(), cursor, limit));
@@ -88,14 +99,17 @@ public class AdminConsoleController {
   @GetMapping("/audit/export")
   public ResponseEntity<byte[]> exportAudit(
       @RequestParam(name = "tenantId", required = false) UUID tenantId,
+      @RequestParam(name = "scope", required = false) String scope,
       @RequestParam(name = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
           LocalDate from,
       @RequestParam(name = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
           LocalDate to) {
     TenantContext.Context context = context();
-    AdminConsoleService.AuditExport export =
-        adminConsoleService.exportAudit(
-            tenantOrDefault(tenantId, context), context.tenantId(), context.role(), from, to);
+    AuditExport export =
+        scopeOf(scope) == AuditScope.PLATFORM
+            ? platformAuditReader.export(context.role(), from, to)
+            : adminConsoleService.exportAudit(
+                tenantOrDefault(tenantId, context), context.tenantId(), context.role(), from, to);
     return ResponseEntity.ok()
         .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
         .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"awap-audit.csv\"")
@@ -174,6 +188,24 @@ public class AdminConsoleController {
   @GetMapping("/break-glass")
   public ResponseEntity<BreakGlassLogResponse> breakGlass() {
     return ResponseEntity.ok(breakGlassLogService.read());
+  }
+
+  /**
+   * Defaults to the tenant trail, so an existing caller that has never heard of scopes keeps its
+   * behaviour. An unknown value is a client error rather than a silent fallback.
+   */
+  private static AuditScope scopeOf(String scope) {
+    if (scope == null || scope.isBlank()) {
+      return AuditScope.TENANT;
+    }
+    if ("PLATFORM".equalsIgnoreCase(scope.trim())) {
+      return AuditScope.PLATFORM;
+    }
+    if ("TENANT".equalsIgnoreCase(scope.trim())) {
+      return AuditScope.TENANT;
+    }
+    throw new AwapException(
+        ErrorCode.VALIDATION_FAILED, HttpStatus.BAD_REQUEST, "Unknown audit scope: " + scope);
   }
 
   private static UUID tenantOrDefault(UUID requested, TenantContext.Context context) {

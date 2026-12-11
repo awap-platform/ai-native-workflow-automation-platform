@@ -2,6 +2,8 @@ package com.awap.organization.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
@@ -18,6 +20,11 @@ public class OrganizationAuditEvent {
 
   @Column(name = "tenant_id", nullable = false)
   private UUID tenantId;
+
+  /** Platform rows keep the platform key as their tenant; see {@link AuditScope} (issue #534). */
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false)
+  private AuditScope scope;
 
   @Column(name = "entity_type", nullable = false)
   private String entityType;
@@ -52,6 +59,7 @@ public class OrganizationAuditEvent {
       UUID actorId) {
     this.id = UUID.randomUUID();
     this.tenantId = tenantId;
+    this.scope = AuditScope.TENANT;
     this.entityType = entityType;
     this.entityId = entityId;
     this.action = action;
@@ -67,6 +75,10 @@ public class OrganizationAuditEvent {
 
   public UUID getTenantId() {
     return tenantId;
+  }
+
+  public AuditScope getScope() {
+    return scope;
   }
 
   public String getEntityType() {
