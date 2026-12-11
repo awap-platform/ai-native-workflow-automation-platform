@@ -40,7 +40,7 @@
         <!-- Issue #291: pinned protobuf/gRPC toolchain so generated Java and the Python stubs
              in ai-layer/ai/v1 come from the same contract and can be regenerated deterministically. -->
         <grpc.version>1.86.0</grpc.version>
-        <protobuf.version>4.36.2</protobuf.version>
+        <protobuf.version>4.37.0</protobuf.version>
         <protoc.version>3.25.5</protoc.version>
         <protobuf-maven-plugin.version>0.6.1</protobuf-maven-plugin.version>
         <os-maven-plugin.version>1.7.1</os-maven-plugin.version>
