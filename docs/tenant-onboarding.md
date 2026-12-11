@@ -130,3 +130,13 @@ The production path is covered end to end by
 against [`infra/docker-compose.verification.yml`](../infra/docker-compose.verification.yml), which
 turns verification on and adds MailHog; the default stack keeps verification off so the seeded
 tenants stay usable. The helper never prints a raw token.
+
+## Refresh inside the grace window
+
+`POST /api/v1/auth/refresh` is idempotent for `awap.auth.refresh-grace-seconds` (10 s): a second call
+with the same refresh token returns **the same refresh token** while the first response is still in
+flight. The access token is minted per call, because two responses must not share a `jti`. Outside the
+window the token is treated as a replay and the whole family is revoked (issue 423). The replay is
+counted in `awap_auth_refresh_idempotent_hits_total`; the mechanics are in
+[`RefreshIdempotencyCache`](../backend/identity/src/main/java/com/awap/identity/infrastructure/RefreshIdempotencyCache.java)
+and runbook O36.

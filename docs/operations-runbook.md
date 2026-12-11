@@ -1437,6 +1437,21 @@ label is low-cardinality and never contains token content:
 5. If a leaked signing key is suspected, remove it from `awap.security.jwt.keys` immediately (this
    invalidates its tokens) and revoke the refresh tokens; users log in again.
 
+### Idempotent refresh inside the grace window (issue 532)
+
+Two refresh calls with the same token inside `awap.auth.refresh-grace-seconds` (10 s) now receive the
+**same** refresh token instead of two. A client that fans out (mobile SDK, retry loop) no longer has
+to reconcile a second token, and a lost response can be replayed safely.
+
+- `RefreshIdempotencyCache` keeps `familyId -> raw token` for the window (`SET NX` in Redis, an
+  in-process Caffeine entry when Redis is disabled, plus an in-process copy as the outage fallback).
+- The access token is still minted per call: two responses must not share a `jti`, or revoking one
+  would revoke the other.
+- `awap_auth_refresh_idempotent_hits_total{tenant}` counts the replayed answers; a spike is normal
+  after a client-side retry storm, a sustained rate is a client bug worth reporting.
+- Reuse **outside** the window is unchanged: the family is revoked and every token is denied. The
+  cache never extends the window and never outlives it.
+
 ## O37 — Kubernetes probe semantics and readiness flaps
 
 The Deployments separate liveness from readiness (issue #406):
