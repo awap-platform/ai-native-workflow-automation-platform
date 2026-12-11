@@ -1472,6 +1472,37 @@ When readiness flaps:
 Do not "fix" a readiness flap by pointing liveness at the aggregate health endpoint or by removing
 the dependency from the group; scale/repair the dependency instead.
 
+## O39 — Nightly mutation-suite alert (issue #531)
+
+**Purpose.** The full PIT suite runs only in `nightly.yml`; the PR jobs run the scoped profile. A
+nightly suite that has been red for weeks is a safety net that no longer exists, and the run page is
+a tab nobody opens. `scripts/ci/nightly-health.mjs` turns two consecutive bad nights into one owned
+issue.
+
+**Signal.**
+
+| Surface | Contents |
+|---|---|
+| Tracking issue | `ci: the nightly mutation suite is failing repeatedly`, labels `kind/reliability` and `ci-alert`, body lists the streak, every failed run and the failed step names |
+| Job | `Nightly health` in `nightly.yml` runs with `if: always()`, so a failed mutation job still triggers the check |
+| Recovery | The first green nightly run comments and closes the issue automatically |
+
+The job itself is red when the alert condition is met (`nightly-health.mjs` exits `1`), so the nightly
+run cannot look green while the safety net is down.
+
+**When it fires.**
+1. Open the newest failed run linked from the issue. The step name says which profile
+   (`Mutation testing (PIT >= 80%)`, `Notification read mutation testing (PIT >= 85%)`, …).
+2. Reproduce locally: `cd backend && ./mvnw -B -Ppit test-compile
+   org.pitest:pitest-maven:mutationCoverage` (or the profile from
+   `scripts/ci/select-pit-profile.mjs`). PIT writes its report to `target/pit-reports`.
+3. A surviving mutant that a test used to kill is a real regression: fix the test or the production
+   branch, never lower the threshold in `backend/pom.xml`.
+4. A `429` from Maven Central is infrastructure, not a mutation regression: rerun the failed job once;
+   every Maven call in the workflow goes through `scripts/maven-retry.sh`.
+5. Do not close the tracking issue by hand while the suite is red — the next green run closes it and
+   records the evidence.
+
 ## O38 — Idempotent workflow-start race (issue #411)
 
 Trigger: `AwapIdempotencyRaceErrors`.
