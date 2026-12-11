@@ -140,11 +140,6 @@ awap:
     retention-days: ${NOTIFICATION_RETENTION_DAYS:30}
     read-retention-days: ${NOTIFICATION_READ_RETENTION_DAYS:30}
     unread-retention-days: ${NOTIFICATION_UNREAD_RETENTION_DAYS:180}
-  audit:
-    # Issue #534: platform-scope audit rows (pre-tenant signup rejections) are kept 400 days by
-    # AuditRetentionScheduler; tenant rows stay under each tenant's own policy. A zero or negative
-    # value fails startup rather than silently keeping nothing.
-    platform-retention-days: ${AUDIT_PLATFORM_RETENTION_DAYS:400}
     # Retry rows are scheduled, never slept on: the leased scheduler drives the remaining attempts.
     # Issue #206: the specification budget is one initial attempt plus three retries (1s, 5s, 25s).
     # Delays must be strictly positive and the attempt count must be at least one; a malformed
@@ -185,6 +180,11 @@ awap:
         timeout-ms: ${NOTIFICATION_PUSH_TIMEOUT_MS:5000}
     # Active de-duplication window in seconds; a repeat inside it is suppressed.
     dedupe-window-seconds: ${NOTIFICATION_DEDUPE_WINDOW_SECONDS:3600}
+  audit:
+    # Issue #534: platform-scope audit rows (pre-tenant signup rejections) are kept 400 days by
+    # AuditRetentionScheduler; tenant rows stay under each tenant's own policy. A zero or negative
+    # value fails startup rather than silently keeping nothing.
+    platform-retention-days: ${AUDIT_PLATFORM_RETENTION_DAYS:400}
     # Optional per-template overrides, e.g.:
     # dedupe-template-windows:
     #   task-assigned: 300
