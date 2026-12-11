@@ -37,6 +37,7 @@ reason on stderr.
 | `scripts/check-canary-evidence.mjs` | the committed drill record + `canary-policy.json` | every T/U row is PASS and the RTO is inside the budget | a rejected row, stage breach, policy drift or cross-tenant response | the record or the policy is missing, empty, not JSON, or lacks `stages`/`rollback` |
 | `scripts/sbom/sbom.mjs validate` / `merge` | CycloneDX BOMs per layer | every BOM is structurally valid | — | a BOM is missing, empty, not JSON, or not CycloneDX |
 | `scripts/sbom/sbom.mjs licenses` | the merged BOM + the license policy | no denied license | a denied license | the BOM or the policy cannot be read |
+| `scripts/ci/check-sbom-completeness.mjs` | the merged BOM + an inventory generated from `backend/pom.xml` and the Dockerfile `FROM` stages | every reactor module and every layer is present | a module or a layer is missing, or an allowlist entry is expired | the BOM or the expectation is missing, empty, not JSON, has no `components`/`modules` |
 | `scripts/trivy-regression-report.mjs` | merged Trivy JSON | no finding at or above `--fail-on` | a matching CVE | report missing, empty, truncated, or `Results` absent/empty |
 
 The four negative fixtures per script (missing, empty, malformed, wrong schema) live in

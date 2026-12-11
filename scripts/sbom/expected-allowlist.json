@@ -1,0 +1,4 @@
+{
+  "description": "Reactor modules that may legitimately be absent from the merged SBOM. Every entry needs an artifactId, a reason and an expiry date; an expired entry fails the completeness gate instead of hiding the module forever (issue 526).",
+  "allow": []
+}
