@@ -157,8 +157,19 @@ regressed input:
 - `scripts/test/coverage-baseline.test.mjs` — a matching document passes, a stale
   or missing document fails, and malformed, missing or mismatched reports fail.
 
-CI runs these tests in the Backend job before the gates, and uploads the
-`jacoco-report`, `coverage-trend` and `pit-report` artifacts.
+Which job runs them depends on the trigger (issue #425, see
+[the gate ownership matrix](#gate-ownership-matrix-issue-425) and the exit contract in
+[`ci-gates.md`](ci-gates.md)):
+
+| Gate | Job | Trigger | Required |
+| --- | --- | --- | --- |
+| Bundle minimums, changed-line coverage, coverage trend and baseline drift | `Backend` (`ci.yml`) | every PR and push | yes |
+| Scoped PIT profile | `Backend mutation` (`ci.yml`) | PRs that touch `backend/**` | yes (issue 524) |
+| All six PIT profiles | `Mutation (full suite)` (`nightly.yml`) | nightly 02:00 UTC, `workflow_dispatch` | no, but a repeated failure opens an issue (issue 531) |
+| The tooling tests above | `Backend` (`ci.yml`) | every PR and push | yes |
+
+The `Backend` job uploads `jacoco-report`, `coverage-trend` and `coverage-baseline`; the PIT jobs
+upload `pit-report` (`ci.yml`) and `pit-report-nightly` (`nightly.yml`).
 
 ## Gate ownership matrix (issue #425)
 

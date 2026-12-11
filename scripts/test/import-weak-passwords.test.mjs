@@ -93,10 +93,9 @@ test("a full input is written with its checksum and a rerun is a no-op", async (
   const again = join(root, "again.txt");
   writeFileSync(again, body, "utf8");
   assert.equal(await main(["--input", again, "--target", join(root, "second.txt"), "--date", "2026-12-11"]), 0);
-  assert.equal(
-    readFileSync(join(root, "second.txt"), "utf8"),
-    body.replace("# retrieved: 2026-12-11", "# retrieved: 2026-12-11"),
-  );
+  // Re-importing a generated file with the same date reproduces it byte for byte: the header, the
+  // order and the checksum are all deterministic.
+  assert.equal(readFileSync(join(root, "second.txt"), "utf8"), body);
 
   assert.equal(await main(["--input", input, "--target", target, "--date", "2026-12-11"]), 0);
 });
