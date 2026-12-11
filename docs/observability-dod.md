@@ -102,3 +102,13 @@ Expected membership per profile:
 | `aiLayer` | required (compose enables the AI layer) | optional | optional | `awap.ai.layer.enabled` is not `true` |
 
 Changing a row means changing the test and this table in the same PR.
+
+The matrix is also proven over HTTP, not only in YAML (issue 528). `ActuatorExposureITest` boots the
+application with the shipped prod values, authenticates as an operator and requires the discovery
+index at `/actuator` to be exactly `self, health, health-path, info, prometheus`, while
+`/actuator/env`, `/actuator/httpexchanges`, `/actuator/beans`, `/actuator/configprops`,
+`/actuator/threaddump` and `/actuator/heapdump` are not served and leak neither `java.home` nor
+`systemProperties`; `/actuator/prometheus` stays 401/403 even with a user token.
+`ActuatorExposureControlITest` deliberately exposes `env` and requires it to answer `200` and to
+appear in the index, so the prod assertions cannot pass because the actuator is broken. Both run in
+the `Actuator Exposure` workflow on PRs that touch the actuator config or the security chain.
