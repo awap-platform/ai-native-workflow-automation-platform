@@ -65,7 +65,8 @@ class IdentityProviderContractIT {
     registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
     // The consumer pact documents the local/E2E scenario, where e-mail verification is disabled and
     // registration answers 201 with an active tenant. The verification-on contract (202 with
-    // `status: PENDING_VERIFICATION`) is covered by TenantSignupStatusTest and the browser journey in
+    // `status: PENDING_VERIFICATION`) is covered by TenantSignupStatusTest and the browser journey
+    // in
     // frontend/e2e/tenant-verification.spec.ts (issue 529).
     registry.add("awap.tenant-signup.verification-required", () -> "false");
     registry.add("spring.flyway.enabled", () -> "true");

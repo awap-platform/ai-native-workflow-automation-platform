@@ -16,7 +16,8 @@ class TenantSignupStatusTest {
     Tenant tenant = Tenant.pendingSignup("acme-corp", "Acme Corp", quotas());
 
     assertThat(tenant.getSignupStatus()).isEqualTo(TenantSignupStatus.PENDING_VERIFICATION);
-    // Issue 529: `active` is what the API contract and the tenant listings read. A pending workspace
+    // Issue 529: `active` is what the API contract and the tenant listings read. A pending
+    // workspace
     // must not claim to be active before the admin has opened the verification link.
     assertThat(tenant.isActive()).isFalse();
     assertThat(tenant.isPendingVerification()).isTrue();
@@ -24,8 +25,7 @@ class TenantSignupStatusTest {
 
   @Test
   void aDirectlyCreatedTenantStaysActive() {
-    Tenant tenant =
-        new Tenant("seed", "Seed Tenant", PlanQuotas.publicSignupPlan(), 100, 50, 1000);
+    Tenant tenant = new Tenant("seed", "Seed Tenant", PlanQuotas.publicSignupPlan(), 100, 50, 1000);
 
     assertThat(tenant.getSignupStatus()).isEqualTo(TenantSignupStatus.ACTIVE);
     assertThat(tenant.isActive()).isTrue();
