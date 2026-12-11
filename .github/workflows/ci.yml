@@ -1165,6 +1165,10 @@ jobs:
       - name: Gate exit-contract fixtures
         # Issue #525: missing, empty, malformed and wrong-schema inputs must exit 2 for every gate.
         run: node --test "scripts/test/gate-contract.test.mjs"
+      - name: Nightly health alert tests
+        # Issue #531: the streak calculation and the tracking-issue lifecycle are tested with a fake
+        # GitHub client, so the nightly alert cannot rot silently either.
+        run: node --test "scripts/test/nightly-health.test.mjs"
       - name: Validate Prometheus rules
         run: |
           docker run --rm -v "$PWD/infra/prometheus:/etc/prometheus" \

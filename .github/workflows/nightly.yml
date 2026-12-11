@@ -74,3 +74,35 @@ jobs:
           gh run list --workflow ci.yml --limit 60 \
             --json createdAt,updatedAt,conclusion,event > /tmp/runs.json
           node scripts/ci/report-durations.mjs --runs /tmp/runs.json
+
+  # Issue #531: the mutation suite is the safety net behind the scoped PR mutation job, so two bad
+  # nights must not disappear into a tab nobody opens. `if: always()` is what lets a failed mutation
+  # job still run the alert, and a green night closes the tracking issue.
+  nightly-health:
+    name: Nightly health
+    needs: [mutation]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Nightly mutation-suite alert
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          MUTATION_RESULT: ${{ needs.mutation.result }}
+        run: |
+          if [ "$MUTATION_RESULT" = "failure" ]; then
+            node scripts/ci/nightly-health.mjs --mode failure --run-url "$RUN_URL"
+          else
+            node scripts/ci/nightly-health.mjs --mode success --run-url "$RUN_URL"
+          fi
