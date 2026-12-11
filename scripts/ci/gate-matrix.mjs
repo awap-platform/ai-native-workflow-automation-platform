@@ -22,6 +22,7 @@ export const GATES = [
   { id: "frontend-types", file: null, marker: "openapi:types" },
   { id: "secrets", file: "ci.yml", marker: "gitleaks" },
   { id: "dependencies", file: "ci.yml", marker: "owasp" },
+  { id: "sbom-completeness", file: "ci.yml", marker: "check-sbom-completeness.mjs" },
 ];
 
 const WORKFLOW_DIR = ".github/workflows";

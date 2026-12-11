@@ -1016,6 +1016,21 @@ jobs:
         run: >-
           node scripts/ci/run-gate.mjs --
           node scripts/sbom/sbom.mjs licenses --file sbom/awap-sbom.cdx.json
+      - name: SBOM completeness tooling tests
+        # Issue #526: a dropped module, a dropped layer and an expired allowlist entry all fail.
+        run: node --test "scripts/test/check-sbom-completeness.test.mjs"
+      - name: Generate the expected inventory
+        # Issue #526: the expectation comes from backend/pom.xml and the Dockerfile stages, so a new
+        # module is picked up without editing a checked-in list.
+        run: node scripts/ci/check-sbom-completeness.mjs --emit sbom/expected-components.json
+      - name: SBOM completeness
+        # Issue #526: a parsed BOM that silently omits a module or a whole layer is red, and the
+        # annotation names the component that vanished.
+        run: >-
+          node scripts/ci/run-gate.mjs --retries 1 --
+          node scripts/ci/check-sbom-completeness.mjs
+          --bom sbom/awap-sbom.cdx.json
+          --expected sbom/expected-components.json
       - name: Validate against the CycloneDX schema
         run: |
           curl -fsSL https://github.com/CycloneDX/cyclonedx-cli/releases/latest/download/cyclonedx-linux-x64 \
