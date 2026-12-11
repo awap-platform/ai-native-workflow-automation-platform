@@ -28,8 +28,26 @@ jobs:
         with:
           languages: ${{ matrix.language }}
 
-      - name: Autobuild
+      - name: Set up the JDK
+        if: matrix.language == 'java-kotlin'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Autobuild (interpreted languages)
+        if: matrix.language != 'java-kotlin'
         uses: github/codeql-action/autobuild@v4
+
+      - name: Build the backend for analysis
+        # Issue 529: the Java autobuild downloads its own Maven distribution from Maven Central on
+        # every run, and on a throttled shared egress IP that download answers 429 and fails the
+        # analysis before it starts. The repository already retries that shape everywhere else, so
+        # the Java build is explicit and goes through the same wrapper.
+        if: matrix.language == 'java-kotlin'
+        run: ${GITHUB_WORKSPACE}/scripts/maven-retry.sh -- mvn -B -DskipTests -Djacoco.skip=true compile
+        working-directory: backend
 
       - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@v4
