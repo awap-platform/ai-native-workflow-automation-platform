@@ -236,9 +236,15 @@ jobs:
           echo "profile=$(grep '^profile=' /tmp/pit-plan.txt | cut -d= -f2)" >> "$GITHUB_OUTPUT"
       - name: Run the selected mutation profile
         if: steps.pit.outputs.profile != 'none'
+        # Issue 539: the selector emits plain `mvn` chains, so every invocation is rewritten onto the
+        # retry wrapper before it runs. Mutants are the same; a Maven Central 429 no longer fails the
+        # required check on the first attempt.
         run: |
           COMMAND=$(grep '^command=' /tmp/pit-plan.txt | cut -d= -f2-)
-          cd backend && eval "$COMMAND"
+          WRAPPER="${GITHUB_WORKSPACE}/scripts/maven-retry.sh"
+          MVN=mvn
+          WRAPPED="${COMMAND//$MVN /$WRAPPER -- $MVN }"
+          cd backend && eval "$WRAPPED"
       - name: Report that no backend change needs mutation testing
         # Issue 524: the job is a required check, so the "nothing to mutate" case has to report
         # success from a real step; a skipped job is not a green required check.
