@@ -168,6 +168,10 @@ Which job runs them depends on the trigger (issue #425, see
 | All six PIT profiles | `Mutation (full suite)` (`nightly.yml`) | nightly 02:00 UTC, `workflow_dispatch` | no, but a repeated failure opens an issue (issue 531) |
 | The tooling tests above | `Backend` (`ci.yml`) | every PR and push | yes |
 
+This table is asserted by `scripts/test/docs-gate-alignment.test.mjs`: it fails when a documented
+job or gate marker disappears from the workflows, in `Observability Checks` on every PR and in
+the nightly `Gate ownership` job (issue 535).
+
 The `Backend` job uploads `jacoco-report`, `coverage-trend` and `coverage-baseline`; the PIT jobs
 upload `pit-report` (`ci.yml`) and `pit-report-nightly` (`nightly.yml`).
 
