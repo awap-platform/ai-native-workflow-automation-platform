@@ -76,6 +76,15 @@ Each role change writes:
 
 Setting the same role twice is a deterministic no-op: no audit row and no outbox event are written.
 
+### The platform scope (issue #534)
+
+Not every audit row belongs to a tenant: a public signup that is rejected before a tenant exists is a
+platform event. Those rows carry `scope = 'PLATFORM'` and are readable only through the `awap_admin`
+**database** role, which `awap_app` assumes for the duration of one read transaction. `awap_admin` is
+not a product role — it never appears in a token, a permission set or an API contract — and it cannot
+insert. See [`docs/audit-model.md`](audit-model.md) for the full model, the policies and the retention
+windows.
+
 ## Concurrency
 
 `positions.version` is a JPA `@Version` column (migration

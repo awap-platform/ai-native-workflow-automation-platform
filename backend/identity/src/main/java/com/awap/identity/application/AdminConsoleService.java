@@ -37,14 +37,11 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Base64;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
@@ -68,7 +65,6 @@ public class AdminConsoleService {
   public static final int MAX_AUDIT_PAGE_SIZE = 100;
   public static final int MAX_EXPORT_ROWS = 10_000;
 
-  private static final Set<Role> ADMIN_ROLES = Set.of(Role.TENANT_ADMIN, Role.SYSTEM_ADMIN);
   private static final List<TaskStatus> OPEN_TASK_STATUSES =
       List.of(TaskStatus.OPEN, TaskStatus.ASSIGNED, TaskStatus.IN_PROGRESS);
   private static final int INVITATION_TTL_DAYS = 7;
@@ -268,14 +264,14 @@ public class AdminConsoleService {
     if (cursor == null || cursor.isBlank()) {
       rows = auditEventRepository.firstPage(tenantId, pageable);
     } else {
-      AuditCursor parsed = decodeCursor(cursor);
+      AuditCursor parsed = AuditCursor.decode(cursor);
       rows = auditEventRepository.pageBefore(tenantId, parsed.createdAt(), parsed.id(), pageable);
     }
     boolean hasMore = rows.size() > limit;
     List<OrganizationAuditEvent> page = hasMore ? rows.subList(0, limit) : rows;
     String nextCursor =
         hasMore && !page.isEmpty()
-            ? encodeCursor(
+            ? AuditCursor.encode(
                 page.get(page.size() - 1).getCreatedAt(), page.get(page.size() - 1).getId())
             : null;
     return new AdminAuditPageResponse(
@@ -284,6 +280,7 @@ public class AdminConsoleService {
                 event ->
                     new AdminAuditPageResponse.AuditEntry(
                         event.getId(),
+                        event.getScope(),
                         event.getEntityType(),
                         event.getEntityId(),
                         event.getAction(),
@@ -316,25 +313,7 @@ public class AdminConsoleService {
     if (truncated) {
       rows = rows.subList(0, MAX_EXPORT_ROWS);
     }
-    StringBuilder csv =
-        new StringBuilder("createdAt,entityType,entityId,action,oldValue,newValue,actorId\n");
-    for (OrganizationAuditEvent event : rows) {
-      csv.append(csvValue(event.getCreatedAt()))
-          .append(',')
-          .append(csvValue(event.getEntityType()))
-          .append(',')
-          .append(csvValue(event.getEntityId()))
-          .append(',')
-          .append(csvValue(event.getAction()))
-          .append(',')
-          .append(csvValue(event.getOldValue()))
-          .append(',')
-          .append(csvValue(event.getNewValue()))
-          .append(',')
-          .append(csvValue(event.getActorId()))
-          .append('\n');
-    }
-    return new AuditExport(csv.toString().getBytes(StandardCharsets.UTF_8), truncated);
+    return new AuditExport(AuditCsvWriter.toCsv(rows), truncated);
   }
 
   /**
@@ -478,7 +457,7 @@ public class AdminConsoleService {
   }
 
   private void assertNotLastAdmin(UUID tenantId, Role role) {
-    if (!ADMIN_ROLES.contains(role)) {
+    if (!AuditConsoleAccess.isAdmin(role)) {
       return;
     }
     long admins =
@@ -535,11 +514,7 @@ public class AdminConsoleService {
   }
 
   private void requireAdmin(String callerRole) {
-    Role role = parseCallerRole(callerRole);
-    if (!ADMIN_ROLES.contains(role)) {
-      throw new AwapException(
-          ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Only tenant admins can use the console.");
-    }
+    AuditConsoleAccess.requireAdmin(callerRole);
   }
 
   private void requireAccess(UUID tenantId, UUID callerTenantId, String callerRole) {
@@ -572,39 +547,6 @@ public class AdminConsoleService {
     }
   }
 
-  private String encodeCursor(Instant createdAt, UUID id) {
-    String raw = createdAt.toString() + "|" + id;
-    return Base64.getUrlEncoder()
-        .withoutPadding()
-        .encodeToString(raw.getBytes(StandardCharsets.UTF_8));
-  }
-
-  private AuditCursor decodeCursor(String cursor) {
-    try {
-      String raw = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8);
-      int separator = raw.lastIndexOf('|');
-      if (separator <= 0 || separator == raw.length() - 1) {
-        throw new IllegalArgumentException("missing separator");
-      }
-      return new AuditCursor(
-          Instant.parse(raw.substring(0, separator)),
-          UUID.fromString(raw.substring(separator + 1)));
-    } catch (RuntimeException ex) {
-      throw badRequest("cursor is invalid.");
-    }
-  }
-
-  private static String csvValue(Object value) {
-    if (value == null) {
-      return "";
-    }
-    String text = value.toString();
-    if (text.contains(",") || text.contains("\"") || text.contains("\n") || text.contains("\r")) {
-      return '"' + text.replace("\"", "\"\"") + '"';
-    }
-    return text;
-  }
-
   private static AwapException badRequest(String detail) {
     return new AwapException(ErrorCode.VALIDATION_FAILED, HttpStatus.BAD_REQUEST, detail);
   }
@@ -626,31 +568,4 @@ public class AdminConsoleService {
       throw new IllegalStateException(algorithm + " is not available", ex);
     }
   }
-
-  /** CSV bytes plus whether the row limit truncated the window. */
-  public record AuditExport(byte[] body, boolean truncated) {
-
-    @Override
-    public boolean equals(Object other) {
-      if (this == other) {
-        return true;
-      }
-      if (!(other instanceof AuditExport export)) {
-        return false;
-      }
-      return truncated == export.truncated && Arrays.equals(body, export.body);
-    }
-
-    @Override
-    public int hashCode() {
-      return 31 * Arrays.hashCode(body) + Boolean.hashCode(truncated);
-    }
-
-    @Override
-    public String toString() {
-      return "AuditExport[body=" + body.length + " bytes, truncated=" + truncated + "]";
-    }
-  }
-
-  private record AuditCursor(Instant createdAt, UUID id) {}
 }

@@ -282,10 +282,10 @@ class AdminConsoleServiceTest {
 
   @Test
   void auditExportValueSemanticsCompareArrayContent() {
-    var first = new AdminConsoleService.AuditExport(new byte[] {1, 2}, false);
-    var same = new AdminConsoleService.AuditExport(new byte[] {1, 2}, false);
-    var different = new AdminConsoleService.AuditExport(new byte[] {3}, false);
-    var truncated = new AdminConsoleService.AuditExport(new byte[] {1, 2}, true);
+    var first = new AuditExport(new byte[] {1, 2}, false);
+    var same = new AuditExport(new byte[] {1, 2}, false);
+    var different = new AuditExport(new byte[] {3}, false);
+    var truncated = new AuditExport(new byte[] {1, 2}, true);
     Object sameReference = first;
     Object noExport = null;
     Object otherType = "other";

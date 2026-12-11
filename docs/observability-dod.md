@@ -62,6 +62,16 @@ make up
 node infra/observability/prove-observability.mjs
 ```
 
+## Audit console endpoints are not actuator endpoints (issue #534)
+
+The platform-scope audit trail is served by `GET /api/v1/admin/audit?scope=PLATFORM` and its CSV
+export, under the existing `USER_MANAGE` authority. It adds nothing to `/actuator/*`, so the matrix
+below — and the assertions of the deployed-profile test (`/actuator/env`, `/actuator/beans`,
+`/actuator/heapdump` and friends are absent, `/actuator/health`, `/actuator/info`,
+`/actuator/prometheus` behave as listed) — is unchanged. The retention job publishes
+`awap.audit.retention.purged{scope="PLATFORM"}`, which is visible on `/actuator/prometheus` like every
+other counter.
+
 ## Actuator and log-level matrix per profile (issue #427)
 
 `ActuatorProfileMatrixTest` reads the shipped YAML files and asserts this matrix, so a profile can no
