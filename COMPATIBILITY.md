@@ -37,7 +37,7 @@ minor releases flowing, so a hold never starves the repository of security fixes
 | `@axe-core/playwright` `<4.14.0` | `allowedVersions` | 4.14 adds `label-content-name-mismatch` and WCAG 2.2 rules the current UI does not satisfy | the a11y fixes land | Frontend · every major window |
 | `typescript-6` `<7.0.0` | `allowedVersions` | the alias exists so the OpenAPI generator gets the TypeScript 6 JavaScript factory API; TS 7's native compiler has none | `openapi-typescript` supports TS 7 | Frontend · check per Renovate cycle |
 | `io.minio:minio` `<9.0.0` | `allowedVersions` | 9.0 renames the client surface (`ComposeSource`/`CopySource` -> `SourceObject`, `io.minio.http.Method`, `MakeBucketArgs` -> `CreateBucketArgs`) | the file-object store migration lands | Backend · separate issue |
-| postgres `<19` | `allowedVersions` (docker) | data-layer major; needs a dump/restore rehearsal | restore drill passes on 19 | Infra · runbook |
+| postgres `<18` | `allowedVersions` (docker) | data-layer majors; 18 and 19 both need a dump/restore rehearsal | restore drill passes on the target major | Infra · runbook |
 | redis `<8` | `allowedVersions` (docker) | persistence and ACL default changes affect the rate-limit and notification paths | Redis migration note + stack smoke test | Infra · runbook |
 | Kafka / Schema Registry `<8` | `allowedVersions` (docker) | broker protocol and the two images move together | `docs/cdc-cutover-runbook.md` | Infra · runbook |
 | OpenSearch `<3` | `allowedVersions` (docker) | 3.x drops index/mapping behaviour the knowledge index relies on | knowledge re-index rehearsal | Infra · runbook |

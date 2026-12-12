@@ -167,10 +167,10 @@
     },
     {
       "description": "typescript-6 is a compatibility alias, not a stale copy: the OpenAPI codegen runs against the TypeScript 6 build because TypeScript 7's native compiler ships no JavaScript factory API for AST-based generators (frontend/scripts/typescript-6-loader.mjs). Hold the alias until the generator supports it.",
-      "matchPackageNames": [
+      "allowedVersions": "<7.0.0",
+      "matchDepNames": [
         "typescript-6"
-      ],
-      "allowedVersions": "<7.0.0"
+      ]
     },
     {
       "description": "MinIO 9 renames the client surface this repository uses (ComposeSource/CopySource become SourceObject, io.minio.http.Method moves, MakeBucketArgs becomes CreateBucketArgs). Unlock with the storage migration on the file-object store.",
@@ -191,14 +191,14 @@
       "allowedVersions": "<2026"
     },
     {
-      "description": "PostgreSQL 19 is a data-layer major: it needs a dump/restore rehearsal in the restore drill before the compose and helm overlays move. Unlock with that runbook, not with a compose edit.",
+      "description": "PostgreSQL 18 and 19 are data-layer majors: both need a dump/restore rehearsal in the restore drill before the compose and helm overlays move. Unlock with that runbook, not with a compose edit.",
       "matchDatasources": [
         "docker"
       ],
       "matchPackageNames": [
         "postgres"
       ],
-      "allowedVersions": "<19"
+      "allowedVersions": "<18"
     },
     {
       "description": "Redis 8 changes the persistence/ACL defaults the notification and rate-limit paths rely on; unlock with the Redis migration note and a stack smoke test.",
