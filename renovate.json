@@ -191,14 +191,14 @@
       "allowedVersions": "<2026"
     },
     {
-      "description": "PostgreSQL 18 and 19 are data-layer majors: both need a dump/restore rehearsal in the restore drill before the compose and helm overlays move. Unlock with that runbook, not with a compose edit.",
+      "description": "PostgreSQL 17, 18 and 19 are data-layer majors: each needs a dump/restore rehearsal in the restore drill before the compose and helm overlays move. Unlock with that runbook on the target major, not with a compose edit.",
       "matchDatasources": [
         "docker"
       ],
       "matchPackageNames": [
         "postgres"
       ],
-      "allowedVersions": "<18"
+      "allowedVersions": "<17"
     },
     {
       "description": "Redis 8 changes the persistence/ACL defaults the notification and rate-limit paths rely on; unlock with the Redis migration note and a stack smoke test.",
