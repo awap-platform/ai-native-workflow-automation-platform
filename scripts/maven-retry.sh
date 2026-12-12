@@ -7,8 +7,8 @@
 # invocation in CI and in the Docker images:
 #
 #   * exponential backoff with jitter, capped per attempt (`--base-delay`,
-#     `--max-delay`), a configurable attempt count (`--attempts`, default 6) and
-#     a total wall-clock budget (`--budget`, default 900s);
+#     `--max-delay`), a configurable attempt count (`--attempts`, default 10) and
+#     a total wall-clock budget (`--budget`, default 1800s);
 #   * `Retry-After` from the response wins over the computed delay, capped by
 #     `--max-delay`;
 #   * only 429, 5xx and network failures are retried. A compile error, a test
@@ -21,10 +21,10 @@
 #   scripts/maven-retry.sh [options] -- mvn -B verify
 #
 # Options:
-#   --attempts <n>      total attempts (default 6, env MAVEN_RETRY_ATTEMPTS)
-#   --budget <seconds>  wall-clock budget for all attempts (default 900)
+#   --attempts <n>      total attempts (default 10, env MAVEN_RETRY_ATTEMPTS)
+#   --budget <seconds>  wall-clock budget for all attempts (default 1800)
 #   --base-delay <s>    first backoff delay (default 10, env MAVEN_RETRY_BASE_DELAY)
-#   --max-delay <s>     per-attempt delay cap (default 120, env MAVEN_RETRY_MAX_DELAY)
+#   --max-delay <s>     per-attempt delay cap (default 180, env MAVEN_RETRY_MAX_DELAY)
 #   -h, --help          print this help
 #
 # Environment:
@@ -39,10 +39,10 @@ set -uo pipefail
 
 PROG=${0##*/}
 
-attempts=${MAVEN_RETRY_ATTEMPTS:-6}
-budget=900
+attempts=${MAVEN_RETRY_ATTEMPTS:-10}
+budget=1800
 base_delay=${MAVEN_RETRY_BASE_DELAY:-10}
-max_delay=${MAVEN_RETRY_MAX_DELAY:-120}
+max_delay=${MAVEN_RETRY_MAX_DELAY:-180}
 
 usage() {
   sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'

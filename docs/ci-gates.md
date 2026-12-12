@@ -66,10 +66,11 @@ wrapper, so the policy is identical everywhere:
 scripts/maven-retry.sh --attempts 6 --budget 900 -- mvn -B verify
 ```
 
-- exponential backoff with +/-25% jitter, 10s base, 120s per-attempt cap, `Retry-After` from the
+- exponential backoff with +/-25% jitter, 10s base, 180s per-attempt cap, `Retry-After` from the
   response wins over the computed delay;
-- 6 attempts and a 900s total budget by default (`--attempts`, `--budget`, `--base-delay`,
-  `--max-delay`, or the `MAVEN_RETRY_*` environment variables);
+- 10 attempts and a 1800s total budget by default (`--attempts`, `--budget`, `--base-delay`,
+  `--max-delay`, or the `MAVEN_RETRY_*` environment variables). The defaults cover the 15-20 minute
+  throttling windows Maven Central has been answering with, which a 6-attempt/900s policy could not;
 - **only** `429`, `5xx` and transport failures are retried. A compile error, a failing test or any
   other `4xx` fails on the first attempt, so retries can never hide a real problem, and the exit code
   is always the command's own, which keeps the gate contract above intact;
