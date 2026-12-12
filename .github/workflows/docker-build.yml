@@ -44,9 +44,12 @@ jobs:
         uses: actions/cache@v6
         with:
           path: /tmp/.buildx-cache
-          key: ${{ runner.os }}-buildx-${{ matrix.name }}-${{ hashFiles(matrix.dockerfile) }}
+          # A local cache dir carries BuildKit leases from the builder that wrote it, so restoring
+          # across builder or Dockerfile changes fails with `lease ... not found`. The key carries a
+          # schema suffix and the restore prefix is scoped to it, so a poisoned cache is never reused.
+          key: ${{ runner.os }}-buildx-v2-${{ matrix.name }}-${{ hashFiles(matrix.dockerfile) }}
           restore-keys: |
-            ${{ runner.os }}-buildx-${{ matrix.name }}-
+            ${{ runner.os }}-buildx-v2-${{ matrix.name }}-
 
       - name: Login to registry
         if: ${{ inputs.push }}
