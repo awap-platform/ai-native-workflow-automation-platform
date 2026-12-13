@@ -26,7 +26,7 @@ import {
 import { useI18n } from "../../lib/locale";
 import { formatUtcDateTime } from "../../lib/format";
 import { clearDraft, DRAFT_LIMIT, loadDraft, saveDraft } from "../../lib/tasks/drafts";
-import { describeTaskError } from "../../lib/tasks/errors";
+import { describeTaskError, type TaskErrorDescription } from "../../lib/tasks/errors";
 import {
   isClaimable,
   isCompletable,
@@ -53,6 +53,22 @@ function commentIdOf(entry: TaskActivityDto): string | null {
   }
   const commentId = entry.id.slice(prefix.length);
   return commentId === "" ? null : commentId;
+}
+
+/**
+ * Confirmation copy for one action kind. One definition serves the dialog and the keyboard
+ * shortcuts, so a new action cannot ship with a copy that skips the consequence statement.
+ */
+function confirmCopy(
+  t: (key: string) => string,
+  kind: TaskActionKind,
+): PendingAction {
+  return {
+    kind,
+    title: t(`tasks.confirm.${kind}Title`),
+    description: t(`tasks.confirm.${kind}Body`),
+    danger: kind === "reject" || kind === "escalate",
+  };
 }
 
 export interface TaskWorkItemHandle {
@@ -104,7 +120,7 @@ const TaskWorkItem = forwardRef<TaskWorkItemHandle, TaskWorkItemProps>(function 
   const [collaborationError, setCollaborationError] = useState<string | null>(null);
   const [commentFieldError, setCommentFieldError] = useState<string | undefined>(undefined);
   const [assignee, setAssignee] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<TaskErrorDescription | null>(null);
   const [pending, setPending] = useState<PendingAction | null>(null);
   const submitting = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -140,65 +156,21 @@ const TaskWorkItem = forwardRef<TaskWorkItemHandle, TaskWorkItemProps>(function 
 
   function openDecision(decision: "approve" | "reject") {
     if (decision === "reject" && comment.trim() === "") {
-      setError(t("tasks.error.commentRequired"));
+      setError({ kind: "validation", messageKey: "tasks.error.commentRequired", retryable: false });
       document.getElementById("task-decision-comment")?.focus();
       return;
     }
     setError(null);
-    setPending(
-      decision === "approve"
-        ? {
-            kind: "approve",
-            title: t("tasks.confirm.approveTitle"),
-            description: t("tasks.confirm.approveBody"),
-            danger: false,
-          }
-        : {
-            kind: "reject",
-            title: t("tasks.confirm.rejectTitle"),
-            description: t("tasks.confirm.rejectBody"),
-            danger: true,
-          },
-    );
+    setPending(confirmCopy(t, decision));
   }
 
   function openAction(kind: TaskActionKind) {
-    const copy: Record<string, PendingAction> = {
-      complete: {
-        kind: "complete",
-        title: t("tasks.confirm.completeTitle"),
-        description: t("tasks.confirm.completeBody"),
-        danger: false,
-      },
-      claim: {
-        kind: "claim",
-        title: t("tasks.confirm.claimTitle"),
-        description: t("tasks.confirm.claimBody"),
-        danger: false,
-      },
-      assign: {
-        kind: "assign",
-        title: t("tasks.confirm.assignTitle"),
-        description: t("tasks.confirm.assignBody"),
-        danger: false,
-      },
-      escalate: {
-        kind: "escalate",
-        title: t("tasks.confirm.escalateTitle"),
-        description: t("tasks.confirm.escalateBody"),
-        danger: true,
-      },
-    };
-    const next = copy[kind];
-    if (!next) {
-      return;
-    }
     if ((kind === "assign" || kind === "escalate") && assignee.trim() === "") {
-      setError(t("tasks.error.assigneeRequired"));
+      setError({ kind: "validation", messageKey: "tasks.error.assigneeRequired", retryable: false });
       return;
     }
     setError(null);
-    setPending(next);
+    setPending(confirmCopy(t, kind));
   }
 
   async function submit(pendingAction: PendingAction) {
@@ -224,7 +196,7 @@ const TaskWorkItem = forwardRef<TaskWorkItemHandle, TaskWorkItemProps>(function 
       onClose?.();
     } catch (failure) {
       const description = describeTaskError(failure);
-      setError(t(description.messageKey));
+      setError(description);
       toast({
         title: t("tasks.toast.failure"),
         description: t(description.messageKey),
@@ -240,7 +212,7 @@ const TaskWorkItem = forwardRef<TaskWorkItemHandle, TaskWorkItemProps>(function 
     const next = value.slice(0, DRAFT_LIMIT);
     setComment(next);
     saveDraft(task.id, next);
-    if (error === t("tasks.error.commentRequired") && next.trim() !== "") {
+    if (error?.messageKey === "tasks.error.commentRequired" && next.trim() !== "") {
       setError(null);
     }
   }
@@ -309,7 +281,10 @@ const TaskWorkItem = forwardRef<TaskWorkItemHandle, TaskWorkItemProps>(function 
 
       {error ? (
         <div className="awap-alert awap-alert-danger" role="alert" data-testid="task-error">
-          <p>{error}</p>
+          <p>{t(error.messageKey)}</p>
+          {error.correlationId ? (
+            <span className="awap-correlation">Correlation ID: {error.correlationId}</span>
+          ) : null}
           <button type="button" className="awap-link-button mt-2" onClick={onReload}>
             {t("tasks.error.reload")}
           </button>

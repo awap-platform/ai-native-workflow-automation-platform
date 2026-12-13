@@ -1,15 +1,5 @@
 import { setSessionExpiry } from "../auth";
-import {
-  apiBase,
-  csrfHeaders,
-  logApi,
-  readErrorDetail,
-  parseRetryAfter,
-  correlationHeader,
-  ApiError,
-  authFetch,
-  authPost,
-} from "./client";
+import { apiBase, csrfHeaders, logApi, buildApiError, apiError, authFetch, authPost } from "./client";
 import type {
   TenantMembershipDto,
   TenantDto,
@@ -26,12 +16,7 @@ export async function fetchTenants(): Promise<TenantMembershipDto[]> {
     credentials: "include",
   });
   if (!response.ok) {
-    throw new ApiError(
-      response.status,
-      await readErrorDetail(response, "Failed to load tenants"),
-      correlationHeader(response),
-      parseRetryAfter(response),
-    );
+    throw await buildApiError(response, "Failed to load tenants");
   }
   return (await response.json()) as TenantMembershipDto[];
 }
@@ -52,11 +37,7 @@ export async function registerTenant(
   });
   logApi("POST", "/api/v1/tenants", response.status, started);
   if (!response.ok) {
-    throw new ApiError(
-      response.status,
-      await readErrorDetail(response, "Registration failed"),
-      correlationHeader(response),
-    );
+    throw await buildApiError(response, "Registration failed");
   }
   return (await response.json()) as TenantSignupDto | TenantDto;
 }
@@ -73,12 +54,7 @@ export async function resendSignupVerification(
     body: JSON.stringify({ slug, email }),
   });
   if (!response.ok) {
-    throw new ApiError(
-      response.status,
-      await readErrorDetail(response, "Could not resend the verification e-mail"),
-      correlationHeader(response),
-      parseRetryAfter(response),
-    );
+    throw await buildApiError(response, "Could not resend the verification e-mail");
   }
   return (await response.json()) as TenantSignupDto;
 }
@@ -94,11 +70,7 @@ export async function verifyTenantSignup(token: string): Promise<TenantDto> {
     { credentials: "include" },
   );
   if (!response.ok) {
-    throw new ApiError(
-      response.status,
-      await readErrorDetail(response, "The verification link could not be used"),
-      correlationHeader(response),
-    );
+    throw await buildApiError(response, "The verification link could not be used");
   }
   return (await response.json()) as TenantDto;
 }
@@ -116,33 +88,18 @@ export async function login(
     body: JSON.stringify({ tenantSlug, email, password }),
   });
   if (!response.ok) {
-    const correlationId = correlationHeader(response);
-    const retryAfter = parseRetryAfter(response);
+    // Enumeration-safe copy: invalid credentials, an unknown tenant and a forbidden account are
+    // indistinguishable, while a rate limit keeps its actionable message and Retry-After.
     if (response.status === 429) {
-      throw new ApiError(
-        429,
-        "Too many attempts. Please wait before trying again.",
-        correlationId,
-        retryAfter,
-      );
+      throw apiError(response, "Too many attempts. Please wait before trying again.");
     }
     if (response.status === 503) {
-      throw new ApiError(
-        503,
-        "Sign-in is temporarily unavailable. Try again shortly.",
-        correlationId,
-        retryAfter,
-      );
+      throw apiError(response, "Sign-in is temporarily unavailable. Try again shortly.");
     }
     if (response.status === 401 || response.status === 403 || response.status === 404) {
-      throw new ApiError(response.status, "Email or password is incorrect.", correlationId);
+      throw apiError(response, "Email or password is incorrect.");
     }
-    throw new ApiError(
-      response.status,
-      await readErrorDetail(response, "Login failed"),
-      correlationId,
-      retryAfter,
-    );
+    throw await buildApiError(response, "Login failed");
   }
   const tokens = (await response.json()) as TokenDto;
   setSessionExpiry(tokens.expiresIn);
@@ -174,12 +131,7 @@ export async function acceptInvitation(
   );
   logApi("POST", `/api/v1/tenant-invitations/${token}/accept`, response.status, started);
   if (!response.ok) {
-    throw new ApiError(
-      response.status,
-      await readErrorDetail(response, "The invitation could not be accepted."),
-      correlationHeader(response),
-      parseRetryAfter(response),
-    );
+    throw await buildApiError(response, "The invitation could not be accepted.");
   }
   return (await response.json()) as InvitationTenantDto;
 }

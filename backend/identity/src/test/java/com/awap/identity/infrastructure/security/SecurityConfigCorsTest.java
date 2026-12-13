@@ -41,6 +41,32 @@ class SecurityConfigCorsTest {
     assertThat(cors.checkOrigin("http://localhost:3000")).isEqualTo("http://localhost:3000");
   }
 
+  /**
+   * Issue 537: a cross-origin SPA can only read a response header that CORS explicitly exposes. The
+   * error state renders `X-Correlation-Id` and a 429 renders `Retry-After`; without these entries
+   * the browser drops both and the user has nothing to quote to support.
+   */
+  @Test
+  void theResponseExposesOnlyTheCorrelationAndRetryAfterHeaders() {
+    @SuppressWarnings("unchecked")
+    ObjectProvider<GeneralRateLimitFilter> rateLimitFilters = mock(ObjectProvider.class);
+    SecurityConfig config =
+        new SecurityConfig(
+            mock(JwtAuthenticationFilter.class),
+            mock(AuthRateLimitFilter.class),
+            mock(IdempotencyFilter.class),
+            rateLimitFilters,
+            false);
+
+    CorsConfigurationSource source = config.corsConfigurationSource("http://localhost:3000");
+    CorsConfiguration cors =
+        source.getCorsConfiguration(new MockHttpServletRequest("GET", "/api/v1/tasks"));
+
+    assertThat(cors).isNotNull();
+    assertThat(cors.getExposedHeaders())
+        .containsExactlyInAnyOrder("X-Correlation-Id", "Retry-After");
+  }
+
   @Test
   void csrfRequestHandlerAcceptsTheRawCookieTokenSentByTheSpa() {
     CsrfTokenRequestHandler handler = SecurityConfig.csrfTokenRequestHandler();
