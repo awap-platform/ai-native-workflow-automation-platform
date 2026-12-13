@@ -71,6 +71,31 @@ def request(
     )
 
 
+def confirmed(
+    copilot: CopilotAgent,
+    request_body: CopilotRequest,
+    caller: SecurityContext | None = None,
+):
+    """Preview, then confirm with the proposal the preview issued (issue 536)."""
+    caller = caller or security()
+    preview = asyncio.run(
+        copilot.run(request_body.model_copy(update={"confirm_high_risk": False}), caller)
+    )
+    data = preview.data if isinstance(preview.data, dict) else {}
+    return asyncio.run(
+        copilot.run(
+            request_body.model_copy(
+                update={
+                    "confirm_high_risk": True,
+                    "proposal_id": data.get("proposalId"),
+                    "proposal_hash": data.get("proposalHash"),
+                }
+            ),
+            caller,
+        )
+    )
+
+
 @pytest.mark.parametrize("decision", ["approve", "reject", "complete"])
 def test_every_decision_requires_confirmation_then_calls_complete_task(decision: str) -> None:
     client = RecordingClient()
@@ -82,7 +107,7 @@ def test_every_decision_requires_confirmation_then_calls_complete_task(decision:
     assert proposed.data["decision"] == decision
     assert client.tool_calls("complete_task") == []
 
-    confirmed = asyncio.run(copilot.run(request(decision=decision, confirm=True), security()))
+    confirmation = confirmed(copilot, request(decision=decision))
 
     calls = client.tool_calls("complete_task")
     assert len(calls) == 1
@@ -91,12 +116,14 @@ def test_every_decision_requires_confirmation_then_calls_complete_task(decision:
     assert payload["decision"] == decision
     assert payload["comment"] == "Looks correct"
     assert payload["idempotencyKey"] == "decision-key-1"
-    assert decision in confirmed.answer
-    assert "submitted" in confirmed.answer.lower()
+    assert decision in confirmation.answer
+    assert "submitted" in confirmation.answer.lower()
 
     audit = client.audit_payloads()[-1]
     assert "complete_task" in audit["tools"]
-    assert audit["outcome"] == "SUCCESS"
+    assert audit["outcome"] == "CONFIRMED"
+    assert audit["proposalId"]
+    assert len(audit["proposalHash"]) == 64
 
 
 def test_missing_task_id_returns_a_message_and_calls_no_tool() -> None:
@@ -121,7 +148,7 @@ def test_unknown_decision_is_rejected_before_the_tool() -> None:
 
 def test_low_permission_caller_receives_a_tool_permission_failure() -> None:
     client = RecordingClient()
-    response = asyncio.run(agent(client).run(request(confirm=True), security(role="AUDITOR")))
+    response = confirmed(agent(client), request(), security(role="AUDITOR"))
 
     assert client.tool_calls("complete_task") == []
     assert "permission" in response.answer.lower() or "requires" in response.answer.lower()
@@ -130,22 +157,30 @@ def test_low_permission_caller_receives_a_tool_permission_failure() -> None:
 def test_duplicate_confirmation_reuses_the_same_idempotency_key() -> None:
     client = RecordingClient()
     copilot = agent(client)
-    asyncio.run(copilot.run(request(confirm=True), security()))
-    asyncio.run(copilot.run(request(confirm=True), security()))
+    preview = asyncio.run(copilot.run(request(), security()))
+    bound = request(confirm=True).model_copy(
+        update={
+            "proposal_id": preview.data["proposalId"],
+            "proposal_hash": preview.data["proposalHash"],
+        }
+    )
+    first = asyncio.run(copilot.run(bound, security()))
+    replay = asyncio.run(copilot.run(bound, security()))
 
     calls = client.tool_calls("complete_task")
-    assert len(calls) == 2
+    assert len(calls) == 1
     assert {payload["idempotencyKey"] for _, payload in calls} == {"decision-key-1"}
     assert all(key == "decision-key-1" for name, key in client.keys if name == "complete_task")
+    assert replay.data == first.data
 
 
 def test_backend_failure_is_surfaced_and_audited() -> None:
     client = RecordingClient(fail_complete=True)
-    response = asyncio.run(agent(client).run(request(confirm=True), security()))
+    response = confirmed(agent(client), request())
 
     assert "failed" in response.answer.lower()
     audit = client.audit_payloads()[-1]
-    assert audit["outcome"] == "TOOL_FAILED"
+    assert audit["outcome"] == "CONFIRM_FAILED"
     assert "complete_task" in audit["tools"]
 
 
@@ -187,22 +222,26 @@ def test_api_complete_task_requires_confirmation_and_calls_once() -> None:
     assert first.json()["requires_human_approval"] is True
     assert client.tool_calls("complete_task") == []
 
+    proposal = first.json()["data"]
+    confirmation = {
+        "decision": "approve",
+        "comment": "ok",
+        "confirm_high_risk": True,
+        "proposal_id": proposal["proposalId"],
+        "proposal_hash": proposal["proposalHash"],
+    }
     second = test_client.post(
-        "/api/v1/copilot/tasks/task-1/complete",
-        json={"decision": "approve", "comment": "ok", "confirm_high_risk": True},
-        headers=headers,
+        "/api/v1/copilot/tasks/task-1/complete", json=confirmation, headers=headers
     )
     assert second.status_code == 200
     assert client.tool_calls("complete_task")[0][1]["decision"] == "approve"
     assert len(client.tool_calls("complete_task")) == 1
 
     replay = test_client.post(
-        "/api/v1/copilot/tasks/task-1/complete",
-        json={"decision": "approve", "comment": "ok", "confirm_high_risk": True},
-        headers=headers,
+        "/api/v1/copilot/tasks/task-1/complete", json=confirmation, headers=headers
     )
     assert replay.status_code == 200
-    assert len(client.tool_calls("complete_task")) == 2
+    assert len(client.tool_calls("complete_task")) == 1
     assert {payload["idempotencyKey"] for _, payload in client.tool_calls("complete_task")} == {
         "api-decision-key"
     }

@@ -15,6 +15,7 @@ class WorkflowActions:
         return self._record(state, call, self._workflow_answer(call))
 
     async def _start_workflow(self, state: AgentState) -> AgentState:
+        """Discover a workflow, then start it only after a bound, explicit confirmation."""
         security = state["security"]
         direct_id = state.get("context", {}).get("workflowId")
         if direct_id:
@@ -32,29 +33,37 @@ class WorkflowActions:
             workflow_id = self._first_workflow_id(discovery.result)
             if not workflow_id:
                 return self._record(state, discovery, "No published workflow matches this request.")
-        if not state.get("confirm_high_risk"):
-            state["data"] = {"workflowId": workflow_id, "proposedAction": "start_workflow"}
-            state["requires_human_approval"] = True
-            state["confidence"] = 0.82
-            state["answer"] = (
+        context = state.get("context", {})
+        # The proposal binds every parameter that will be sent to the tool (issue 536).
+        proposal = self._authorize_high_risk(
+            state,
+            proposed_action="start_workflow",
+            tool_payload={"workflowId": workflow_id, "context": context},
+            preview={"workflowId": workflow_id},
+            preview_answer=(
                 "I found a matching workflow. Confirm that you want me to start it; I will not "
                 "start a process without explicit confirmation."
-            )
+            ),
+            confidence=0.82,
+        )
+        if proposal is None:
             return state
         call = await self.tools.invoke(
             "create_workflow_instance",
             {
                 "workflowId": workflow_id,
-                "context": state.get("context", {}),
-                "idempotencyKey": state.get("idempotency_key"),
+                "context": context,
+                # The confirmed execution keeps the caller's idempotency key (or the proposal id):
+                # a replayed confirmation can never start a second instance.
+                "idempotencyKey": self._execution_key(state, proposal),
             },
             security,
-            state.get("idempotency_key"),
+            self._execution_key(state, proposal),
         )
-        state["idempotency_key"] = state.get("idempotency_key")
-        answer = (
-            "The workflow was started. "
-            if call.ok
-            else f"The workflow could not be started: {call.error}"
+        return self._settle_proposal(
+            state,
+            proposal,
+            call,
+            success_answer="The workflow was started.",
+            failure_answer=f"The workflow could not be started: {call.error}",
         )
-        return self._record(state, call, answer, data=call.result)

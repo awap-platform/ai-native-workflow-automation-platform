@@ -12,7 +12,6 @@ import {
   fetchCopilotSession,
   listCopilotSessions,
   copilotKnowledgeSearch,
-  copilotTaskDecision,
   type CopilotApprovalPayload,
   type CopilotBudgetDto,
   type CopilotChatPayload,
@@ -35,6 +34,11 @@ import {
   type CopilotRequestSnapshot,
   type CopilotSession,
 } from "../copilot";
+import {
+  EXPIRED_PROPOSAL_MESSAGE,
+  approvalConfirmationRequest,
+  chatConfirmationRequest,
+} from "../copilotConfirmation";
 import { mergeSessions, toLocalSession } from "../copilotServerSync";
 import { readCopilotStream } from "../copilotStream";
 import { newIdempotencyKey } from "../copilotIdempotency";
@@ -49,17 +53,7 @@ export function useCopilotChat() {
   });
 }
 
-export function useCopilotTaskDecision() {
-  return useMutation<
-    CopilotResponseDto,
-    Error,
-    { taskId: string; decision: "approve" | "reject" | "complete"; comment?: string }
-  >({
-    mutationKey: queryKeys.copilot.decision(),
-    mutationFn: ({ taskId, decision, comment }) =>
-      copilotTaskDecision(taskId, decision, comment, true),
-  });
-}
+export { useCopilotTaskDecision } from "./useCopilotTaskDecision";
 
 /** Two-step approval: call once to propose, then again with the proposal id/hash and confirm. */
 export function useCopilotApproval() {
@@ -151,10 +145,14 @@ function hitlFor(response: CopilotResponseDto, request: CopilotChatPayload): Pen
     // No-answer and low-confidence responses use the explicit human-review path, not a resend.
     return null;
   }
+  // The server issues the proposal that binds this exact payload; the confirmation must echo it
+  // and never falls back to sending the flag alone (issue 536).
+  const proposal = approvalProposalOf(response);
   return {
     kind: "chat",
     summary: response.answer,
     idempotencyKey: request.idempotency_key ?? newIdempotencyKey(),
+    ...(proposal ? { proposal, payloadHash: proposal.proposalHash } : {}),
     chatRequest: request,
   };
 }
@@ -714,6 +712,23 @@ export function useCopilotConversation(
     if (!pending) {
       return;
     }
+    // Every confirmation presents the server-issued proposal; without one the UI fails closed
+    // instead of sending a flag-only request that executes nothing (issue 536).
+    const chatConfirmation = chatConfirmationRequest(
+      pending.chatRequest,
+      pending.proposal,
+      pending.idempotencyKey,
+    );
+    const approvalConfirmation = approvalConfirmationRequest(
+      pending.approvalRequest,
+      pending.proposal,
+      pending.idempotencyKey,
+    );
+    if (!chatConfirmation && !approvalConfirmation) {
+      setPendingHitl(null);
+      setError({ kind: "unknown", message: EXPIRED_PROPOSAL_MESSAGE, retryable: false });
+      return;
+    }
     const sessionId = ensureSession();
     const now = Date.now();
     const requestId = pending.idempotencyKey;
@@ -727,26 +742,10 @@ export function useCopilotConversation(
     const started = performance.now();
     try {
       let response: CopilotResponseDto;
-      if (pending.kind === "approval" && pending.approvalRequest && pending.proposal) {
-        response = await copilotApprovalAssistance(
-          {
-            ...pending.approvalRequest,
-            confirm: true,
-            proposal_id: pending.proposal.proposalId,
-            proposal_hash: pending.proposal.proposalHash,
-            idempotency_key: pending.idempotencyKey,
-          },
-          controller.signal,
-        );
-      } else if (pending.chatRequest) {
-        response = await copilotChat(
-          {
-            ...pending.chatRequest,
-            confirm_high_risk: true,
-            idempotency_key: pending.idempotencyKey,
-          },
-          controller.signal,
-        );
+      if (approvalConfirmation) {
+        response = await copilotApprovalAssistance(approvalConfirmation, controller.signal);
+      } else if (chatConfirmation) {
+        response = await copilotChat(chatConfirmation, controller.signal);
       } else {
         return;
       }

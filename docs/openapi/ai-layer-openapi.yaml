@@ -83,8 +83,11 @@ paths:
       summary: Run one Copilot turn
       description: >-
         Accepts a natural-language request with the backend-forwarded security context. High-risk
-        actions return `requires_human_approval=true` until the caller re-sends with
-        `confirm_high_risk=true`.
+        actions return `requires_human_approval=true` plus `data.proposalId`, `data.proposalHash` and
+        `data.expiresAt`; the action executes only when the caller re-sends with
+        `confirm_high_risk=true` and the matching `proposal_id`/`proposal_hash`. Any mismatch,
+        expiry, foreign tenant/user or missing proposal executes nothing and returns a stable
+        `data.errorCode`.
       requestBody:
         required: true
         content:
@@ -135,6 +138,12 @@ paths:
                   type: string
                 confirm_high_risk:
                   type: boolean
+                proposal_id:
+                  type: string
+                  maxLength: 128
+                proposal_hash:
+                  type: string
+                  maxLength: 64
       responses:
         "200":
           description: Copilot response envelope.
@@ -285,6 +294,15 @@ components:
           type: string
         confirm_high_risk:
           type: boolean
+          description: >-
+            The user pressed confirm. Never an execution permit on its own: the proposal id and
+            hash must still match the payload being executed (issue 536).
+        proposal_id:
+          type: string
+          maxLength: 128
+        proposal_hash:
+          type: string
+          maxLength: 64
     CopilotJobResponse:
       type: object
       required: [id, status, prompt_version, created_at, updated_at]

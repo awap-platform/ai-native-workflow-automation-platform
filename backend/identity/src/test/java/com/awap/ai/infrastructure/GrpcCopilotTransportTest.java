@@ -226,6 +226,69 @@ class GrpcCopilotTransportTest {
   }
 
   @Test
+  void aClientConfirmationFlagAloneIsNeverAnExecutionPermit() throws Exception {
+    TenantContext.set(tenantId, userId, "TENANT_ADMIN");
+    GrpcCopilotTransport transport = transport("secret");
+
+    transport.chat(
+        mapper.readTree("{\"message\":\"start it\",\"confirm_high_risk\":true}"),
+        context,
+        Role.TENANT_ADMIN,
+        "",
+        "idem-flag");
+
+    CopilotRequest sent = capturedRequest.get();
+    assertThat(sent.getConfirmHighRisk()).isFalse();
+
+    transport.chat(
+        mapper.readTree(
+            "{\"message\":\"start it\",\"confirm_high_risk\":false,"
+                + "\"proposal_id\":\"p-1\",\"proposal_hash\":\""
+                + "a".repeat(64)
+                + "\"}"),
+        context,
+        Role.TENANT_ADMIN,
+        "",
+        "idem-proposal");
+
+    CopilotRequest withProposal = capturedRequest.get();
+    // A proposal without an explicit confirmation is not a confirmation either.
+    assertThat(withProposal.getConfirmHighRisk()).isFalse();
+    assertThat(
+            withProposal
+                .getContext()
+                .getFieldsOrThrow(GrpcCopilotTransport.PROPOSAL_ID_FIELD)
+                .getStringValue())
+        .isEqualTo("p-1");
+    assertThat(
+            withProposal
+                .getContext()
+                .getFieldsOrThrow(GrpcCopilotTransport.PROPOSAL_HASH_FIELD)
+                .getStringValue())
+        .isEqualTo("a".repeat(64));
+
+    transport.chat(
+        mapper.readTree(
+            "{\"message\":\"start it\",\"confirm_high_risk\":true,"
+                + "\"proposal_id\":\"p-1\",\"proposal_hash\":\""
+                + "a".repeat(64)
+                + "\",\"context\":{\"workflowId\":\"wf-1\"}}"),
+        context,
+        Role.TENANT_ADMIN,
+        "",
+        "idem-confirm");
+
+    CopilotRequest confirmed = capturedRequest.get();
+    assertThat(confirmed.getConfirmHighRisk()).isTrue();
+    assertThat(confirmed.getContext().getFieldsOrThrow("workflowId").getStringValue())
+        .isEqualTo("wf-1");
+    assertThat(confirmed.getContext().getFieldsOrThrow(GrpcCopilotTransport.PROPOSAL_ID_FIELD))
+        .isNotNull();
+
+    transport.close();
+  }
+
+  @Test
   void theSpringConstructorCreatesACloseableChannel() {
     GrpcCopilotTransport transport = new GrpcCopilotTransport("127.0.0.1", 1, 1_000, "", mapper);
 

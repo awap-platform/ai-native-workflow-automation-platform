@@ -2119,7 +2119,7 @@ export interface paths {
         put?: never;
         /**
          * Send a natural-language request to the Copilot
-         * @description Forwards the authenticated user context to the AI layer. High-risk actions return a HITL confirmation request.
+         * @description Forwards the authenticated user context to the AI layer. A high-risk action never executes on a flag alone: the preview response returns `data.proposalId` and `data.proposalHash`, and the confirmation must echo both with `confirm_high_risk=true`. A missing, mismatched, expired or foreign proposal executes nothing and returns a machine-readable `errorCode`.
          */
         post: operations["copilotChat"];
         delete?: never;
@@ -2179,7 +2179,7 @@ export interface paths {
         put?: never;
         /**
          * Request a task decision through the Copilot
-         * @description Supports approve, reject and complete; the backend re-verifies the caller's permission.
+         * @description Supports approve, reject and complete; the backend re-verifies the caller's permission. The payload (task, decision and comment) is bound to a server-issued proposal: the confirmation must echo `proposal_id` and `proposal_hash` from the preview response, and an edited decision or comment is rejected without executing anything.
          */
         post: operations["copilotCompleteTask"];
         delete?: never;
@@ -7783,7 +7783,12 @@ export interface operations {
                     action?: string;
                     context?: Record<string, never>;
                     idempotency_key?: string;
+                    /** @description The user pressed confirm. Authorises nothing on its own; the proposal id and hash below must still match the payload being executed. */
                     confirm_high_risk?: boolean;
+                    /** @description The server-issued proposal id returned by the preview response. */
+                    proposal_id?: string;
+                    /** @description The payload hash returned with the proposal; a mutation is rejected. */
+                    proposal_hash?: string;
                 };
             };
         };
@@ -7893,6 +7898,8 @@ export interface operations {
                     decision?: "approve" | "reject" | "complete";
                     comment?: string;
                     confirm_high_risk?: boolean;
+                    proposal_id?: string;
+                    proposal_hash?: string;
                 };
             };
         };

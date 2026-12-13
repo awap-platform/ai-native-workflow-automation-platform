@@ -123,6 +123,32 @@ function proposalResponse(): CopilotResponseDto {
   });
 }
 
+function chatHitlResponse(withProposal = true): CopilotResponseDto {
+  const data: Record<string, unknown> = {
+    workflowId: "wf-1",
+    proposedAction: "start_workflow",
+  };
+  if (withProposal) {
+    data.proposalId = "proposal-2";
+    data.proposalHash = "c".repeat(64);
+    data.expiresAt = 1_900_000_000;
+  }
+  return response({
+    answer: "I found a matching workflow. Confirm that you want me to start it.",
+    action: "start_workflow",
+    requires_human_approval: true,
+    data,
+    audit: {
+      ...response().audit!,
+      action: "start_workflow",
+      requires_human_approval: true,
+      decision: "PROPOSED",
+      proposal_id: withProposal ? "proposal-2" : null,
+      proposal_hash: withProposal ? "c".repeat(64) : null,
+    },
+  });
+}
+
 function memoryStorage() {
   const data = new Map<string, string>();
   return {
@@ -219,6 +245,52 @@ describe("useCopilotConversation", () => {
     expect(confirmation.proposal_id).toBe("proposal-1");
     expect(confirmation.proposal_hash).toBe("b".repeat(64));
     expect(confirmation.idempotency_key).toBe(firstKey);
+    expect(result.current.pendingHitl).toBeNull();
+  });
+
+  it("confirms a high-risk chat action with the server-issued proposal", async () => {
+    chat
+      .mockResolvedValueOnce(chatHitlResponse())
+      .mockResolvedValueOnce(
+        response({ answer: "The workflow was started.", action: "start_workflow" }),
+      );
+    const { result } = renderHook(() => useCopilotConversation(options()));
+
+    await act(async () => {
+      await result.current.send("start the leave workflow");
+    });
+
+    expect(result.current.pendingHitl?.proposal?.proposalId).toBe("proposal-2");
+    expect(result.current.pendingHitl?.proposal?.proposalHash).toBe("c".repeat(64));
+    const previewKey = chat.mock.calls[0]![0].idempotency_key;
+
+    await act(async () => {
+      await result.current.approvePending();
+    });
+
+    expect(chat).toHaveBeenCalledTimes(2);
+    const confirmation = chat.mock.calls[1]![0];
+    expect(confirmation.confirm_high_risk).toBe(true);
+    expect(confirmation.proposal_id).toBe("proposal-2");
+    expect(confirmation.proposal_hash).toBe("c".repeat(64));
+    expect(confirmation.idempotency_key).toBe(previewKey);
+    expect(result.current.pendingHitl).toBeNull();
+  });
+
+  it("fails closed instead of sending a flag-only confirmation", async () => {
+    chat.mockResolvedValueOnce(chatHitlResponse(false));
+    const { result } = renderHook(() => useCopilotConversation(options()));
+
+    await act(async () => {
+      await result.current.send("start the leave workflow");
+    });
+
+    await act(async () => {
+      await result.current.approvePending();
+    });
+
+    expect(chat).toHaveBeenCalledTimes(1);
+    expect(result.current.error?.message).toContain("expired");
     expect(result.current.pendingHitl).toBeNull();
   });
 

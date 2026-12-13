@@ -29,12 +29,35 @@ def security(tenant_id: str = TENANT) -> SecurityContext:
     )
 
 
-def confirmed_start(key: str = "key-1") -> CopilotRequest:
+def start_request(key: str = "key-1") -> CopilotRequest:
     return CopilotRequest(
         message="start leave request",
-        confirm_high_risk=True,
         idempotency_key=key,
     )
+
+
+def bound_request(request: CopilotRequest, preview) -> CopilotRequest:  # type: ignore[no-untyped-def]
+    """The confirmation carries the proposal the preview issued (issue 536)."""
+    return request.model_copy(
+        update={
+            "confirm_high_risk": True,
+            "proposal_id": preview.data["proposalId"],
+            "proposal_hash": preview.data["proposalHash"],
+        }
+    )
+
+
+def start(copilot: CopilotAgent, key: str = "key-1"):
+    """Preview, then confirm: a high-risk action never executes on the flag alone."""
+    request = start_request(key)
+    preview = asyncio.run(copilot.run(request, security()))
+    return asyncio.run(copilot.run(bound_request(request, preview), security()))
+
+
+async def start_async(copilot: CopilotAgent, key: str):
+    request = start_request(key)
+    preview = await copilot.run(request, security())
+    return await copilot.run(bound_request(request, preview), security())
 
 
 def make_agent(backend: RecordingBackend, mode: str | None = None) -> CopilotAgent:
@@ -47,7 +70,7 @@ def make_agent(backend: RecordingBackend, mode: str | None = None) -> CopilotAge
 
 def test_normal_request_creates_exactly_one_consistent_instance() -> None:
     backend = RecordingBackend()
-    response = asyncio.run(make_agent(backend).run(confirmed_start(), security()))
+    response = start(make_agent(backend))
 
     assert response.data["id"] == "instance-1"
     assert backend.snapshot() == {
@@ -55,9 +78,13 @@ def test_normal_request_creates_exactly_one_consistent_instance() -> None:
         "node_executions": 1,
         "outbox_events": 1,
         "tasks": 0,
-        "audit_rows": 1,
+        # Two audit rows: the preview (PROPOSED) and the confirmed execution (issue 536).
+        "audit_rows": 2,
     }
+    # The preview audits its proposal, the confirmation audits exactly one execution.
     assert backend.tool_names() == [
+        "find_workflow",
+        "audit_decision",
         "find_workflow",
         "create_workflow_instance",
         "audit_decision",
@@ -66,7 +93,7 @@ def test_normal_request_creates_exactly_one_consistent_instance() -> None:
 
 def test_confirmed_start_records_the_idempotency_key_in_the_engine() -> None:
     backend = RecordingBackend()
-    asyncio.run(make_agent(backend).run(confirmed_start("intent-42"), security()))
+    start(make_agent(backend), "intent-42")
 
     assert backend.idempotency[(TENANT, "intent-42")] == "instance-1"
     assert backend.instances["instance-1"]["idempotencyKey"] == "intent-42"
@@ -85,7 +112,7 @@ def test_broken_graph_never_touches_business_state(mode: str, error: type[BaseEx
     before = backend.snapshot()
 
     with pytest.raises(error):
-        asyncio.run(make_agent(backend, mode).run(confirmed_start(), security()))
+        start(make_agent(backend, mode))
 
     assert backend.snapshot() == before
     assert backend.state_changing_calls() == []
@@ -95,7 +122,7 @@ def test_broken_graph_never_touches_business_state(mode: str, error: type[BaseEx
 def test_corrupted_agent_state_is_not_used_as_business_state() -> None:
     backend = RecordingBackend()
     with pytest.raises(RuntimeError, match="corrupted"):
-        asyncio.run(make_agent(backend, "corrupt").run(confirmed_start(), security()))
+        start(make_agent(backend, "corrupt"))
     # The corrupt graph wrote instances=99 into its own state; the engine still has none.
     assert backend.snapshot()["instances"] == 0
     assert backend.snapshot()["tasks"] == 0
@@ -108,7 +135,7 @@ def test_graph_timeout_leaves_business_state_unchanged() -> None:
 
     async def scenario() -> None:
         with pytest.raises(asyncio.TimeoutError):
-            await asyncio.wait_for(agent.run(confirmed_start(), security()), timeout=0.05)
+            await asyncio.wait_for(agent.run(start_request(), security()), timeout=0.05)
 
     asyncio.run(scenario())
     assert backend.snapshot() == before
@@ -119,12 +146,11 @@ def test_duplicate_concurrent_requests_with_one_key_create_one_instance() -> Non
     backend = RecordingBackend()
     first = make_agent(backend)
     second = make_agent(backend)
-    request = confirmed_start("same-intent")
 
     async def scenario() -> list[object]:
         return await asyncio.gather(
-            first.run(request, security()),
-            second.run(request, security()),
+            start_async(first, "same-intent"),
+            start_async(second, "same-intent"),
         )
 
     responses = asyncio.run(scenario())
@@ -140,8 +166,8 @@ def test_two_different_keys_document_the_distinct_intent_policy() -> None:
 
     async def scenario() -> None:
         await asyncio.gather(
-            agent.run(confirmed_start("intent-a"), security()),
-            agent.run(confirmed_start("intent-b"), security()),
+            start_async(agent, "intent-a"),
+            start_async(agent, "intent-b"),
         )
 
     asyncio.run(scenario())
@@ -151,12 +177,14 @@ def test_two_different_keys_document_the_distinct_intent_policy() -> None:
 
 def test_agent_restart_recovers_business_state_from_the_engine() -> None:
     backend = RecordingBackend()
-    first = asyncio.run(make_agent(backend).run(confirmed_start("restart-key"), security()))
+    first = start(make_agent(backend), "restart-key")
     assert first.data["id"] == "instance-1"
 
-    # A new process: fresh graph and empty LangGraph state, same engine/backend.
+    # A new process: fresh graph, empty LangGraph state and no proposal memory, same engine.
+    # It previews and confirms again; the engine's idempotency key is what prevents a second
+    # instance, not the agent's memory.
     restarted = make_agent(backend)
-    recovered = asyncio.run(restarted.run(confirmed_start("restart-key"), security()))
+    recovered = start(restarted, "restart-key")
 
     assert recovered.data["id"] == "instance-1"
     assert backend.snapshot()["instances"] == 1
@@ -167,25 +195,26 @@ def test_agent_restart_recovers_business_state_from_the_engine() -> None:
 def test_rolled_back_tool_failure_creates_no_business_rows() -> None:
     backend = RecordingBackend()
     backend.fail_create_before_commit = True
-    response = asyncio.run(make_agent(backend).run(confirmed_start(), security()))
+    response = start(make_agent(backend))
 
     assert "could not be started" in response.answer.lower()
     assert backend.snapshot()["instances"] == 0
     assert backend.snapshot()["node_executions"] == 0
     assert backend.snapshot()["outbox_events"] == 0
-    assert backend.snapshot()["audit_rows"] == 1
+    assert backend.snapshot()["audit_rows"] == 2
 
 
 def test_commit_then_failure_is_recovered_by_the_same_key() -> None:
     backend = RecordingBackend()
     backend.fail_create_after_commit = True
-    first = asyncio.run(make_agent(backend).run(confirmed_start("commit-key"), security()))
+    first = start(make_agent(backend), "commit-key")
     assert "could not be started" in first.answer.lower()
     assert backend.snapshot()["instances"] == 1
 
     backend.fail_create_after_commit = False
-    retried = asyncio.run(make_agent(backend).run(confirmed_start("commit-key"), security()))
+    retried = start(make_agent(backend), "commit-key")
 
     assert retried.data["id"] == "instance-1"
     assert backend.snapshot()["instances"] == 1
-    assert backend.snapshot()["audit_rows"] == 2
+    # Two previews and two confirmations: each confirmed execution is audited once.
+    assert backend.snapshot()["audit_rows"] == 4

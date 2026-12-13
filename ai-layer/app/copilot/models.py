@@ -48,7 +48,11 @@ class CopilotRequest(BaseModel):
     action: CopilotAction | None = None
     context: dict[str, Any] = Field(default_factory=dict)
     idempotency_key: str | None = Field(default=None, max_length=255)
+    # "The user pressed confirm". On its own it authorises nothing: a high-risk action also needs
+    # the server-issued proposal below whose hash still matches the payload (issue 536).
     confirm_high_risk: bool = False
+    proposal_id: str | None = Field(default=None, max_length=128)
+    proposal_hash: str | None = Field(default=None, max_length=64)
     # Prompt/notification language requested by the client; unknown values fall back to English.
     locale: str | None = Field(default=None, max_length=16)
 
@@ -178,6 +182,8 @@ class WorkflowInitiationRequest(BaseModel):
     context: dict[str, Any] = Field(default_factory=dict)
     idempotency_key: str | None = None
     confirm_high_risk: bool = False
+    proposal_id: str | None = Field(default=None, max_length=128)
+    proposal_hash: str | None = Field(default=None, max_length=64)
 
 
 class TaskCompletionRequest(BaseModel):
@@ -186,6 +192,8 @@ class TaskCompletionRequest(BaseModel):
     decision: Literal["approve", "reject", "complete"] = "complete"
     comment: str | None = Field(default=None, max_length=2_000)
     confirm_high_risk: bool = False
+    proposal_id: str | None = Field(default=None, max_length=128)
+    proposal_hash: str | None = Field(default=None, max_length=64)
 
 
 class ApprovalAssistanceRequest(BaseModel):

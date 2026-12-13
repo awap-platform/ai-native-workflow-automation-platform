@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 import time
 import uuid
 from collections.abc import Callable
@@ -20,7 +21,10 @@ from typing import Any
 from app.copilot.models import SecurityContext
 
 PROPOSED = "PROPOSED"
+# A proposal claimed by one confirmation request is never executable by a second concurrent one.
+EXECUTING = "EXECUTING"
 CONFIRMED = "CONFIRMED"
+CONFIRM_FAILED = "CONFIRM_FAILED"
 
 
 def payload_hash(payload: dict[str, Any]) -> str:
@@ -47,12 +51,23 @@ class ApprovalProposal:
     result: Any = None
     audit: dict[str, Any] = field(default_factory=dict)
 
+    @property
+    def action(self) -> str:
+        """The high-risk action this proposal authorises.
+
+        A proposal issued for one action can never authorise another: the action is part of the
+        hashed payload, so reusing it for a different tool is a payload mismatch.
+        """
+        value = self.payload.get("action")
+        return value if isinstance(value, str) else ""
+
     def audit_record(self, decision: str) -> dict[str, Any]:
         record = {
             "proposalId": self.proposal_id,
             "proposalHash": self.proposal_hash,
             "decision": decision,
             "expiresAt": self.expires_at,
+            "proposalAction": self.action,
         }
         if self.idempotency_key:
             record["idempotencyKey"] = self.idempotency_key
@@ -76,6 +91,8 @@ class ApprovalProposalStore:
         self.max_entries = max(1, max_entries)
         self._now = now
         self._proposals: dict[str, ApprovalProposal] = {}
+        # Guards the status transitions so two concurrent confirmations cannot both execute.
+        self._lock = threading.Lock()
 
     def propose(
         self,
@@ -113,10 +130,25 @@ class ApprovalProposalStore:
             return None
         return proposal
 
+    def claim(self, proposal: ApprovalProposal) -> bool:
+        """Mark a proposal as executing; only one caller can ever win the claim."""
+        with self._lock:
+            if proposal.status != PROPOSED:
+                return False
+            proposal.status = EXECUTING
+            return True
+
     def mark_confirmed(self, proposal: ApprovalProposal, result: Any) -> ApprovalProposal:
-        proposal.status = CONFIRMED
-        proposal.result = result
-        return proposal
+        with self._lock:
+            proposal.status = CONFIRMED
+            proposal.result = result
+            return proposal
+
+    def release(self, proposal: ApprovalProposal) -> None:
+        """Return a failed execution to the proposed state so the user can retry it."""
+        with self._lock:
+            if proposal.status == EXECUTING:
+                proposal.status = PROPOSED
 
     def __len__(self) -> int:
         return len(self._proposals)

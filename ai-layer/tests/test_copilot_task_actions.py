@@ -64,6 +64,31 @@ def assign_request(confirm: bool = False, **context: object) -> CopilotRequest:
     )
 
 
+def confirmed(
+    copilot: CopilotAgent,
+    request: CopilotRequest,
+    caller: SecurityContext | None = None,
+):
+    """Preview, then confirm with the proposal the preview issued (issue 536)."""
+    caller = caller or security()
+    preview = asyncio.run(
+        copilot.run(request.model_copy(update={"confirm_high_risk": False}), caller)
+    )
+    data = preview.data if isinstance(preview.data, dict) else {}
+    return asyncio.run(
+        copilot.run(
+            request.model_copy(
+                update={
+                    "confirm_high_risk": True,
+                    "proposal_id": data.get("proposalId"),
+                    "proposal_hash": data.get("proposalHash"),
+                }
+            ),
+            caller,
+        )
+    )
+
+
 def notification_request(confirm: bool = False, **context: object) -> CopilotRequest:
     return CopilotRequest(
         message="Notify the approver",
@@ -94,7 +119,7 @@ def test_assign_intent_requires_confirmation_and_never_assigns_first() -> None:
 
 def test_confirmed_assign_calls_assign_task_with_the_caller_context() -> None:
     client = FakeClient()
-    response = asyncio.run(agent(client).run(assign_request(confirm=True), security()))
+    response = confirmed(agent(client), assign_request())
 
     assert response.requires_human_approval is False
     calls = client.tool_calls("assign_task")
@@ -153,7 +178,7 @@ def test_notification_requires_confirmation_and_validates_the_contract() -> None
 
 def test_confirmed_notification_sends_with_template_locale_and_dedupe_key() -> None:
     client = FakeClient()
-    response = asyncio.run(agent(client).run(notification_request(confirm=True), security()))
+    response = confirmed(agent(client), notification_request())
 
     assert response.requires_human_approval is False
     calls = client.tool_calls("send_notification")
@@ -171,12 +196,21 @@ def test_confirmed_notification_sends_with_template_locale_and_dedupe_key() -> N
 def test_duplicate_confirmation_reuses_the_same_dedupe_key() -> None:
     client = FakeClient()
     copilot = agent(client)
-    asyncio.run(copilot.run(notification_request(confirm=True), security()))
-    asyncio.run(copilot.run(notification_request(confirm=True), security()))
+    preview = asyncio.run(copilot.run(notification_request(), security()))
+    bound = notification_request().model_copy(
+        update={
+            "confirm_high_risk": True,
+            "proposal_id": preview.data["proposalId"],
+            "proposal_hash": preview.data["proposalHash"],
+        }
+    )
+    asyncio.run(copilot.run(bound, security()))
+    replay = asyncio.run(copilot.run(bound, security()))
 
     calls = client.tool_calls("send_notification")
-    assert len(calls) == 2
+    assert len(calls) == 1
     assert {payload["dedupeKey"] for _, payload in calls} == {"notify-key-1"}
+    assert "already confirmed" in replay.answer.lower()
 
 
 def test_notification_rejects_an_unknown_template() -> None:

@@ -30,8 +30,11 @@ class TaskActions:
         )
 
     async def _complete_task(self, state: AgentState) -> AgentState:
-        task_id = state.get("context", {}).get("taskId")
-        decision = state.get("context", {}).get("decision", "complete")
+        """Submit a task decision only after a proposal bound to the exact decision."""
+        context = state.get("context", {})
+        task_id = context.get("taskId")
+        decision = context.get("decision", "complete")
+        comment = context.get("comment")
         if not task_id:
             return self._invalid_action(
                 state,
@@ -46,41 +49,41 @@ class TaskActions:
                 f"unknown decision: {decision}",
                 "That task decision is not supported. Use approve, reject or complete.",
             )
-        if not state.get("confirm_high_risk"):
-            state["requires_human_approval"] = True
-            state["confidence"] = 0.8
-            state["data"] = {"taskId": task_id, "decision": decision}
-            state["answer"] = (
-                "This task decision changes business state. Confirm and I will submit it with "
-                "your comment."
-            )
+        # The comment is part of the proposal: changing it after the preview changes the hash and
+        # the confirmation is rejected instead of submitting an edited decision.
+        proposal = self._authorize_high_risk(
+            state,
+            proposed_action="complete_task",
+            tool_payload={"taskId": task_id, "decision": decision, "comment": comment},
+            preview={"taskId": task_id, "decision": decision, "comment": comment},
+            preview_answer=(
+                "This task decision changes business state. Confirm the task, the decision and "
+                "your comment; I will submit it only after your confirmation."
+            ),
+        )
+        if proposal is None:
             return state
         call = await self.tools.invoke(
             "complete_task",
             {
                 "taskId": task_id,
                 "decision": decision,
-                "comment": state.get("context", {}).get("comment"),
-                "idempotencyKey": state.get("idempotency_key"),
+                "comment": comment,
+                "idempotencyKey": self._execution_key(state, proposal),
             },
             state["security"],
-            state.get("idempotency_key"),
+            self._execution_key(state, proposal),
         )
-        answer = (
-            f"Task decision submitted: {decision}."
-            if call.ok
-            else f"The task decision failed: {call.error}"
-        )
-        return self._record(
+        return self._settle_proposal(
             state,
+            proposal,
             call,
-            answer,
-            data=call.result,
-            outcome=None if call.ok else "TOOL_FAILED",
+            success_answer=f"Task decision submitted: {decision}.",
+            failure_answer=f"The task decision failed: {call.error}",
         )
 
     async def _assign_task(self, state: AgentState) -> AgentState:
-        """Resolve one tenant user, then assign only after explicit confirmation (issue #297)."""
+        """Resolve one tenant user, then assign only after a bound confirmation (issue 297)."""
         context = state.get("context", {})
         task_id = context.get("taskId")
         if not task_id:
@@ -133,19 +136,17 @@ class TaskActions:
             resolved = matches[0]
             assignee_id = resolved.get("id")
 
-        if not state.get("confirm_high_risk"):
-            state["requires_human_approval"] = True
-            state["confidence"] = 0.8
-            state["data"] = {
-                "taskId": task_id,
-                "assigneeId": assignee_id,
-                "assignee": resolved,
-                "proposedAction": "assign_task",
-            }
-            state["answer"] = (
+        proposal = self._authorize_high_risk(
+            state,
+            proposed_action="assign_task",
+            tool_payload={"taskId": task_id, "assigneeId": assignee_id},
+            preview={"taskId": task_id, "assigneeId": assignee_id, "assignee": resolved},
+            preview_answer=(
                 "Assigning a task changes business state. Confirm that this is the right task and "
                 "assignee; I will assign it only after your confirmation."
-            )
+            ),
+        )
+        if proposal is None:
             return state
 
         call = await self.tools.invoke(
@@ -153,19 +154,20 @@ class TaskActions:
             {
                 "taskId": task_id,
                 "assigneeId": assignee_id,
-                "idempotencyKey": state.get("idempotency_key"),
+                "idempotencyKey": self._execution_key(state, proposal),
             },
             security,
-            state.get("idempotency_key"),
+            self._execution_key(state, proposal),
         )
         assignee_label = (
             resolved.get("fullName") or resolved.get("email")
             if isinstance(resolved, dict)
             else assignee_id
         )
-        answer = (
-            f"The task was assigned to {assignee_label}."
-            if call.ok
-            else f"The task could not be assigned: {call.error}"
+        return self._settle_proposal(
+            state,
+            proposal,
+            call,
+            success_answer=f"The task was assigned to {assignee_label}.",
+            failure_answer=f"The task could not be assigned: {call.error}",
         )
-        return self._record(state, call, answer, data=call.result)

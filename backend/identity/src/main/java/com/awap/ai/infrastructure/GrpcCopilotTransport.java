@@ -59,6 +59,11 @@ public class GrpcCopilotTransport implements AutoCloseable {
   static final Metadata.Key<String> IDEMPOTENCY_KEY =
       Metadata.Key.of("idempotency-key", Metadata.ASCII_STRING_MARSHALLER);
 
+  /** Context fields that carry the server-issued proposal, never the tool payload (issue 536). */
+  static final String PROPOSAL_ID_FIELD = "proposalId";
+
+  static final String PROPOSAL_HASH_FIELD = "proposalHash";
+
   private final ManagedChannel channel;
   private final CopilotServiceGrpc.CopilotServiceBlockingStub stub;
   private final ObjectMapper objectMapper;
@@ -153,7 +158,6 @@ public class GrpcCopilotTransport implements AutoCloseable {
     CopilotRequest.Builder builder =
         CopilotRequest.newBuilder()
             .setMessage(body.path("message").asText(""))
-            .setConfirmHighRisk(body.path("confirm_high_risk").asBoolean(false))
             .setDeadlineMs(deadlineMs)
             .setSecurity(
                 SecurityContext.newBuilder()
@@ -167,13 +171,75 @@ public class GrpcCopilotTransport implements AutoCloseable {
       builder.setAction(body.get("action").asText());
     }
     JsonNode requestContext = body.get("context");
-    if (requestContext != null && requestContext.isObject()) {
-      builder.setContext(toStruct(requestContext));
+    Struct contextStruct =
+        requestContext != null && requestContext.isObject()
+            ? withProposalBinding(toStruct(requestContext), body)
+            : withProposalBinding(Struct.getDefaultInstance(), body);
+    if (contextStruct.getFieldsCount() > 0) {
+      builder.setContext(contextStruct);
     }
+    // Issue 536: a client-supplied flag is never an execution permit. The confirmation is derived
+    // from the server-issued proposal the caller presents, and the AI layer re-validates the hash.
+    builder.setConfirmHighRisk(confirmationRequested(body, contextStruct));
     if (idempotencyKey != null && !idempotencyKey.isBlank()) {
       builder.setIdempotencyKey(idempotencyKey);
     }
     return builder.build();
+  }
+
+  /**
+   * Copies the caller's proposal binding into the request context so the AI layer can validate it.
+   *
+   * <p>The protobuf contract carries free-form context only; the proposal id and hash therefore
+   * travel with the tool payload instead of a boolean the transport would have to trust.
+   */
+  static Struct withProposalBinding(Struct base, JsonNode body) {
+    String proposalId = text(body.path("proposal_id"));
+    String proposalHash = text(body.path("proposal_hash"));
+    if (proposalId == null && proposalHash == null) {
+      return base;
+    }
+    Struct.Builder builder = base.toBuilder();
+    if (proposalId != null) {
+      builder.putFields(
+          PROPOSAL_ID_FIELD,
+          com.google.protobuf.Value.newBuilder().setStringValue(proposalId).build());
+    }
+    if (proposalHash != null) {
+      builder.putFields(
+          PROPOSAL_HASH_FIELD,
+          com.google.protobuf.Value.newBuilder().setStringValue(proposalHash).build());
+    }
+    return builder.build();
+  }
+
+  /**
+   * A confirmation is requested only when the body carries an explicit confirmation <em>and</em>
+   * the proposal binding to back it. A bare {@code confirm_high_risk=true} is dropped here so it
+   * can never reach the AI layer as an execution permit (issue 536).
+   */
+  static boolean confirmationRequested(JsonNode body, Struct contextStruct) {
+    if (!body.path("confirm_high_risk").asBoolean(false)) {
+      return false;
+    }
+    return hasText(contextStruct, PROPOSAL_ID_FIELD) && hasText(contextStruct, PROPOSAL_HASH_FIELD);
+  }
+
+  private static boolean hasText(Struct struct, String field) {
+    if (!struct.containsFields(field)) {
+      return false;
+    }
+    com.google.protobuf.Value value = struct.getFieldsOrThrow(field);
+    return value.getKindCase() == com.google.protobuf.Value.KindCase.STRING_VALUE
+        && !value.getStringValue().isBlank();
+  }
+
+  private static String text(JsonNode node) {
+    if (node == null || node.isMissingNode() || node.isNull()) {
+      return null;
+    }
+    String value = node.asText("");
+    return value.isBlank() ? null : value;
   }
 
   static List<String> splitPermissions(String permissions) {
