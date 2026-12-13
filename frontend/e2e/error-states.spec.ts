@@ -74,8 +74,9 @@ test.describe("task failure UX", () => {
         listCalls += 1;
         if (failing) {
           await json(route, 500, problem(500, "Internal error."), {
+            // Playwright echoes the caller's origin, which credentialed CORS requires; a wildcard
+            // origin would make the browser reject the whole response (no header at all).
             "x-correlation-id": "corr-500",
-            "access-control-allow-origin": "*",
             "access-control-expose-headers": "x-correlation-id",
           });
           return;
@@ -90,9 +91,13 @@ test.describe("task failure UX", () => {
       // React Query retries a 5xx a few times before surfacing the error state.
       await expect(errorState).toBeVisible({ timeout: 20_000 });
       await expect(errorState).toContainText("The task inbox could not be loaded.");
-      // The correlation-ID rendering from an ApiError is pinned by the component test
-      // components/ui/__tests__/QueryState.test.tsx; this spec asserts the wired error + retry.
-      await expect(errorState).not.toContainText("500");
+      // Issue 537: the ID the response carried must reach the DOM. The mock exposes the header the
+      // same way the backend does (CORS exposed-header), so this fails if the client drops it.
+      await expect(errorState).toContainText("Correlation ID: corr-500");
+      // The message itself never leaks the raw status; the ID is the only place a code appears.
+      await expect(errorState.locator("span").first()).toHaveText(
+        "The task inbox could not be loaded.",
+      );
 
       failing = false;
       const callsBeforeRetry = listCalls;
@@ -111,7 +116,11 @@ test.describe("task failure UX", () => {
       await page.route("**/api/v1/tasks/mine", (route) => json(route, 200, [task]));
       await page.route("**/api/v1/tasks", (route) => json(route, 200, [task]));
       await page.route("**/api/v1/tasks/*/*", (route) =>
-        json(route, 429, problem(429, "Too many requests."), { "retry-after": "30" }),
+        json(route, 429, problem(429, "Too many requests."), {
+          "x-correlation-id": "corr-429",
+          "retry-after": "30",
+          "access-control-expose-headers": "x-correlation-id, retry-after",
+        }),
       );
       await signIn(page);
 
@@ -124,7 +133,11 @@ test.describe("task failure UX", () => {
       await expect(page.getByTestId("task-error")).toContainText(
         "Too many actions in a row. Wait a moment and try again.",
       );
-      await expect(page.getByTestId("task-error")).not.toContainText("429");
+      // A rate-limited action is where a user most needs the support handle.
+      await expect(page.getByTestId("task-error")).toContainText("Correlation ID: corr-429");
+      await expect(page.getByTestId("task-error").locator("p")).toHaveText(
+        "Too many actions in a row. Wait a moment and try again.",
+      );
       await expect(page.getByTestId("toast-viewport")).not.toContainText("Decision recorded");
     },
   );

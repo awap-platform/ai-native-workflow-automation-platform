@@ -169,7 +169,16 @@ public class SecurityConfig {
     // rejects the actual request before Spring Security can read the tenant or CSRF token.
     configuration.setAllowedHeaders(
         Arrays.asList(
-            "Authorization", "Content-Type", "Idempotency-Key", "X-Tenant-Id", "X-XSRF-TOKEN"));
+            "Authorization",
+            "Content-Type",
+            "Idempotency-Key",
+            "X-Tenant-Id",
+            "X-XSRF-TOKEN",
+            "X-Correlation-Id"));
+    // Issue 537: a cross-origin SPA can only read a response header that is explicitly exposed.
+    // Without these two the error state loses the correlation ID a user quotes to support, and the
+    // client never sees the Retry-After of a 429. Expose only these two, never the whole response.
+    configuration.setExposedHeaders(Arrays.asList("X-Correlation-Id", "Retry-After"));
     configuration.setAllowCredentials(true);
     UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
     source.registerCorsConfiguration("/**", configuration);

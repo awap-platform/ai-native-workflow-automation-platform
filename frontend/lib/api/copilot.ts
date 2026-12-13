@@ -1,8 +1,6 @@
 import {
   csrfHeaders,
-  readErrorDetail,
-  correlationHeader,
-  ApiError,
+  buildApiError,
   authFetch,
   authPost,
   authDelete,
@@ -167,11 +165,7 @@ export async function openCopilotStream(
     signal: signal ?? null,
   });
   if (!response.ok || !response.body) {
-    throw new ApiError(
-      response.status,
-      await readErrorDetail(response, "The Copilot stream could not be started."),
-      correlationHeader(response),
-    );
+    throw await buildApiError(response, "The Copilot stream could not be started.");
   }
   return response.body;
 }

@@ -35,17 +35,54 @@ in the appender, so a future logging call site cannot bypass it accidentally.
 
 ## Frontend visibility (UI/UX phase 0)
 
-- [`frontend/lib/api.ts`](../frontend/lib/api.ts) reads the echoed
+- [`frontend/lib/api/client.ts`](../frontend/lib/api/client.ts) reads the echoed
   `X-Correlation-Id` header into `ApiError.correlationId`. `correlationIdOf()`
   is the single accessor used by UI code.
-- [`frontend/components/ui/QueryState.tsx`](../frontend/components/ui/QueryState.tsx)
-  renders the ID under the error message with `.awap-correlation`.
+- **One builder per response.** `buildApiError(response, fallback)` attaches status, detail,
+  correlation ID, `Retry-After` and field errors, and it reads the transport metadata *before* the
+  body is consumed. `apiError(response, message)` serves the call sites that already know the
+  user-facing copy (login enumeration, rate limits, stream setup). No path constructs an `ApiError`
+  from a response without going through one of the two (issue #537).
+- **The reader is defensive.** `Headers.get` is case-insensitive but joins repeated values with a
+  comma, so the first usable token wins deterministically; control characters are stripped and the
+  value is capped at `MAX_CORRELATION_ID_LENGTH` (128) because it is rendered in the DOM. A missing
+  or blank header yields `undefined` — the UI never invents an ID.
+- **The retry keeps the failing response's ID.** A 401 that refreshes and retries throws the
+  `ApiError` of the retried response, so the ID belongs to the request that actually failed.
+- [`frontend/components/ui/QueryState.tsx`](../frontend/components/ui/QueryState.tsx) and the work
+  item action error (`components/tasks/TaskWorkItem.tsx`) render the ID under the message with
+  `.awap-correlation` — including a rate-limited action, where the support handle matters most.
 - `frontend/app/(app)/error.tsx` and
   [`frontend/app/global-error.tsx`](../frontend/app/global-error.tsx) fall back
   to the Next.js error digest when no API correlation ID exists.
 - The Copilot answer panel already renders the AI-layer `correlation_id`.
-- Tests: `frontend/lib/__tests__/apiCorrelation.test.ts` and
-  `frontend/components/ui/__tests__/QueryState.test.tsx`.
+- Tests: `frontend/lib/__tests__/apiCorrelation.test.ts`,
+  `frontend/components/ui/__tests__/QueryState.test.tsx`,
+  `frontend/components/tasks/__tests__/TaskWorkItem.test.tsx` and the browser assertions in
+  `frontend/e2e/error-states.spec.ts`.
+
+## Browser transport contract (issue #537)
+
+The browser can only read a response header that it is allowed to read. Two deployment shapes
+matter, and the SPA behaves identically in both:
+
+| Shape | How the SPA reaches the API | What must be true |
+|---|---|---|
+| Compose / nginx / k8s ingress | Same origin (`/api/v1/...` reverse-proxied) | The proxy must pass `X-Correlation-Id` and `Retry-After` through unchanged; no CORS involvement. Any rewrite that strips them removes the support handle. |
+| Local dev and the Playwright mocked run | Cross origin (`NEXT_PUBLIC_API_BASE=http://localhost:8080`) | The backend must list both headers in `Access-Control-Expose-Headers`, otherwise `fetch` hides them from JavaScript even though they are on the wire. |
+
+The backend owns that exposure: `SecurityConfig.corsConfigurationSource` sets
+`exposedHeaders = [X-Correlation-Id, Retry-After]` and allows `X-Correlation-Id` on requests
+(`SecurityConfigCorsTest` pins both). Only these two are exposed — never the whole response.
+
+A mocked Playwright route must mirror the real contract: put the header on the response *and*
+list it in `access-control-expose-headers`. Do not set `access-control-allow-origin: *` on a
+credentialed request — the browser then rejects the response entirely and the UI reports a network
+error, which is exactly the false trail that hid this bug.
+
+Diagnosing a missing ID: run the browser journey with the DevTools network panel, confirm the
+header is on the response, then confirm it appears in `Access-Control-Expose-Headers` (cross-origin)
+or in the proxy's response (same origin) before suspecting the client.
 
 ## Failure behaviour
 

@@ -123,8 +123,21 @@ describe("TaskWorkItem decisions", () => {
     expect(alert).toHaveTextContent(
       "This work item changed while you were reading it. Reload and try again.",
     );
+    expect(alert).toHaveTextContent("Correlation ID: corr-9");
     fireEvent.click(screen.getByRole("button", { name: "Reload the work item" }));
     expect(onReload).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows no correlation line when the failure carried none", async () => {
+    mutateAsync.mockRejectedValue(new ApiError(500, "boom"));
+    renderItem({ status: "IN_PROGRESS" });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Decision" }));
+    fireEvent.click(screen.getByTestId("task-approve"));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+
+    const alert = await screen.findByTestId("task-error");
+    expect(alert).not.toHaveTextContent("Correlation ID:");
   });
 
   it("shows the recorded timeline and the contract variables", () => {

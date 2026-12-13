@@ -176,15 +176,60 @@ export function parseRetryAfter(response: Response): number | undefined {
 }
 
 /**
- * Enumeration-safe login.
+ * The correlation ID echoed by the backend, or `undefined` when the response carries none.
  *
- * Invalid credentials, an unknown tenant and a forbidden account all return the
- * same message to the UI. Rate-limit and temporary-unavailability responses keep
- * their actionable copy and `Retry-After`.
+ * `Headers.get` is case-insensitive but joins repeated values with a comma, so a proxy that appends
+ * its own value must not turn the ID into an unreadable blob: the first usable token wins
+ * deterministically. The value is rendered in the UI, so control characters are stripped and the
+ * length is capped — a hostile or accidental 4 KB header never reaches the DOM.
  */
 export function correlationHeader(response: Response): string | undefined {
-  const value = response.headers?.get?.("x-correlation-id");
-  return value ?? undefined;
+  const raw = response.headers?.get?.("x-correlation-id");
+  if (!raw) {
+    return undefined;
+  }
+  const first = raw.split(",")[0]?.trim() ?? "";
+  // Control characters must never reach the DOM, whatever a proxy added to the header.
+  const cleaned = first.replace(CONTROL_CHARACTERS, "");
+  return cleaned === "" ? undefined : cleaned.slice(0, MAX_CORRELATION_ID_LENGTH);
+}
+
+/** Longest correlation ID rendered in the UI; anything longer is a junk header, not an ID. */
+export const MAX_CORRELATION_ID_LENGTH = 128;
+
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/g;
+
+/**
+ * The one place that turns a failed response into an `ApiError` (issue 537).
+ *
+ * The transport metadata is read *before* the body is consumed, and every response-backed error
+ * path goes through here, so no call site can drop the correlation ID or `Retry-After` that a user
+ * needs to quote to support. Field errors come from the same parsed problem document.
+ */
+export async function buildApiError(response: Response, fallback: string): Promise<ApiError> {
+  const correlationId = correlationHeader(response);
+  const retryAfterSeconds = parseRetryAfter(response);
+  const problem = await readProblem(response, fallback);
+  return new ApiError(
+    response.status,
+    problem.detail,
+    correlationId,
+    retryAfterSeconds,
+    problem.fieldErrors,
+  );
+}
+
+/**
+ * An `ApiError` for a call site that already knows the user-facing copy (login enumeration, rate
+ * limits, stream setup). The transport metadata is still attached from the same helpers.
+ */
+export function apiError(response: Response, message: string): ApiError {
+  return new ApiError(
+    response.status,
+    message,
+    correlationHeader(response),
+    parseRetryAfter(response),
+  );
 }
 
 /** Error thrown by every API call; `status` lets the query layer classify retries. */
@@ -280,9 +325,11 @@ export const navigation = {
   },
 };
 
-function redirectToLogin(): never {
+function redirectToLogin(correlationId?: string): never {
   navigation.redirectToLogin();
-  throw new ApiError(401, "Unauthorized");
+  // The redirect tears the page down, but the thrown error still carries the ID so a caller that
+  // handles it (a query retry, an error boundary) can render it.
+  throw new ApiError(401, "Unauthorized", correlationId);
 }
 
 /**
@@ -331,17 +378,10 @@ async function apiRequest<T>(
     return apiRequest<T>(method, path, body, true, extraHeaders, signal);
   }
   if (response.status === 401) {
-    redirectToLogin();
+    redirectToLogin(correlationHeader(response));
   }
   if (!response.ok) {
-    const problem = await readProblem(response, `${method} ${path.split("?")[0]} failed`);
-    throw new ApiError(
-      response.status,
-      problem.detail,
-      correlationHeader(response),
-      parseRetryAfter(response),
-      problem.fieldErrors,
-    );
+    throw await buildApiError(response, `${method} ${path.split("?")[0]} failed`);
   }
   if (response.status === 204) {
     return undefined as T;
