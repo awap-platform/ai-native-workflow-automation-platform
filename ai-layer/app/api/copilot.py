@@ -209,6 +209,8 @@ async def initiate_workflow(
             context={**body.context, "workflowId": body.workflow_id},
             idempotency_key=body.idempotency_key,
             confirm_high_risk=body.confirm_high_risk,
+            proposal_id=body.proposal_id,
+            proposal_hash=body.proposal_hash,
         ),
         security,
     )
@@ -244,6 +246,8 @@ async def complete_task(
             },
             idempotency_key=idempotency_key,
             confirm_high_risk=body.confirm_high_risk,
+            proposal_id=body.proposal_id,
+            proposal_hash=body.proposal_hash,
         ),
         security,
     )

@@ -4320,7 +4320,11 @@ paths:
     post:
       operationId: copilotChat
       summary: Send a natural-language request to the Copilot
-      description: Forwards the authenticated user context to the AI layer. High-risk actions return a HITL confirmation request.
+      description: >-
+        Forwards the authenticated user context to the AI layer. A high-risk action never executes
+        on a flag alone: the preview response returns `data.proposalId` and `data.proposalHash`, and
+        the confirmation must echo both with `confirm_high_risk=true`. A missing, mismatched,
+        expired or foreign proposal executes nothing and returns a machine-readable `errorCode`.
       tags: [Copilot]
       requestBody:
         required: true
@@ -4341,6 +4345,17 @@ paths:
                   type: string
                 confirm_high_risk:
                   type: boolean
+                  description: >-
+                    The user pressed confirm. Authorises nothing on its own; the proposal id and
+                    hash below must still match the payload being executed.
+                proposal_id:
+                  type: string
+                  description: The server-issued proposal id returned by the preview response.
+                  maxLength: 128
+                proposal_hash:
+                  type: string
+                  description: The payload hash returned with the proposal; a mutation is rejected.
+                  maxLength: 64
       responses:
         "200":
           description: Copilot response envelope.
@@ -4438,7 +4453,11 @@ paths:
     post:
       operationId: copilotCompleteTask
       summary: Request a task decision through the Copilot
-      description: Supports approve, reject and complete; the backend re-verifies the caller's permission.
+      description: >-
+        Supports approve, reject and complete; the backend re-verifies the caller's permission. The
+        payload (task, decision and comment) is bound to a server-issued proposal: the confirmation
+        must echo `proposal_id` and `proposal_hash` from the preview response, and an edited
+        decision or comment is rejected without executing anything.
       tags: [Copilot]
       parameters:
         - name: taskId
@@ -4461,6 +4480,12 @@ paths:
                   type: string
                 confirm_high_risk:
                   type: boolean
+                proposal_id:
+                  type: string
+                  maxLength: 128
+                proposal_hash:
+                  type: string
+                  maxLength: 64
       responses:
         "200":
           description: Copilot response envelope.

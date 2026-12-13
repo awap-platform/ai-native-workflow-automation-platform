@@ -73,6 +73,9 @@ export interface CopilotChatPayload {
   message: string;
   confirm_high_risk: boolean;
   idempotency_key: string;
+  /** The proposal the preview issued; a confirmation without it executes nothing (issue 536). */
+  proposal_id?: string;
+  proposal_hash?: string;
 }
 
 export interface MetricsDto {

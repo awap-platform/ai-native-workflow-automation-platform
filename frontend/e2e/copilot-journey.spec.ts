@@ -63,18 +63,43 @@ test("runs the Copilot journey from natural language to AI_TASK HITL approval", 
   expect(preview.body.action).toBe("start_workflow");
   expect(preview.body.requires_human_approval).toBe(true);
   expect(preview.body.data?.workflowId).toBe(definition.id);
+  // The preview binds the exact payload: the confirmation must echo both values.
+  const proposalId = String(preview.body.data?.proposalId ?? "");
+  const proposalHash = String(preview.body.data?.proposalHash ?? "");
+  expect(proposalId).not.toBe("");
+  expect(proposalHash).toHaveLength(64);
   expect(await instancesFor(context.request, me.tenantId, definition.id)).toHaveLength(0);
 
-  // 2. Confirmed start creates exactly one instance and the AI_TASK HITL task.
-  const confirmKey = `confirm-${suffix}`;
-  const confirmed = await copilotChat(
+  // 1b. A confirmation that only sets the flag executes nothing: the bypass is closed.
+  const bypass = await copilotChat(
     context.request,
     me.tenantId,
     {
       message: `start ${workflowName}`,
       confirm_high_risk: true,
-      idempotency_key: confirmKey,
+      idempotency_key: `bypass-${suffix}`,
     },
+    `corr-bypass-${suffix}`,
+  );
+  expect(bypass.body.requires_human_approval).toBe(true);
+  expect(bypass.body.tool_calls.some((call) => call.name === "create_workflow_instance")).toBe(
+    false,
+  );
+  expect(await instancesFor(context.request, me.tenantId, definition.id)).toHaveLength(0);
+
+  // 2. Confirmed start creates exactly one instance and the AI_TASK HITL task.
+  const confirmKey = `confirm-${suffix}`;
+  const confirmation = {
+    message: `start ${workflowName}`,
+    confirm_high_risk: true,
+    idempotency_key: confirmKey,
+    proposal_id: proposalId,
+    proposal_hash: proposalHash,
+  };
+  const confirmed = await copilotChat(
+    context.request,
+    me.tenantId,
+    confirmation,
     `corr-confirm-${suffix}`,
   );
   const instanceId = String(confirmed.body.data?.id);
@@ -88,11 +113,7 @@ test("runs the Copilot journey from natural language to AI_TASK HITL approval", 
   const duplicate = await copilotChat(
     context.request,
     me.tenantId,
-    {
-      message: `start ${workflowName}`,
-      confirm_high_risk: true,
-      idempotency_key: confirmKey,
-    },
+    confirmation,
     `corr-confirm-${suffix}`,
   );
   expect(String(duplicate.body.data?.id)).toBe(instanceId);

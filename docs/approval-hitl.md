@@ -63,6 +63,13 @@ No-answer and low-confidence Copilot responses also require human review; the UI
 inbox instead of inventing an approval task. Tests: `useCopilot.test.tsx` (same-key approval, reject
 sends no action) and `phase-9-ai-copilot.spec.ts` (T9-03/T9-04).
 
+The same panel confirms every other high-risk action (start workflow, task decision, assignment,
+notification) with the same rule introduced for approvals: the confirm click echoes the preview's
+`proposalId`/`proposalHash`, and a missing or expired proposal shows a re-preview message instead of
+sending a flag-only request (issue #536). Each confirmed execution records `proposalId`,
+`proposalHash`, `proposalAction`, `proposalExpiresAt` and `decision` in its audit row. See
+`docs/ai-copilot.md` ("Proposal-bound high-risk execution") for the full error-code table.
+
 ## Migration
 
 `V58__task_type_and_approval_linkage.sql` adds `tasks.task_type` with a `GENERIC` default and a

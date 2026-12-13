@@ -399,13 +399,67 @@ must carry an explicit `confirm` flag, and confirmation is bound to the proposal
 A missing proposal, an expired proposal, a payload change, a different user/tenant or a malformed
 hash fails closed: no tool is called, no task is created, and the response carries
 `requires_human_approval=true` plus a stable `data.errorCode`
-(`PROPOSAL_REQUIRED`, `PROPOSAL_UNKNOWN_OR_EXPIRED`, `PROPOSAL_PAYLOAD_MISMATCH`). Proposal TTL is
+(`PROPOSAL_REQUIRED`, `PROPOSAL_UNKNOWN_OR_EXPIRED`, `PROPOSAL_PAYLOAD_MISMATCH`,
+`PROPOSAL_ACTION_MISMATCH`, `PROPOSAL_IN_PROGRESS`). Proposal TTL is
 `AI_APPROVAL_PROPOSAL_TTL_SECONDS` (default 900 seconds). The SPA sends the proposal fields only on
 the confirmed second click; the transport never fabricates them.
 
 Tests: `ai-layer/tests/test_copilot_approval_flow.py` (proposal-only first call, exactly one task on
 confirmation, duplicate idempotency, expiry, tenant isolation, payload binding and audit outcomes)
 and `ai-layer/tests/test_copilot_api.py` (the HTTP contract).
+
+## Proposal-bound high-risk execution (issue #536)
+
+Every state-changing action — `start_workflow`, `complete_task`, `assign_task`,
+`send_notification` and `approval_assistance` — follows the same two-step contract. Before this
+change only `approval_assistance` validated a proposal and the others executed on
+`confirm_high_risk=true` alone, which let any client skip the human step.
+
+1. **Preview.** Without `confirm_high_risk=true` the handler calls no state-changing tool. It hashes
+   the exact payload that would be sent to the tool (`{"action": ..., ...arguments}`) with SHA-256
+   into the proposal store and returns `data.proposalId`, `data.proposalHash`, `data.expiresAt`
+   (`epoch seconds`) and `data.proposedAction`. Audit `outcome=PROPOSED`.
+2. **Confirm.** The caller must send `confirm_high_risk=true` **and** both `proposal_id` and
+   `proposal_hash` (top-level fields; the transport may also place them in `context` as
+   `proposalId`/`proposalHash`). The handler looks the proposal up, checks tenant **and** user
+   scope, expiry, the bound action, the supplied hash and a freshly recomputed hash of the payload
+   it is about to send. Only then is the tool invoked with the caller's idempotency key (or the
+   proposal id when none was supplied).
+
+Failure modes all execute nothing and return a stable `data.errorCode`:
+
+| Condition | `errorCode` |
+|---|---|
+| `confirm_high_risk=true` with no proposal id/hash | `PROPOSAL_REQUIRED` |
+| Unknown id, expired, or another tenant/user | `PROPOSAL_UNKNOWN_OR_EXPIRED` |
+| Proposal issued for a different action | `PROPOSAL_ACTION_MISMATCH` |
+| Payload (recipient, comment, assignee, context…) edited after the preview | `PROPOSAL_PAYLOAD_MISMATCH` |
+| A concurrent confirmation already claimed the proposal | `PROPOSAL_IN_PROGRESS` |
+| `confirm_high_risk=false` even with a valid proposal | a fresh preview is issued, nothing runs |
+
+Guarantees:
+
+- **Idempotent replay.** A confirmed proposal keeps its result; replaying it returns that result,
+  `outcome=CONFIRMED` and never a second instance/task/notification.
+- **Single use.** A proposal is claimed before the tool call (`EXECUTING`), so two concurrent
+  confirmations execute exactly once. A failed tool call releases the proposal for a retry and the
+  audit row records `outcome=CONFIRM_FAILED`.
+- **Process restart fails closed.** The proposal store is process-local, so a confirmation that
+  arrives at a different replica is rejected as unknown instead of executing unverified.
+- **No metadata leak.** The transport-injected `proposalId`/`proposalHash` context fields are
+  stripped before hashing and before the tool call, so they can never change the payload or be
+  forwarded to the backend.
+- **Transport.** `GrpcCopilotTransport` no longer forwards a client `confirm_high_risk` as an
+  execution permit: it derives the flag from *confirmation requested and proposal presented*, and
+  copies the proposal binding into the request context.
+- **Audit.** Every `audit_decision` row carries `proposalId`, `proposalHash`, `proposalAction`,
+  `proposalExpiresAt` and `decision` (`PROPOSED`, `CONFIRMED`, `CONFIRM_FAILED` or a rejection code).
+
+The SPA stores the preview proposal (`approvalProposalOf`), sends it on the confirm click and, when
+the proposal is missing or expired, fails closed with a re-preview message instead of sending the
+flag alone. Tests: `ai-layer/tests/test_copilot_high_risk_proposals.py`,
+`backend/identity/src/test/java/com/awap/ai/infrastructure/GrpcCopilotTransportTest.java`,
+`frontend/lib/hooks/__tests__/useCopilot.test.tsx` and `frontend/e2e/copilot-journey.spec.ts`.
 
 ## End-to-end idempotency (issue #283)
 

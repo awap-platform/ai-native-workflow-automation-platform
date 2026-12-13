@@ -40,6 +40,9 @@ class AgentState(TypedDict, total=False):
     security: SecurityContext
     idempotency_key: str | None
     confirm_high_risk: bool
+    # The server-issued proposal the caller presents to confirm a high-risk action (issue 536).
+    proposal_id: str | None
+    proposal_hash: str | None
     proposal: dict[str, Any]
     guardrail: dict[str, Any]
     retrieved: dict[str, Any]

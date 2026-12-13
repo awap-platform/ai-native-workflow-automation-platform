@@ -70,6 +70,23 @@ except Exception:  # pragma: no cover - deterministic fallback keeps the service
     LANGGRAPH_AVAILABLE = False
 
 
+PROPOSAL_CONTEXT_KEYS = frozenset({"proposalId", "proposalHash"})
+
+
+def _tool_context(context: dict[str, Any]) -> dict[str, Any]:
+    """Drop the proposal binding the transport may have injected: it is request metadata only.
+
+    Keeping it out of the tool context also keeps the preview and the confirmation hashing an
+    identical payload, so a legitimate confirmation never fails on a transport-added field.
+    """
+    return {key: value for key, value in context.items() if key not in PROPOSAL_CONTEXT_KEYS}
+
+
+def _context_text(context: dict[str, Any], key: str) -> str | None:
+    value = context.get(key)
+    return str(value) if value else None
+
+
 class CopilotAgent(ActionHandlers):
     def __init__(
         self,
@@ -178,10 +195,13 @@ class CopilotAgent(ActionHandlers):
                 )
         state: AgentState = {
             "message": request.message,
-            "context": request.context,
+            "context": _tool_context(request.context),
             "security": security,
             "idempotency_key": request.idempotency_key,
             "confirm_high_risk": request.confirm_high_risk,
+            "proposal_id": request.proposal_id or _context_text(request.context, "proposalId"),
+            "proposal_hash": request.proposal_hash
+            or _context_text(request.context, "proposalHash"),
             "tool_calls": [],
             "warnings": [],
             "citations": [],

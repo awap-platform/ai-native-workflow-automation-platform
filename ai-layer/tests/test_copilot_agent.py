@@ -56,6 +56,25 @@ def run(request: CopilotRequest, role: str = "TENANT_ADMIN", client: FakeClient 
     return asyncio.run(agent(client or FakeClient()).run(request, security(role)))
 
 
+def confirmed(copilot: CopilotAgent, request: CopilotRequest, role: str = "TENANT_ADMIN"):
+    """Preview, then confirm with the issued proposal (issue 536 two-step contract)."""
+    preview = asyncio.run(
+        copilot.run(request.model_copy(update={"confirm_high_risk": False}), security(role))
+    )
+    return asyncio.run(
+        copilot.run(
+            request.model_copy(
+                update={
+                    "confirm_high_risk": True,
+                    "proposal_id": preview.data["proposalId"],
+                    "proposal_hash": preview.data["proposalHash"],
+                }
+            ),
+            security(role),
+        )
+    )
+
+
 def test_start_workflow_requires_confirmation() -> None:
     client = FakeClient()
     response = run(CopilotRequest(message="İzin talebi başlat"), client=client)
@@ -66,13 +85,12 @@ def test_start_workflow_requires_confirmation() -> None:
 
 def test_confirmed_start_workflow_calls_the_tool_with_idempotency() -> None:
     client = FakeClient()
-    response = run(
+    response = confirmed(
+        agent(client),
         CopilotRequest(
             message="İzin talebi başlat",
-            confirm_high_risk=True,
             idempotency_key="idem-1",
         ),
-        client=client,
     )
     assert "started" in response.answer.lower()
     assert any(name == "create_workflow_instance" for name, _ in client.calls)
@@ -87,15 +105,14 @@ def test_task_query_returns_the_users_tasks() -> None:
 
 def test_confirmed_task_decision_forwards_the_idempotency_key() -> None:
     client = FakeClient()
-    run(
+    confirmed(
+        agent(client),
         CopilotRequest(
             message="approve the task",
             action=CopilotAction.COMPLETE_TASK,
             context={"taskId": "task-1", "decision": "approve"},
-            confirm_high_risk=True,
             idempotency_key="task-key-1",
         ),
-        client=client,
     )
     payload = next(payload for name, payload in client.calls if name == "complete_task")
     assert payload["idempotencyKey"] == "task-key-1"
@@ -162,12 +179,12 @@ def test_audit_payload_carries_prompt_key_version_and_hash() -> None:
 
 
 def test_low_permission_employee_cannot_start_a_workflow() -> None:
-    response = run(
+    response = confirmed(
+        agent(FakeClient()),
         CopilotRequest(
             message="start leave workflow",
             action=CopilotAction.START_WORKFLOW,
             context={"workflowId": "wf-1"},
-            confirm_high_risk=True,
         ),
         role="EMPLOYEE",
     )

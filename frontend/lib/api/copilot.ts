@@ -59,14 +59,24 @@ export function copilotApprovalAssistance(
 export function copilotTaskDecision(
   taskId: string,
   decision: "approve" | "reject" | "complete",
-  comment?: string,
-  confirmHighRisk = false,
-  idempotencyKey?: string,
+  options: {
+    comment?: string | undefined;
+    confirm?: boolean;
+    proposalId?: string | undefined;
+    proposalHash?: string | undefined;
+    idempotencyKey?: string | undefined;
+  } = {},
 ): Promise<CopilotResponseDto> {
   return authPostWithHeaders<CopilotResponseDto>(
     `/api/v1/copilot/tasks/${encodeURIComponent(taskId)}/complete`,
-    { decision, comment, confirm_high_risk: confirmHighRisk },
-    idempotencyHeader(idempotencyKey),
+    {
+      decision,
+      comment: options.comment,
+      confirm_high_risk: options.confirm ?? false,
+      proposal_id: options.proposalId,
+      proposal_hash: options.proposalHash,
+    },
+    idempotencyHeader(options.idempotencyKey),
   );
 }
 

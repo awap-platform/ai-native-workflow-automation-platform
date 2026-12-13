@@ -11,6 +11,14 @@ from app.copilot.actions.spec import (
 from app.copilot.guardrails import GuardrailViolation, estimate_confidence, sanitize_output
 from app.copilot.models import BudgetUsage, CopilotAction, SecurityContext, ToolCall
 from app.copilot.prompts import PROMPT_VERSION, prompt_hash
+from app.copilot.proposals import (
+    CONFIRM_FAILED,
+    CONFIRMED,
+    EXECUTING,
+    PROPOSED,
+    ApprovalProposal,
+    payload_hash,
+)
 
 
 class CommonActionHelpers:
@@ -123,6 +131,8 @@ class CommonActionHelpers:
             **state.get("guardrail", {}),
             "proposalId": proposal.get("proposalId"),
             "proposalHash": proposal.get("proposalHash"),
+            "proposalAction": proposal.get("proposalAction"),
+            "proposalExpiresAt": proposal.get("expiresAt"),
             "decision": proposal.get("decision"),
             "retrievedDocumentIds": retrieved.get("documentIds"),
             "retrievedChunkRefs": retrieved.get("chunkRefs"),
@@ -160,6 +170,164 @@ class CommonActionHelpers:
         state["answer"] = message
         self.metrics.increment(f"copilot.hitl.rejected.{code.lower()}")
         return state
+
+    # --------------------------------------------------------- high-risk authorisation
+
+    @staticmethod
+    def _execution_key(state: AgentState, proposal: ApprovalProposal) -> str:
+        """The caller's idempotency key when it supplied one, otherwise the proposal id.
+
+        Both are single-use server-side values: the backend dedupes on the client key, and the
+        proposal id makes a confirmation replay safe even when the client key is absent.
+        """
+        return state.get("idempotency_key") or proposal.proposal_id
+
+    @staticmethod
+    def _proposal_reference(state: AgentState) -> tuple[str | None, str | None]:
+        """Read the proposal the caller presents, from the top-level fields or the context.
+
+        The top-level ``proposal_id``/``proposal_hash`` fields are canonical; the context spelling
+        stays readable so an older client keeps working. Neither is trusted: both are only ever
+        compared against the server-side proposal and the payload that is about to be executed.
+        """
+        context = state.get("context") or {}
+        proposal_id = state.get("proposal_id") or context.get("proposalId")
+        proposal_hash_supplied = state.get("proposal_hash") or context.get("proposalHash")
+        return (
+            str(proposal_id) if proposal_id else None,
+            str(proposal_hash_supplied) if proposal_hash_supplied else None,
+        )
+
+    def _authorize_high_risk(
+        self,
+        state: AgentState,
+        *,
+        proposed_action: str,
+        tool_payload: dict[str, Any],
+        preview: dict[str, Any],
+        preview_answer: str,
+        confidence: float = 0.8,
+    ) -> ApprovalProposal | None:
+        """Return a proposal that authorises execution, or ``None`` meaning "do not execute".
+
+        ``None`` always leaves the response self-contained: either a fresh preview was issued
+        (``state['data']`` carries ``proposalId``/``proposalHash``/``expiresAt``) or the
+        confirmation was rejected with a machine-readable ``errorCode``. A boolean in the request
+        body is never enough: execution needs an explicit confirmation *and* the server-issued
+        proposal whose hash still matches the payload about to be sent to the tool.
+        """
+        security = state["security"]
+        bound_payload = {"action": proposed_action, **tool_payload}
+        if not state.get("confirm_high_risk"):
+            return self._propose(state, bound_payload, preview, preview_answer, confidence)
+
+        proposal_id, supplied_hash = self._proposal_reference(state)
+        if not proposal_id or not supplied_hash:
+            self._reject_proposal(
+                state,
+                "PROPOSAL_REQUIRED",
+                "Confirmation requires the proposal id and payload hash issued by the preview "
+                "step. Nothing was executed; ask for the preview again.",
+            )
+            return None
+        proposal = self.approval_proposals.get(proposal_id, security.tenant_id, security.user_id)
+        if proposal is None:
+            self._reject_proposal(
+                state,
+                "PROPOSAL_UNKNOWN_OR_EXPIRED",
+                "That proposal is unknown, belongs to another caller, or has expired. Nothing "
+                "was executed; ask for the preview again.",
+            )
+            return None
+        if proposal.action != proposed_action or proposal.payload.get("action") != proposed_action:
+            self._reject_proposal(
+                state,
+                "PROPOSAL_ACTION_MISMATCH",
+                "That proposal was issued for a different action. Nothing was executed; ask for "
+                "the preview again.",
+            )
+            return None
+        expected_hash = payload_hash(bound_payload)
+        if supplied_hash != proposal.proposal_hash or expected_hash != proposal.proposal_hash:
+            self._reject_proposal(
+                state,
+                "PROPOSAL_PAYLOAD_MISMATCH",
+                "The confirmation does not match the proposed payload. Nothing was executed; ask "
+                "for the preview again.",
+            )
+            return None
+        if proposal.status == CONFIRMED:
+            state["proposal"] = proposal.audit_record(CONFIRMED)
+            state["outcome"] = CONFIRMED
+            state["data"] = proposal.result
+            state["confidence"] = 0.95
+            state["answer"] = (
+                "This proposal was already confirmed; the existing result is reused and no "
+                "second action was executed."
+            )
+            self.metrics.increment("copilot.hitl.confirmed_duplicate")
+            return None
+        if not self.approval_proposals.claim(proposal):
+            state["proposal"] = proposal.audit_record(EXECUTING)
+            self._reject_proposal(
+                state,
+                "PROPOSAL_IN_PROGRESS",
+                "Another confirmation for this proposal is still running. Nothing else was "
+                "executed; reload the result instead of confirming twice.",
+            )
+            return None
+        return proposal
+
+    def _propose(
+        self,
+        state: AgentState,
+        bound_payload: dict[str, Any],
+        preview: dict[str, Any],
+        answer: str,
+        confidence: float,
+    ) -> None:
+        """Issue a preview proposal; no state-changing tool is invoked."""
+        proposal = self.approval_proposals.propose(
+            state["security"], bound_payload, state.get("idempotency_key")
+        )
+        state["proposal"] = proposal.audit_record(PROPOSED)
+        state["outcome"] = PROPOSED
+        state["requires_human_approval"] = True
+        state["confidence"] = confidence
+        state["data"] = {
+            **preview,
+            "proposedAction": bound_payload["action"],
+            "proposalId": proposal.proposal_id,
+            "proposalHash": proposal.proposal_hash,
+            "expiresAt": proposal.expires_at,
+        }
+        state["answer"] = answer
+        self.metrics.increment("copilot.hitl.proposed")
+        return None
+
+    def _settle_proposal(
+        self,
+        state: AgentState,
+        proposal: ApprovalProposal,
+        call: ToolCall,
+        success_answer: str,
+        failure_answer: str,
+    ) -> AgentState:
+        """Record the single execution of a claimed proposal and release it on failure."""
+        if call.ok:
+            self.approval_proposals.mark_confirmed(proposal, call.result)
+            state["proposal"] = proposal.audit_record(CONFIRMED)
+            state["outcome"] = CONFIRMED
+            state["confidence"] = 0.95
+            answer = success_answer
+        else:
+            self.approval_proposals.release(proposal)
+            state["proposal"] = proposal.audit_record(CONFIRM_FAILED)
+            state["outcome"] = CONFIRM_FAILED
+            state["requires_human_approval"] = True
+            answer = failure_answer
+        self.metrics.increment("copilot.hitl.confirmed")
+        return self._record(state, call, answer, data=call.result)
 
     def _warn(
         self,
