@@ -54,6 +54,15 @@ class CopilotJob:
     created_at: float = field(default_factory=time.time)
     updated_at: float = field(default_factory=time.time)
 
+    @property
+    def locale(self) -> str | None:
+        """Locale requested at submit time (issue 543).
+
+        Derived from the persisted request so the in-process store and the Redis store cannot
+        disagree, and so a job loaded by another replica still knows its language.
+        """
+        return self.request.locale
+
 
 class JobQueueFull(RuntimeError):
     """The bounded store cannot accept another job."""
@@ -165,6 +174,7 @@ def job_response(job: CopilotJob) -> CopilotJobResponse:
         error=job.error,
         prompt_version=job.prompt_version,
         prompt_hash=job.prompt_hash,
+        locale=job.locale,
         queue_wait_ms=job.queue_wait_ms,
         created_at=job.created_at,
         updated_at=job.updated_at,

@@ -2237,7 +2237,7 @@ export interface paths {
         };
         /**
          * List versioned Copilot prompts
-         * @description Returns the source-controlled prompt keys and their active version.
+         * @description Returns the source-controlled prompt keys with the path and SHA-256 of the file that would answer in the requested locale (`?locale=tr`). An unsupported or blank locale falls back to English and each descriptor carries `fallbackReason` so a caller can tell a fallback from a request that asked for English.
          */
         get: operations["copilotPrompts"];
         put?: never;
@@ -2964,6 +2964,8 @@ export interface components {
             /** @example v1 */
             prompt_version: string;
             correlation_id: string;
+            /** @description Locale the answer was produced in (issue 543). */
+            locale?: string;
             idempotency_key?: string | null;
             cache_hit?: boolean;
             provider?: string | null;
@@ -3028,6 +3030,8 @@ export interface components {
                 proposal_hash: string | null;
                 decision: string | null;
                 retrieved_document_ids: string[];
+                /** @description Effective prompt locale recorded for this turn (issue 543). */
+                locale: string;
             } | null;
         };
         /** @description Projection report of a deterministic log replay. */
@@ -7789,6 +7793,8 @@ export interface operations {
                     proposal_id?: string;
                     /** @description The payload hash returned with the proposal; a mutation is rejected. */
                     proposal_hash?: string;
+                    /** @description Active UI locale ("en" or "tr", issue 543). The resolved locale is sent, never "auto"; an omitted, blank or unsupported value falls back to English and the response reports the locale that was actually used. */
+                    locale?: string;
                 };
             };
         };
@@ -7821,6 +7827,8 @@ export interface operations {
             content: {
                 "application/json": {
                     message: string;
+                    /** @description Active UI locale ("en" or "tr", issue 543). The resolved locale is sent, never "auto"; an omitted, blank or unsupported value falls back to English and the response reports the locale that was actually used. */
+                    locale?: string;
                 };
             };
         };
@@ -7900,6 +7908,8 @@ export interface operations {
                     confirm_high_risk?: boolean;
                     proposal_id?: string;
                     proposal_hash?: string;
+                    /** @description Active UI locale ("en" or "tr", issue 543). The resolved locale is sent, never "auto"; an omitted, blank or unsupported value falls back to English and the response reports the locale that was actually used. */
+                    locale?: string;
                 };
             };
         };
@@ -7945,6 +7955,8 @@ export interface operations {
                     /** @description SHA-256 of the proposed payload returned by the first call. */
                     proposal_hash?: string;
                     idempotency_key?: string;
+                    /** @description Active UI locale ("en" or "tr", issue 543). The resolved locale is sent, never "auto"; an omitted, blank or unsupported value falls back to English and the response reports the locale that was actually used. */
+                    locale?: string;
                 };
             };
         };
@@ -7976,6 +7988,8 @@ export interface operations {
                 "application/json": {
                     query: string;
                     limit?: number;
+                    /** @description Active UI locale ("en" or "tr", issue 543). The resolved locale is sent, never "auto"; an omitted, blank or unsupported value falls back to English and the response reports the locale that was actually used. */
+                    locale?: string;
                 };
             };
         };
@@ -7997,7 +8011,9 @@ export interface operations {
     };
     copilotPrompts: {
         parameters: {
-            query?: never;
+            query?: {
+                locale?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

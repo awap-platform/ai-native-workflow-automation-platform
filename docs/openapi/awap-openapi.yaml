@@ -4356,6 +4356,13 @@ paths:
                   type: string
                   description: The payload hash returned with the proposal; a mutation is rejected.
                   maxLength: 64
+                locale:
+                  type: string
+                  maxLength: 16
+                  description: >-
+                    Active UI locale ("en" or "tr", issue 543). The resolved locale is sent, never
+                    "auto"; an omitted, blank or unsupported value falls back to English and the
+                    response reports the locale that was actually used.
       responses:
         "200":
           description: Copilot response envelope.
@@ -4399,6 +4406,13 @@ paths:
               properties:
                 message:
                   type: string
+                locale:
+                  type: string
+                  maxLength: 16
+                  description: >-
+                    Active UI locale ("en" or "tr", issue 543). The resolved locale is sent, never
+                    "auto"; an omitted, blank or unsupported value falls back to English and the
+                    response reports the locale that was actually used.
       responses:
         "200":
           description: SSE stream of versioned frames.
@@ -4486,6 +4500,13 @@ paths:
                 proposal_hash:
                   type: string
                   maxLength: 64
+                locale:
+                  type: string
+                  maxLength: 16
+                  description: >-
+                    Active UI locale ("en" or "tr", issue 543). The resolved locale is sent, never
+                    "auto"; an omitted, blank or unsupported value falls back to English and the
+                    response reports the locale that was actually used.
       responses:
         "200":
           description: Copilot response envelope.
@@ -4542,6 +4563,13 @@ paths:
                   description: SHA-256 of the proposed payload returned by the first call.
                 idempotency_key:
                   type: string
+                locale:
+                  type: string
+                  maxLength: 16
+                  description: >-
+                    Active UI locale ("en" or "tr", issue 543). The resolved locale is sent, never
+                    "auto"; an omitted, blank or unsupported value falls back to English and the
+                    response reports the locale that was actually used.
       responses:
         "200":
           description: Copilot response envelope.
@@ -4578,6 +4606,13 @@ paths:
                   type: integer
                   minimum: 1
                   maximum: 50
+                locale:
+                  type: string
+                  maxLength: 16
+                  description: >-
+                    Active UI locale ("en" or "tr", issue 543). The resolved locale is sent, never
+                    "auto"; an omitted, blank or unsupported value falls back to English and the
+                    response reports the locale that was actually used.
       responses:
         "200":
           description: Copilot response envelope.
@@ -4598,8 +4633,19 @@ paths:
     get:
       operationId: copilotPrompts
       summary: List versioned Copilot prompts
-      description: Returns the source-controlled prompt keys and their active version.
+      description: >-
+        Returns the source-controlled prompt keys with the path and SHA-256 of the file that would
+        answer in the requested locale (`?locale=tr`). An unsupported or blank locale falls back to
+        English and each descriptor carries `fallbackReason` so a caller can tell a fallback from a
+        request that asked for English.
       tags: [Copilot]
+      parameters:
+        - name: locale
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 16
       responses:
         "200":
           description: Prompt descriptors.
@@ -6627,6 +6673,9 @@ components:
           example: v1
         correlation_id:
           type: string
+        locale:
+          type: string
+          description: Locale the answer was produced in (issue 543).
         idempotency_key:
           type: string
           nullable: true
@@ -6745,6 +6794,7 @@ components:
             - prompt_key
             - prompt_version
             - prompt_hash
+            - locale
             - model
             - model_tier
             - routing_reason
@@ -6819,6 +6869,9 @@ components:
               type: array
               items:
                 type: string
+            locale:
+              type: string
+              description: Effective prompt locale recorded for this turn (issue 543).
           nullable: true
     ReplayReport:
       type: object

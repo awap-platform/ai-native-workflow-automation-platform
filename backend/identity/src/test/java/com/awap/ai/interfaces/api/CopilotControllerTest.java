@@ -108,11 +108,25 @@ class CopilotControllerTest {
   @Test
   void tasksAndPromptsUseGetSemantics() {
     assertThat(controller.tasks().getBody()).isEqualTo(response);
-    assertThat(controller.prompts().getBody()).isEqualTo(response);
+    assertThat(controller.prompts(null).getBody()).isEqualTo(response);
     assertThat(controller.metrics().getBody()).isEqualTo(response);
     verify(client).forward("/api/v1/copilot/tasks", null);
     verify(client).forward("/api/v1/copilot/prompts", null);
     verify(client).forward("/api/v1/copilot/metrics", null);
+  }
+
+  @Test
+  void promptsForwardsTheLocaleWithoutRewritingIt() throws Exception {
+    assertThat(controller.prompts("tr").getBody()).isEqualTo(response);
+    verify(client).forward("/api/v1/copilot/prompts?locale=tr", null);
+
+    // A blank locale is the default request: no query string, so the AI layer applies its default.
+    assertThat(controller.prompts("  ").getBody()).isEqualTo(response);
+    verify(client).forward("/api/v1/copilot/prompts", null);
+
+    // The value is encoded, never interpolated: a hostile locale cannot add a query parameter.
+    controller.prompts("tr&admin=true");
+    verify(client).forward("/api/v1/copilot/prompts?locale=tr%26admin%3Dtrue", null);
   }
 
   @Test

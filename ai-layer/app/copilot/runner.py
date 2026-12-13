@@ -18,6 +18,7 @@ import threading
 from app.copilot.agent import CopilotAgent
 from app.copilot.jobs import JobStatus, JobStore
 from app.copilot.metrics import CopilotMetrics
+from app.copilot.prompts import set_request_locale
 
 
 async def run_async_job(
@@ -37,6 +38,11 @@ async def run_async_job(
         return
     if running.queue_wait_ms is not None:
         job_metrics.observe("copilot.job.queue.wait", running.queue_wait_ms)
+    # The job runs on the runner's own event loop, so the request context that the HTTP handler
+    # bound is gone. Bind the locale persisted with the job and always reset it: the loop is shared
+    # by sequential jobs, and a leaked locale would answer the next job in the wrong language
+    # (issue 543).
+    set_request_locale(running.locale)
     try:
         result = await agent.run(running.request, running.security)
     except asyncio.CancelledError:
@@ -46,6 +52,8 @@ async def run_async_job(
         store.mark_failed(job_id, f"{type(ex).__name__}: {ex}")
         job_metrics.increment("copilot.job.failed")
         return
+    finally:
+        set_request_locale(None)
     finished = store.mark_succeeded(job_id, result)
     if finished is not None and finished.status is JobStatus.SUCCEEDED:
         job_metrics.increment("copilot.job.succeeded")

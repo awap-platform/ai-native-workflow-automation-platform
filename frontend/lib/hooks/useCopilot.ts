@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
 
 import {
   appendCopilotTurn,
@@ -11,7 +10,6 @@ import {
   createCopilotSession,
   fetchCopilotSession,
   listCopilotSessions,
-  copilotKnowledgeSearch,
   type CopilotApprovalPayload,
   type CopilotBudgetDto,
   type CopilotChatPayload,
@@ -39,36 +37,19 @@ import {
   approvalConfirmationRequest,
   chatConfirmationRequest,
 } from "../copilotConfirmation";
+import { approvalRequest, chatRequest } from "../copilotRequests";
 import { mergeSessions, toLocalSession } from "../copilotServerSync";
 import { readCopilotStream } from "../copilotStream";
 import { newIdempotencyKey } from "../copilotIdempotency";
-import { queryKeys } from "../queryKeys";
 import { useActiveTenant } from "./useActiveTenant";
-
-/** Sends one copilot turn. Mutations are never retried (an action must not run twice). */
-export function useCopilotChat() {
-  return useMutation<CopilotResponseDto, Error, CopilotChatPayload>({
-    mutationKey: queryKeys.copilot.chat(),
-    mutationFn: (payload) => copilotChat(payload),
-  });
-}
+import { useI18n } from "../locale";
 
 export { useCopilotTaskDecision } from "./useCopilotTaskDecision";
-
-/** Two-step approval: call once to propose, then again with the proposal id/hash and confirm. */
-export function useCopilotApproval() {
-  return useMutation<CopilotResponseDto, Error, CopilotApprovalPayload>({
-    mutationKey: queryKeys.copilot.approval(),
-    mutationFn: (payload) => copilotApprovalAssistance(payload),
-  });
-}
-
-export function useCopilotKnowledgeSearch() {
-  return useMutation<CopilotResponseDto, Error, string>({
-    mutationKey: queryKeys.copilot.knowledge(),
-    mutationFn: copilotKnowledgeSearch,
-  });
-}
+export {
+  useCopilotApproval,
+  useCopilotChat,
+  useCopilotKnowledgeSearch,
+} from "./useCopilotMutations";
 
 export interface ApprovalDraft {
   workflowInstanceId: string;
@@ -161,6 +142,7 @@ export function useCopilotConversation(
   options: UseCopilotConversationOptions = {},
 ): UseCopilotConversationResult {
   const activeTenant = useActiveTenant();
+  const { locale } = useI18n(); // Active UI locale, sent with every request (issue 543).
   const tenantId = options.tenantId !== undefined ? options.tenantId : activeTenant;
   const userId = options.userId ?? null;
   const revealIntervalMs = options.revealIntervalMs ?? 18;
@@ -581,14 +563,14 @@ export function useCopilotConversation(
         const withUser = appendTurn(session, userTurn);
         return appendTurn(withUser, assistantTurn);
       });
-      const request: CopilotChatPayload = {
+      const request: CopilotChatPayload = chatRequest({
         message: message.trim(),
-        idempotency_key: requestId,
-        confirm_high_risk: false,
-      };
+        idempotencyKey: requestId,
+        locale,
+      });
       await execute(request, sessionId, assistantTurn.id, requestId);
     },
-    [ensureSession, execute, updateSession],
+    [ensureSession, execute, locale, updateSession],
   );
 
   const retry = useCallback(async () => {
@@ -650,16 +632,14 @@ export function useCopilotConversation(
         const withUser = appendTurn(session, userTurn);
         return appendTurn(withUser, assistantTurn);
       });
-      const description = draft.description?.trim();
-      const assigneeId = draft.assigneeId?.trim();
-      const request: CopilotApprovalPayload = {
-        workflow_instance_id: draft.workflowInstanceId.trim(),
+      const request: CopilotApprovalPayload = approvalRequest({
+        workflowInstanceId: draft.workflowInstanceId,
         title: trimmedTitle,
-        confirm: false,
-        idempotency_key: requestId,
-        ...(description ? { description } : {}),
-        ...(assigneeId ? { assignee_id: assigneeId } : {}),
-      };
+        idempotencyKey: requestId,
+        description: draft.description,
+        assigneeId: draft.assigneeId,
+        locale,
+      });
       setStatus("sending");
       setError(null);
       const started = performance.now();
@@ -704,7 +684,7 @@ export function useCopilotConversation(
         }
       }
     },
-    [ensureSession, finishResponse, updateTurn, updateSession],
+    [ensureSession, finishResponse, locale, updateTurn, updateSession],
   );
 
   const approvePending = useCallback(async () => {

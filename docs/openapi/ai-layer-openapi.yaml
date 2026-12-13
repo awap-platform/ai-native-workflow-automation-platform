@@ -252,7 +252,18 @@ paths:
   /api/v1/copilot/prompts:
     get:
       operationId: copilotPrompts
-      summary: List versioned prompts
+      summary: List versioned prompts for a locale
+      description: >-
+        Reports the prompt file, path and SHA-256 that would answer in `?locale=`. A blank or
+        unsupported locale falls back to English and `fallbackReason` says why, so the audit hash
+        and the registry agree on the exact localized file (issue 543).
+      parameters:
+        - name: locale
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 16
       responses:
         "200":
           description: Prompt descriptors.
@@ -261,7 +272,7 @@ paths:
               schema:
                 type: array
                 items:
-                  type: object
+                  $ref: "#/components/schemas/PromptDescriptor"
   /api/v1/copilot/metrics:
     get:
       operationId: copilotMetrics
@@ -322,6 +333,10 @@ components:
         prompt_hash:
           type: string
           nullable: true
+        locale:
+          type: string
+          nullable: true
+          description: Locale requested when the job was submitted; the runner answers in it.
         queue_wait_ms:
           type: number
           nullable: true
@@ -329,6 +344,24 @@ components:
           type: number
         updated_at:
           type: number
+    PromptDescriptor:
+      type: object
+      required: [key, version, path, sha256, locale]
+      properties:
+        key:
+          type: string
+        version:
+          type: string
+        path:
+          type: string
+        sha256:
+          type: string
+        locale:
+          type: string
+        fallback_reason:
+          type: string
+          nullable: true
+          enum: [missing, unsupported, null]
     CopilotResponse:
       type: object
       required:
@@ -372,6 +405,9 @@ components:
           type: string
         correlation_id:
           type: string
+        locale:
+          type: string
+          description: Effective prompt locale of this answer.
         idempotency_key:
           type: string
           nullable: true

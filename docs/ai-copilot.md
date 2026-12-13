@@ -461,6 +461,46 @@ flag alone. Tests: `ai-layer/tests/test_copilot_high_risk_proposals.py`,
 `backend/identity/src/test/java/com/awap/ai/infrastructure/GrpcCopilotTransportTest.java`,
 `frontend/lib/hooks/__tests__/useCopilot.test.tsx` and `frontend/e2e/copilot-journey.spec.ts`.
 
+## Prompt locale propagation (issue #543)
+
+#433 made every prompt load locale-aware, but the locale stopped at the request boundary: sync chat
+answers in Turkish while the async job that started from the same click answered in English, and
+the audit hash named the English file either way.
+
+The locale is now part of the request contract and travels the whole path:
+
+| Hop | What carries it |
+|---|---|
+| SPA | `locale` on every Copilot body (`chat`, `chat/stream`, approvals, task decisions, knowledge search). The *resolved* locale is sent (`en`/`tr`), never `auto` — the server has no browser preference to resolve. |
+| Java gateway | Forwards the body unchanged; `/api/v1/copilot/prompts?locale=` is passed through URL-encoded, so a hostile value cannot add a query parameter. |
+| AI layer, sync | `set_request_locale(body.locale)` before `agent.run`. |
+| AI layer, async | The job's request body (already persisted with the job in both the in-process and Redis stores) is the source of truth; `run_async_job` binds it with `set_request_locale(job.locale)` and resets it in `finally`, so sequential jobs on the shared runner loop cannot bleed one user's language into the next. |
+| Prompt registry | `GET /prompts?locale=tr` reports the Turkish file: `path` (`app/prompts/chat-v1.tr.md`), its SHA-256 and `locale`. |
+| Audit / response | `locale` on the audit record and the response envelope, so the hash, the file and the language of the answer agree. |
+
+Fallbacks are explicit and counted, never silent:
+
+| Input | Result | `fallback_reason` / metric |
+|---|---|---|
+| `locale=tr` | Turkish prompt | — |
+| no `locale` (older client) | English | `null` (a default, not a fallback), no metric |
+| `locale=""` / whitespace | English | `missing`, `awap_ai_prompt_locale_fallback_total{reason="missing"}` |
+| `locale=de` (unsupported) | English | `unsupported`, `…{reason="unsupported"}` |
+
+A locale only selects a prompt file: permissions, tenant scope and the proposal gate are unchanged,
+so spoofing a locale cannot bypass a control. The response cache key already contains the resolved
+locale, so a cached English answer can never satisfy a Turkish request.
+
+Operationally: watch `awap_ai_prompt_locale_fallback_total` — a rising `unsupported` rate means an
+old SPA build is sending a locale the registry does not know, and a rising `missing` rate means a
+client is sending an empty string instead of omitting the field.
+
+Tests: `ai-layer/tests/test_prompt_locale.py` (job answers with the Turkish hash, sequential jobs do
+not bleed, unknown/blank/missing locales, registry paths and fallback reasons),
+`frontend/lib/__tests__/copilotRequests.test.tsx`,
+`frontend/lib/hooks/__tests__/useCopilot.test.tsx` and
+`backend/identity/src/test/java/com/awap/ai/interfaces/api/CopilotControllerTest.java`.
+
 ## End-to-end idempotency (issue #283)
 
 - The Copilot UI generates one key per submitted intent, reuses it for retries of the same text,

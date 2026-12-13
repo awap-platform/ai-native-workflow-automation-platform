@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 
 import * as api from "../../api";
 import type { CopilotResponseDto } from "../../api";
+import { LocaleProvider } from "../../locale";
 import { useCopilotConversation } from "../useCopilot";
 
 jest.mock("../../api", () => {
@@ -87,6 +88,7 @@ function response(overrides: Partial<CopilotResponseDto> = {}): CopilotResponseD
       prompt_key: "knowledge_search",
       prompt_version: "v1",
       prompt_hash: "a".repeat(64),
+      locale: "en",
       model: "gpt-4o-mini",
       model_tier: "standard",
       routing_reason: "moderate complexity",
@@ -180,12 +182,27 @@ describe("useCopilotConversation", () => {
     expect(chat).toHaveBeenCalledTimes(1);
     const payload = chat.mock.calls[0]![0];
     expect(payload.idempotency_key).toBeTruthy();
+    // The active UI locale travels with the request (issue 543); the default provider is English.
+    expect(payload.locale).toBe("en");
     expect(result.current.turns).toHaveLength(2);
     const assistant = result.current.turns[1]!;
     expect(assistant.response?.citations).toHaveLength(1);
     expect(assistant.status).toBe("complete");
     expect(result.current.firstTokenMs).not.toBeNull();
     expect(result.current.firstTokenMs!).toBeLessThan(2_000);
+  });
+
+  it("sends the Turkish locale when the user reads the UI in Turkish", async () => {
+    chat.mockResolvedValue(response());
+    const { result } = renderHook(() => useCopilotConversation(options()), {
+      wrapper: ({ children }) => <LocaleProvider initialLocale="tr">{children}</LocaleProvider>,
+    });
+
+    await act(async () => {
+      await result.current.send("izin politikasını bul");
+    });
+
+    expect(chat.mock.calls[0]![0].locale).toBe("tr");
   });
 
   it("retries a timeout once with the same idempotency key", async () => {

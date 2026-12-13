@@ -76,6 +76,7 @@ function response(overrides: Partial<CopilotResponseDto> = {}): CopilotResponseD
       prompt_key: "knowledge_search",
       prompt_version: "v1",
       prompt_hash: "a".repeat(64),
+      locale: "en",
       model: "gpt-4o-mini",
       model_tier: "standard",
       routing_reason: "moderate complexity",

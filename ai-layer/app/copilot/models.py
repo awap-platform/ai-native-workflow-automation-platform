@@ -134,6 +134,9 @@ class CopilotAudit(BaseModel):
     prompt_key: str = ""
     prompt_version: str = ""
     prompt_hash: str = ""
+    # Effective prompt locale of this turn (issue 543). A localized prompt has a different hash, so
+    # the audit must name the locale to identify the exact file that produced the answer.
+    locale: str = ""
     model: str | None = None
     model_tier: str | None = None
     routing_reason: str | None = None
@@ -171,6 +174,8 @@ class CopilotResponse(BaseModel):
     warnings: list[CopilotWarning] = Field(default_factory=list)
     guardrail: GuardrailSummary = Field(default_factory=GuardrailSummary)
     audit: CopilotAudit | None = None
+    # Locale the answer was produced in (issue 543); the SPA can surface a fallback.
+    locale: str = ""
 
 
 class WorkflowDiscoveryRequest(BaseModel):
@@ -224,6 +229,9 @@ class PromptDescriptor(BaseModel):
     version: str
     path: str
     sha256: str
+    # Locale the descriptor describes, plus why it is not the requested one when it fell back.
+    locale: str = ""
+    fallback_reason: str | None = None
 
 
 class MetricsResponse(BaseModel):
@@ -244,6 +252,9 @@ class JobStatusResponse(StrEnum):
 class CopilotJobResponse(BaseModel):
     id: str
     status: JobStatusResponse
+    # Locale the job will answer in; recorded at submit time so the caller can verify the job
+    # answered in the language it asked for (issue 543).
+    locale: str | None = None
     result: CopilotResponse | None = None
     error: str | None = None
     prompt_version: str

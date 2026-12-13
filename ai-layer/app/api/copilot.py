@@ -5,7 +5,7 @@ from __future__ import annotations
 import hmac
 import os
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import StreamingResponse
 
@@ -309,6 +309,9 @@ async def submit_job(
     A duplicate submission with the same tenant-scoped ``idempotency_key`` returns the original
     job. A full queue is rejected with ``429`` so the caller can retry or use the sync path.
     """
+    # The runner binds the locale again on its own loop; binding here keeps the immediate response
+    # (and the queue-full metric path) consistent with the sync endpoint (issue 543).
+    set_request_locale(body.locale)
     store = get_job_store(request)
     try:
         job = store.submit(body, security)
@@ -354,9 +357,16 @@ async def cancel_job(
 
 @router.get("/prompts", response_model=list[PromptDescriptor])
 async def prompts(
+    locale: str | None = Query(default=None, max_length=16),
     _security: SecurityContext = Depends(security_context),
 ) -> list[PromptDescriptor]:
-    return describe_prompts()
+    """The prompt inventory for a locale (issue 543).
+
+    `?locale=tr` reports the Turkish file, path and hash; an unsupported or blank locale falls
+    back to English and every descriptor carries ``fallback_reason``, so the caller can tell the
+    difference between "this is the English prompt" and "Turkish was requested but does not exist".
+    """
+    return describe_prompts(locale)
 
 
 @router.get("/metrics", response_model=MetricsResponse)
