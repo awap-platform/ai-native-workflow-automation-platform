@@ -116,9 +116,11 @@ describe("useCopilotTaskDecision", () => {
     await result.current.mutateAsync({ taskId: "task-1", decision: "approve", comment: "ok" });
 
     await waitFor(() => expect(decide).toHaveBeenCalledTimes(2));
-    expect(decide.mock.calls[0]![2]).toEqual({ comment: "ok" });
+    // The decision carries the active locale so the preview and the confirmation agree (issue 543).
+    expect(decide.mock.calls[0]![2]).toEqual({ comment: "ok", locale: "en" });
     expect(decide.mock.calls[1]![2]).toEqual({
       comment: "ok",
+      locale: "en",
       confirm: true,
       proposalId: "proposal-9",
       proposalHash: "d".repeat(64),
@@ -134,7 +136,7 @@ describe("useCopilotTaskDecision", () => {
 
     expect(decide).toHaveBeenCalledTimes(1);
     expect(response.requires_human_approval).toBe(true);
-    expect(decide.mock.calls[0]![2]).toEqual({ comment: undefined });
+    expect(decide.mock.calls[0]![2]).toEqual({ comment: undefined, locale: "en" });
   });
 
   it("documents the expired-proposal copy the UI shows", () => {

@@ -63,6 +63,7 @@ export function copilotTaskDecision(
     proposalId?: string | undefined;
     proposalHash?: string | undefined;
     idempotencyKey?: string | undefined;
+    locale?: string | undefined;
   } = {},
 ): Promise<CopilotResponseDto> {
   return authPostWithHeaders<CopilotResponseDto>(
@@ -73,13 +74,21 @@ export function copilotTaskDecision(
       confirm_high_risk: options.confirm ?? false,
       proposal_id: options.proposalId,
       proposal_hash: options.proposalHash,
+      ...(options.locale ? { locale: options.locale } : {}),
     },
     idempotencyHeader(options.idempotencyKey),
   );
 }
 
-export function copilotKnowledgeSearch(query: string): Promise<CopilotResponseDto> {
-  return authPost<CopilotResponseDto>("/api/v1/copilot/knowledge/search", { query, limit: 10 });
+export function copilotKnowledgeSearch(
+  query: string,
+  locale?: string,
+): Promise<CopilotResponseDto> {
+  return authPost<CopilotResponseDto>("/api/v1/copilot/knowledge/search", {
+    query,
+    limit: 10,
+    ...(locale ? { locale } : {}),
+  });
 }
 
 /* ------------------------------------------------------- phase 8 admin */

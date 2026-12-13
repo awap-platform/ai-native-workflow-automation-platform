@@ -6,6 +6,8 @@ import com.awap.common.api.ErrorCode;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
@@ -156,9 +159,18 @@ public class CopilotController {
                 JsonNodeFactory.instance.objectNode()));
   }
 
+  /**
+   * Prompt registry for a locale (issue 543). The locale is forwarded verbatim; the AI layer owns
+   * the allowlist and reports a documented fallback instead of failing the request.
+   */
   @GetMapping(value = "/prompts", produces = MediaType.APPLICATION_JSON_VALUE)
-  public ResponseEntity<JsonNode> prompts() {
-    return ResponseEntity.ok(client().forward("/api/v1/copilot/prompts", null));
+  public ResponseEntity<JsonNode> prompts(
+      @RequestParam(value = "locale", required = false) String locale) {
+    String path = "/api/v1/copilot/prompts";
+    if (locale != null && !locale.isBlank()) {
+      path = path + "?locale=" + URLEncoder.encode(locale, StandardCharsets.UTF_8);
+    }
+    return ResponseEntity.ok(client().forward(path, null));
   }
 
   @GetMapping(value = "/metrics", produces = MediaType.APPLICATION_JSON_VALUE)

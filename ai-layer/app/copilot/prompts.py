@@ -106,6 +106,25 @@ def prompt_file(key: str, locale: str) -> str:
     return f"{base[: -len('.md')]}.{locale}.md"
 
 
+def _prompt_files() -> dict[tuple[str, str], Path]:
+    """Every prompt file that exists on disk, keyed by ``(key, locale)``.
+
+    Built once at import so a request value can never become a path: an unsupported locale simply
+    has no entry and falls back, which is also what keeps this out of reach for path injection. A
+    translation must ship with the code, which is already the rule for immutable prompt versions.
+    """
+    files: dict[tuple[str, str], Path] = {}
+    for key in PROMPTS:
+        for locale in LOCALES:
+            candidate = PROMPT_DIR / prompt_file(key, locale)
+            if candidate.is_file():
+                files[(key, locale)] = candidate
+    return files
+
+
+PROMPT_FILES = _prompt_files()
+
+
 def load_prompt(key: str, locale: str | None = None) -> str:
     """Load a prompt by key and locale; an unknown key or missing English file fails closed.
 
@@ -117,12 +136,14 @@ def load_prompt(key: str, locale: str | None = None) -> str:
     resolved, reason = normalize_locale(locale)
     if reason is not None:
         prometheus_metrics.PROMPT_LOCALE_FALLBACK.labels(reason=reason).inc()
-    path = PROMPT_DIR / prompt_file(key, resolved)
-    if not path.is_file():
+    path = PROMPT_FILES.get((key, resolved))
+    if path is None:
         if resolved == DEFAULT_LOCALE:
             raise FileNotFoundError(f"Prompt file is missing: {PROMPTS[key]}")
         prometheus_metrics.PROMPT_LOCALE_FALLBACK.labels(reason="missing").inc()
-        path = PROMPT_DIR / PROMPTS[key]
+        path = PROMPT_FILES.get((key, DEFAULT_LOCALE))
+        if path is None:
+            raise FileNotFoundError(f"Prompt file is missing: {PROMPTS[key]}")
     return INSTRUCTION_HIERARCHY + path.read_text(encoding="utf-8")
 
 
@@ -157,20 +178,22 @@ def prompt_key_for_action(action: str) -> str:
 
 
 def describe_prompts(locale: str | None = None) -> list[PromptDescriptor]:
-    resolved, _ = normalize_locale(locale)
+    """The prompt inventory for a locale: the localized path and hash, or the fallback and why."""
+    resolved, reason = normalize_locale(locale)
     descriptors = []
     for key in sorted(PROMPTS):
-        name = prompt_file(key, resolved)
-        path = PROMPT_DIR / name
-        if not path.is_file():
-            name = PROMPTS[key]
-            path = PROMPT_DIR / name
+        path = PROMPT_FILES.get((key, resolved))
+        if path is None:
+            # A locale without a translated file describes the English file it falls back to.
+            path = PROMPT_FILES.get((key, DEFAULT_LOCALE), PROMPT_DIR / PROMPTS[key])
         descriptors.append(
             PromptDescriptor(
                 key=key,
                 version=PROMPT_VERSION,
-                path=f"app/prompts/{name}",
+                path=f"app/prompts/{path.name}",
                 sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+                locale=resolved,
+                fallback_reason=reason,
             )
         )
     return descriptors

@@ -47,6 +47,7 @@ from app.copilot.models import (
 )
 from app.copilot.prompts import (
     PROMPT_VERSION,
+    normalize_locale,
     prompt_for_action,
     prompt_hash,
     prompt_key_for_action,
@@ -242,6 +243,9 @@ class CopilotAgent(ActionHandlers):
             unavailable=bool(guardrail_fields.get("guardrailUnavailable") or False),
         )
         budget = self._budget_usage(security, route, final.get("llm_usage"))
+        # The locale the prompts were actually loaded in (issue 543): the request value when it is
+        # supported, otherwise the default. Recorded so the audit names the exact localized file.
+        effective_locale, _ = normalize_locale(request.locale)
         derived_request_id = (
             f"{security.tenant_id}:{final.get('prompt_hash', '')}:"
             f"{final.get('action', CopilotAction.CHAT).value}"
@@ -260,6 +264,7 @@ class CopilotAgent(ActionHandlers):
             prompt_key=final.get("prompt_key", "chat"),
             prompt_version=PROMPT_VERSION,
             prompt_hash=final.get("prompt_hash", prompt_hash("chat")),
+            locale=effective_locale,
             model=route.get("model"),
             model_tier=route.get("tier"),
             routing_reason=route.get("routingReason"),
@@ -283,6 +288,7 @@ class CopilotAgent(ActionHandlers):
             prompt_key=final.get("prompt_key", "chat"),
             prompt_version=PROMPT_VERSION,
             prompt_hash=final.get("prompt_hash", prompt_hash("chat")),
+            locale=effective_locale,
             correlation_id=security.correlation_id,
             idempotency_key=request.idempotency_key,
             provider=final.get("provider"),
