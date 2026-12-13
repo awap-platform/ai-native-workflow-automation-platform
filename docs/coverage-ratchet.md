@@ -191,6 +191,7 @@ when a marker disappears from **both** workflows.
 | Gate ownership + feedback-time budget | nightly and `workflow_dispatch` | `nightly.yml` → Gate ownership |
 | Frontend lint, types, jest, Playwright E2E | every PR and push | `ci.yml` → Frontend / End-to-end |
 | Playwright `@negative` suite on Chromium, Firefox and WebKit | nightly 02:00 UTC and `workflow_dispatch` | `nightly.yml` → E2E @negative (matrix) |
+| Knowledge `embedding` → `lexical_vector` migration on the real OpenSearch | every PR and push | `ci.yml` → End-to-end (E2E) |
 | OpenAPI lint, controller coverage, breaking-change gate | every PR and push | `ci.yml` → OpenAPI |
 | Secrets, dependencies, containers | every PR and push | `ci.yml` → Gitleaks / OWASP / Trivy |
 
