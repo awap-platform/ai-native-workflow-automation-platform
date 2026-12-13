@@ -156,7 +156,7 @@ preservation.
 | Timeout | mandatory `awap.script.timeout-ms` (default 10 000 ms) enforced through a virtual-thread future; timeout → `408` + `TIMEOUT` audit |
 | Cooperative cancellation | the parser checks the worker's interrupt flag in every precedence level and loop, so `Future.cancel(true)` actually stops a recursive-descent evaluation instead of letting it burn CPU |
 | Bounded concurrency | `awap.script.max-concurrent` (default 32) permits; an evaluation beyond the limit is rejected with `503` / `AWAP-COMMON-0008` (transient capacity, not a client error) |
-| Leak observability | a worker that still finishes after its timeout already fired increments `awap_script_abandoned_total`, alerting on any increase in 10 minutes |
+| Leak observability | **abandoned** means a worker that outlived its timeout *and* ignored the interrupt. Only that worker increments `awap_script_abandoned_total`; a worker that stops cooperatively is an ordinary timeout counted by `awap_script_evaluations_total{outcome="timeout"}`. The critical `AwapScriptAbandoned` alert fires on any increase in 10 minutes, so it means a real thread/CPU leak instead of normal timeout noise (issue 538) |
 | Size limits | script ≤ 4 000 chars, context ≤ 32 KiB (`awap.script.max-context-chars`), output ≤ 8 192 chars (`awap.script.max-output-chars`) |
 | Secrets | the script only receives the node's `ctx` JSON; environment variables and Spring beans are unreachable |
 | Feature flag | `SCRIPT_NODE_ENABLED=false` by default; the node fails closed when the sandbox bean is absent |

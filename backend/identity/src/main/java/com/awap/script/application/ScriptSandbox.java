@@ -9,14 +9,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -39,10 +35,8 @@ public class ScriptSandbox {
 
   private static final Set<String> FUNCTIONS = Set.of("len", "upper", "lower", "coalesce", "abs");
 
-  private final long timeoutMs;
+  private final ScriptSandboxRunner runner;
   private final int maxOutputChars;
-  private final ExecutorService executor;
-  private final long testDelayMs;
   private final Semaphore permits;
   private final MeterRegistry meterRegistry;
   private final Timer durationTimer;
@@ -57,6 +51,7 @@ public class ScriptSandbox {
         timeoutMs,
         maxOutputChars,
         Executors.newVirtualThreadPerTaskExecutor(),
+        0,
         0,
         maxConcurrent,
         meterRegistry);
@@ -74,7 +69,7 @@ public class ScriptSandbox {
         new SimpleMeterRegistry());
   }
 
-  /** Full constructor: bounded concurrency plus the registry that owns the sandbox metrics. */
+  /** Test seam for cancellation: bounded concurrency plus the metric registry. */
   public ScriptSandbox(
       long timeoutMs,
       int maxOutputChars,
@@ -82,10 +77,27 @@ public class ScriptSandbox {
       long testDelayMs,
       int maxConcurrent,
       MeterRegistry meterRegistry) {
-    this.timeoutMs = Math.max(1, timeoutMs);
+    this(timeoutMs, maxOutputChars, executor, testDelayMs, 0, maxConcurrent, meterRegistry);
+  }
+
+  /**
+   * Full constructor.
+   *
+   * @param testIgnoreInterruptMs test-only seam: the worker busy-loops for this long and swallows
+   *     interrupts, so a non-cooperative script can be simulated deterministically
+   */
+  public ScriptSandbox(
+      long timeoutMs,
+      int maxOutputChars,
+      ExecutorService executor,
+      long testDelayMs,
+      long testIgnoreInterruptMs,
+      int maxConcurrent,
+      MeterRegistry meterRegistry) {
+    this.runner =
+        new ScriptSandboxRunner(
+            executor, timeoutMs, testDelayMs, testIgnoreInterruptMs, meterRegistry);
     this.maxOutputChars = Math.max(1, maxOutputChars);
-    this.executor = executor;
-    this.testDelayMs = Math.max(0, testDelayMs);
     this.permits = new Semaphore(Math.max(1, maxConcurrent));
     this.meterRegistry = meterRegistry;
     // Percentile buckets make the p95 alert (`awap_script_duration_seconds_bucket`) usable.
@@ -143,57 +155,20 @@ public class ScriptSandbox {
       throw new ScriptSandboxException("Script exceeds " + MAX_SCRIPT_CHARS + " characters.");
     }
     validateContext(context);
-    AtomicBoolean timedOut = new AtomicBoolean();
-    Future<Object> future =
-        executor.submit(
-            () -> {
-              try {
-                if (testDelayMs > 0) {
-                  Thread.sleep(testDelayMs);
-                }
-                return new Parser(script, context == null ? Map.of() : context).parse();
-              } finally {
-                // The worker finished after the caller had already given up: it ignored the
-                // interrupt, so it is a leak and must be visible (issue 430).
-                if (timedOut.get()) {
-                  meterRegistry.counter("awap.script.abandoned").increment();
-                }
-              }
-            });
-    try {
-      Object value = future.get(timeoutMs, TimeUnit.MILLISECONDS);
-      if (!(value == null
-          || value instanceof String
-          || value instanceof Number
-          || value instanceof Boolean)) {
-        throw new ScriptSandboxException(
-            "Script result must be a JSON primitive, not " + value.getClass().getName() + ".");
-      }
-      String rendered = String.valueOf(value);
-      if (rendered.length() > maxOutputChars) {
-        throw new ScriptSandboxException(
-            "Script output exceeds " + maxOutputChars + " characters.");
-      }
-      return new Result(value, rendered);
-    } catch (TimeoutException ex) {
-      timedOut.set(true);
-      future.cancel(true);
+    Object value =
+        runner.call(() -> new Parser(script, context == null ? Map.of() : context).parse());
+    if (!(value == null
+        || value instanceof String
+        || value instanceof Number
+        || value instanceof Boolean)) {
       throw new ScriptSandboxException(
-          "Script timed out after " + timeoutMs + "ms.", ScriptSandboxException.Kind.TIMEOUT);
-    } catch (InterruptedException ex) {
-      timedOut.set(true);
-      future.cancel(true);
-      Thread.currentThread().interrupt();
-      throw new ScriptSandboxException(
-          "Script execution was interrupted.", ScriptSandboxException.Kind.INTERRUPTED);
-    } catch (ExecutionException ex) {
-      if (ex.getCause() instanceof ScriptSandboxException sandbox) {
-        throw sandbox;
-      }
-      throw new ScriptSandboxException(
-          "Script failed: "
-              + (ex.getCause() == null ? ex.getMessage() : ex.getCause().getMessage()));
+          "Script result must be a JSON primitive, not " + value.getClass().getName() + ".");
     }
+    String rendered = String.valueOf(value);
+    if (rendered.length() > maxOutputChars) {
+      throw new ScriptSandboxException("Script output exceeds " + maxOutputChars + " characters.");
+    }
+    return new Result(value, rendered);
   }
 
   /**

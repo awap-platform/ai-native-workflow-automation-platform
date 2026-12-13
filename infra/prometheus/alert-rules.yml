@@ -630,16 +630,18 @@ groups:
 
   - name: awap-script
     rules:
-      # A script that finishes after its timeout already fired ignored the interrupt. With the
-      # cooperative interrupt checks in place this should stay at zero; any increase is a leak.
+      # A script counts as abandoned only when it outlived its timeout *and* ignored the interrupt
+      # (issue 538). A worker that stops cooperatively is an ordinary timeout and is already visible
+      # through awap_script_evaluations_total{outcome="timeout"}; counting those here made the
+      # critical alert fire on expected behaviour. Any increase now means a real thread/CPU leak.
       - alert: AwapScriptAbandoned
         expr: increase(awap_script_abandoned_total[10m]) > 0
         for: 0m
         labels:
           severity: critical
         annotations:
-          summary: "Script sandbox abandoned a timed-out evaluation"
-          description: "{{ $value }} script evaluation(s) kept running after the timeout; the parser is not observing interrupts."
+          summary: "Script sandbox abandoned a worker that ignored its interrupt"
+          description: "{{ $value }} script evaluation(s) outlived the timeout and ignored the interrupt; the parser or the script is not observing cancellation."
           runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o31--node-timeouts"
 
       - alert: AwapScriptDurationSlow
