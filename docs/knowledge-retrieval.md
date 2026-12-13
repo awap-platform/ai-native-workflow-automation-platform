@@ -123,25 +123,86 @@ same change.
 
 ## Reindex and rollback
 
-`scripts/knowledge-reindex.mjs` implements blue/green reindexing:
+`scripts/knowledge-reindex.mjs` implements blue/green reindexing and is the only supported way to
+change this mapping:
 
-1. `PUT /<new-index>` (matches `awap-knowledge*`, so the template applies).
-2. `POST /_reindex?wait_for_completion=true&refresh=true` from the live alias.
-3. Only after a zero-failure response, `POST /_aliases` removes the alias from the old index and
-   adds it to the new one in one atomic action.
+1. `PUT /<new-index>` (matches `awap-knowledge*`, so the template applies the new mapping).
+2. `POST /_reindex?wait_for_completion=true&refresh=true` from the live alias, with the rename script
+   below when the vector field changed name.
+3. Only after a zero-failure response, one atomic `POST /_aliases` that removes the alias from the
+   **concrete** indices behind it and adds it to the new index.
 
-If creation or reindex fails, the old alias is untouched. Run:
+Two details matter in a real cluster (both were found by running the migration against OpenSearch,
+issue 542):
+
+- **`remove` needs a concrete index.** Sending the alias name to `_aliases` is a `400`; the script
+  resolves `GET /_cat/aliases/<alias>` first and removes every index it finds.
+- **`dynamic: strict` rejects the old field name.** The new template has no `embedding` property, so
+  a plain copy fails every document. Pass
+  `--rename-field embedding:lexical_vector`, which adds a Painless script that moves
+  `ctx._source.embedding` to `ctx._source.lexical_vector` (same dimension, so the vector survives
+  byte for byte).
+
+If creation or reindex fails, the old alias is untouched.
 
 ```bash
-node scripts/knowledge-reindex.mjs \
-  --endpoint http://localhost:9200 \
-  --source awap-knowledge-2026-01 \
-  --target awap-knowledge-2026-02
+# 1. See exactly what would happen. Sends no request.
+node scripts/knowledge-reindex.mjs --endpoint http://localhost:9200 \
+  --source awap-knowledge --target awap-knowledge-2026-12 --alias awap-knowledge \
+  --rename-field embedding:lexical_vector --dry-run
+
+# 2. Run it and keep the evidence document.
+node scripts/knowledge-reindex.mjs --endpoint https://opensearch.internal:9200 \
+  --source awap-knowledge --target awap-knowledge-2026-12 --alias awap-knowledge \
+  --rename-field embedding:lexical_vector --evidence knowledge-migration-2026-12.json
 ```
 
-Rollback is the same alias switch in reverse (or re-run with the previous index as `--target`).
-Unit tests in `scripts/test/knowledge-reindex.test.mjs` assert the request order, payloads and that
-a failed reindex never calls the alias switch.
+Safety rails:
+
+- `--dry-run` prints the ordered request plan (create, reindex + script, alias swap) and mutates
+  nothing.
+- Only local endpoints (`localhost`, `127.0.0.1`, `::1`, `opensearch`, `awap-opensearch`) may be
+  mutated without `--allow-remote`; anything else is refused so a mistyped `--endpoint` cannot hit
+  production.
+- `--evidence <file>` writes the proof: alias, previous and target index, the alias targets read
+  back from the cluster, the document count, the mapping field list (so `lexical_vector` is present
+  and `embedding` is gone) and the failure count.
+
+Rollback is the same alias switch in reverse: point the alias at the previous index (kept read-only
+for the window). Lexical search keeps working there; the vector branch is off until the next
+migration, which is why the window is short.
+
+### Recorded evidence
+
+The migration now runs against a real cluster in CI: the `End-to-End Tests` job points
+`scripts/test/knowledge-reindex.integration.test.mjs` at the Compose OpenSearch
+(`OPENSEARCH_URL=http://localhost:9200`) and uploads the evidence artifact. That suite creates a
+legacy index with `embedding`, indexes documents, runs the same script an operator runs, then reads
+the cluster back: alias target, document count, mapping fields, a kNN query on `lexical_vector`, a
+failing reindex that must leave the alias untouched, and a rollback.
+
+Recorded run — local OpenSearch 2.19.8 container, 2026-12-13, three documents:
+
+```json
+{
+  "alias": "awap-knowledge-mig2026",
+  "previousIndex": "awap-knowledge-mig2026",
+  "targetIndex": "awap-knowledge-mig2026-new",
+  "aliasTargets": ["awap-knowledge-mig2026-new"],
+  "documentCount": 3,
+  "fields": [
+    "chunkIndex", "content", "fileId", "format", "lexical_vector", "tenantId",
+    "title", "vectorizerId", "vectorizerVersion", "version"
+  ],
+  "failures": 0
+}
+```
+
+`knn(lexical_vector, k=3)` through the alias returned all three documents, and the tenant filter
+inside the kNN query still returned exactly the three tenant-scoped chunks. Tests:
+`scripts/test/knowledge-reindex.test.mjs` (payloads, dry-run, evidence, endpoint guard, failure
+paths) and `scripts/test/knowledge-reindex.integration.test.mjs` (real cluster; skipped without
+`OPENSEARCH_URL`).
 
 ## End-to-end coverage (issue #308)
 

@@ -17,6 +17,8 @@ export const GATES = [
   { id: "mutation-pit", file: null, marker: "org.pitest:pitest-maven:mutationCoverage" },
   { id: "mutation-profiles", file: null, marker: "-Ppit-knowledge" },
   { id: "e2e", file: "ci.yml", marker: "playwright" },
+  // Issue 542: the knowledge mapping migration runs against the real cluster in the e2e job.
+  { id: "knowledge-migration", file: "ci.yml", marker: "knowledge-reindex.integration.test.mjs" },
   // Issue 541: the cross-browser @negative matrix lives in the nightly workflow.
   { id: "e2e-cross-browser", file: "nightly.yml", marker: "E2E_BROWSERS" },
   { id: "openapi-contract", file: "ci.yml", marker: "openapi-breaking-change.mjs" },

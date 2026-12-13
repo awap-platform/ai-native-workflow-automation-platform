@@ -520,6 +520,21 @@ jobs:
           E2E_API_URL: http://localhost:8080
           E2E_SEED_SUFFIX: ${{ github.run_id }}-${{ github.run_attempt }}
         run: pnpm exec playwright test --workers=1
+      - name: Knowledge lexical_vector migration (real OpenSearch)
+        # Issue 542: the mapping migration is executed against the Compose cluster, not described.
+        # The suite is skipped unless OPENSEARCH_URL is set, so the PR frontend job stays fast.
+        env:
+          OPENSEARCH_URL: http://localhost:9200
+          KNOWLEDGE_EVIDENCE_DIR: ${{ github.workspace }}/knowledge-migration-evidence
+        run: node --test scripts/test/knowledge-reindex.integration.test.mjs
+      - name: Upload the knowledge migration evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: knowledge-migration-evidence
+          path: knowledge-migration-evidence
+          retention-days: 14
+          if-no-files-found: warn
       - name: Upload Playwright report
         if: always()
         uses: actions/upload-artifact@v7
