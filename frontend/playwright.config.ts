@@ -1,11 +1,19 @@
 import { defineConfig, devices } from "@playwright/test";
 
+import { browserProjects, type DeviceProfiles } from "./lib/e2eBrowsers";
+
 const externalStack = process.env.E2E_EXTERNAL_STACK === "1";
 // The live product journey (issue #158) needs the Compose backend, seeded tenant and Kafka.
 // Keep it out of the dependency-free PR run unless the stack explicitly enabled it.
 const liveStack = process.env.E2E_LIVE_STACK === "1";
 // Issue #284: the nightly live-provider variant is opt-in; PR CI runs the deterministic journey.
 const liveProvider = process.env.E2E_AI_LIVE_PROVIDER === "1";
+
+const DEVICES: DeviceProfiles = {
+  chromium: devices["Desktop Chrome"],
+  firefox: devices["Desktop Firefox"],
+  webkit: devices["Desktop Safari"],
+};
 
 const testIgnore = [
   ...(liveStack
@@ -46,10 +54,7 @@ export default defineConfig({
     screenshot: "only-on-failure",
     video: "retain-on-failure",
   },
-  projects: [
-    {
-      name: "chromium",
-      use: { ...devices["Desktop Chrome"] },
-    },
-  ],
+  // Issue 541: Chromium on PRs, Firefox and WebKit opt-in through E2E_BROWSERS. An unknown value
+  // throws here (module load) so the job fails immediately instead of running the wrong engine.
+  projects: browserProjects(process.env.E2E_BROWSERS, DEVICES),
 });
