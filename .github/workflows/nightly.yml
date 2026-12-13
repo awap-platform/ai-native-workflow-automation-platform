@@ -78,6 +78,70 @@ jobs:
             --json createdAt,updatedAt,conclusion,event > /tmp/runs.json
           node scripts/ci/report-durations.mjs --runs /tmp/runs.json
 
+  # Issue 541: authorization failures and focus/ARIA regressions differ per engine, and the PR run is
+  # Chromium-only by design. The @negative suite is therefore replayed on all three engines nightly,
+  # one worker at a time so a mocked fixture cannot race itself.
+  browser-matrix:
+    name: E2E @negative (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      E2E_BROWSERS: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: frontend
+      - name: Resolve Playwright version
+        id: playwright-version
+        working-directory: frontend
+        run: |
+          VERSION=$(node -p "require('@playwright/test/package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}-${{ matrix.browser }}
+      - name: Install ${{ matrix.browser }} with system dependencies
+        # WebKit needs the distro libraries; a runner-side archive outage must not turn the matrix
+        # red, so the browser-only install is the fallback.
+        run: >-
+          pnpm exec playwright install --with-deps ${{ matrix.browser }}
+          || pnpm exec playwright install ${{ matrix.browser }}
+        working-directory: frontend
+      - name: Select the @negative suite
+        # An empty selection must fail loudly: a renamed tag would otherwise report a green matrix.
+        working-directory: frontend
+        run: |
+          pnpm exec playwright test --grep @negative --list | tee "/tmp/negative-${{ matrix.browser }}.txt"
+          COUNT=$(grep -c "›" "/tmp/negative-${{ matrix.browser }}.txt" || true)
+          if [ "$COUNT" -lt 1 ]; then
+            echo "::error::the @negative selection is empty for ${{ matrix.browser }}"
+            exit 1
+          fi
+      - name: Run the @negative suite
+        working-directory: frontend
+        run: pnpm exec playwright test --grep @negative --workers=1
+      - name: Upload the ${{ matrix.browser }} report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-negative-${{ matrix.browser }}
+          if-no-files-found: ignore
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+
   # Issue #531: the mutation suite is the safety net behind the scoped PR mutation job, so two bad
   # nights must not disappear into a tab nobody opens. `if: always()` is what lets a failed mutation
   # job still run the alert, and a green night closes the tracking issue.

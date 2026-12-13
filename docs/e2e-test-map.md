@@ -25,6 +25,31 @@ The suite lives in [`frontend/e2e`](../frontend/e2e) and runs in two modes:
 Both modes use one worker (fixtures stay deterministic) and retry once on CI with traces,
 screenshots and video retained on failure.
 
+### Browsers and the nightly `@negative` matrix (issue 541)
+
+`playwright.config.ts` builds its projects from `E2E_BROWSERS` ([`lib/e2eBrowsers.ts`](../frontend/lib/e2eBrowsers.ts)):
+
+| `E2E_BROWSERS` | Projects |
+|---|---|
+| unset / empty | `chromium` only — the PR run |
+| `firefox` | `firefox` only |
+| `chromium,firefox,webkit` | all three, in that order (duplicates and blanks are dropped) |
+| anything else | the config throws at load time, so the job fails instead of running the wrong engine |
+
+The nightly `E2E @negative (matrix)` job runs `pnpm exec playwright test --grep @negative --workers=1`
+once per engine with `E2E_BROWSERS` set to that engine, uploads the report per browser and **fails
+when the selection is empty**, so a renamed tag cannot silently empty the matrix. The selection is
+the mocked negative suite (six tests in three files today); the stack-only negative specs stay in
+the `End-to-End Tests` job, which is where the Compose stack exists.
+
+Run a subset locally:
+
+```bash
+pnpm exec playwright test --grep @negative                  # mocked negatives, Chromium
+E2E_BROWSERS=webkit pnpm exec playwright test --grep @negative
+pnpm exec playwright test --grep @negative --list          # what the nightly job would run
+```
+
 | Acceptance criterion (issue #128 §6/#7, issue #158) | Spec | Mode |
 |---|---|---|
 | Register a tenant and return to login | [`auth-journey.spec.ts`](../frontend/e2e/auth-journey.spec.ts) — `registration` | mocked |
@@ -158,6 +183,9 @@ above.
   `AI_OPENAI_BASE_URL`, `AI_OPENAI_API_KEY` and `AI_OPENAI_MODEL`; the scheduler records the model
   version in the run log. PR CI always uses the deterministic local heuristic provider.
 - No `test.skip` is allowed without a linked issue and an expiry date.
+- A spec tagged `@negative` is either part of the mocked PR run or explicitly stack-gated in
+  `playwright.config.ts`; `lib/__tests__/e2eNegativeInventory.spec.ts` pins the inventory and the
+  count Playwright reports, so adding or dropping a case is a deliberate change.
 - Artifacts: `frontend/playwright-report` (HTML) and `frontend/test-results` (trace/video/screenshot)
   are uploaded by the `e2e` job on every run/failure respectively; the live journey runs in the
   same job, so its traces and videos use the same pipeline.

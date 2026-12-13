@@ -190,6 +190,7 @@ when a marker disappears from **both** workflows.
 | PIT mutation, all six profiles | nightly 02:00 UTC and `workflow_dispatch` | `nightly.yml` → Mutation (full suite) |
 | Gate ownership + feedback-time budget | nightly and `workflow_dispatch` | `nightly.yml` → Gate ownership |
 | Frontend lint, types, jest, Playwright E2E | every PR and push | `ci.yml` → Frontend / End-to-end |
+| Playwright `@negative` suite on Chromium, Firefox and WebKit | nightly 02:00 UTC and `workflow_dispatch` | `nightly.yml` → E2E @negative (matrix) |
 | OpenAPI lint, controller coverage, breaking-change gate | every PR and push | `ci.yml` → OpenAPI |
 | Secrets, dependencies, containers | every PR and push | `ci.yml` → Gitleaks / OWASP / Trivy |
 
