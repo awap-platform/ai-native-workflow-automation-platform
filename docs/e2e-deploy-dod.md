@@ -84,6 +84,12 @@ in the `Frontend`, `End-to-End Tests` or `Observability Checks` jobs:
 - Lighthouse budgets with performance ≥ 90, LCP < 2.5 s, CLS < 0.1, TBT < 200 ms
   and an INP warning.
 - Prometheus release-guard rules are validated with `promtool` and their tests.
+- The `End-to-End Tests` job seeds three identities — tenant A's admin, tenant B's admin and an
+  `EMPLOYEE` in tenant A — and runs the live authorization suite
+  ([`authorization-live.spec.ts`](../frontend/e2e/authorization-live.spec.ts), `@negative`). It
+  requires the stack to be reachable at `E2E_API_URL`, the CSRF endpoint to issue a token and the
+  invitation flow to be enabled; the cross-tenant denials are proven against the real backend, not a
+  mock (issue 540).
 
 The phase-by-phase evidence map and the global Definition of Done are in
 [`ui-ux/programme-completion.md`](ui-ux/programme-completion.md). UAT, the

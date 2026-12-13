@@ -8,7 +8,11 @@ The suite lives in [`frontend/e2e`](../frontend/e2e) and runs in two modes:
   `E2E_LIVE_STACK=1`.
 - **Stack mode** (`E2E_LIVE_STACK=1`, the CI `e2e` job): `docker compose` provides Postgres/Kafka,
   MinIO, ClamAV, the fake webhook, the built backend and the frontend; `e2e/global-setup.ts` waits
-  for `GET /actuator/health` and the frontend, then seeds a tenant through `POST /api/v1/tenants`.
+  for `GET /actuator/health` and the frontend, then seeds tenant A, tenant B and an `EMPLOYEE` user
+  in tenant A through `POST /api/v1/tenants` and the invitation flow (issue 540). Every identity is
+  derived from `E2E_SEED_SUFFIX`, so the specs can rebuild the same e-mails without a fixture file
+  crossing the process boundary, and a 409 on the tenant or the invitation is treated as a
+  successful re-run.
   The job sets `KAFKA_ENABLED=true` so the outbox relay delivers analytics, `CLAMAV_ENABLED=true`
   for the real scan pipeline, `MINIO_PUBLIC_ENDPOINT=http://localhost:9000` so presigned URLs point
   at the host-published port, and `FILE_SCAN_INTERVAL_MS=1000` so a scan completes within the test
@@ -58,6 +62,10 @@ screenshots and video retained on failure.
 | A tenant-scope denial renders the forbidden state with no action buttons (T37-N04) | [`authorization.spec.ts`](../frontend/e2e/authorization.spec.ts) — `task authorization` (`@negative`) | mocked |
 | An employee sees only their own work items, never the tenant-wide list (T37-N06) | `authorization.spec.ts` — `task authorization` (`@negative`) | mocked |
 | Acting on another user's task surfaces the refusal and leaves the task unchanged (T37-N05) | `authorization.spec.ts` — `task authorization` (`@negative`) | mocked |
+| Tenant B's admin cannot list, read or act on tenant A's tasks, and a spoofed `X-Tenant-Id` with tenant B's session is still refused | [`authorization-live.spec.ts`](../frontend/e2e/authorization-live.spec.ts) — `cross-tenant` (`@negative`) | stack |
+| Tenant B's admin cannot read tenant A's workflow instance or logs, sees no documents and cannot resolve a foreign document id; tenant A still reads its own instance | `authorization-live.spec.ts` — `instances and documents` (`@negative`) | stack |
+| An EMPLOYEE is denied the tenant-wide task scope, sees only their own work items, cannot complete another user's task (`TASK_ACCESS_DENIED`) and can complete their own | `authorization-live.spec.ts` — `employee` (`@negative`) | stack |
+| The Copilot cannot complete a foreign task: the tool call fails and the task's state is unchanged | `authorization-live.spec.ts` — `Copilot foreign task` (`@negative`) | stack |
 | A 500 on the inbox shows a retry and never a bare status code (T37-N10; correlation rendering is pinned by `QueryState.test.tsx`) | [`error-states.spec.ts`](../frontend/e2e/error-states.spec.ts) — `task failure UX` (`@negative`) | mocked |
 | A 429 on a decision is classified as a rate limit, never a status code (T37-N11) | `error-states.spec.ts` — `task failure UX` (`@negative`) | mocked |
 
@@ -140,6 +148,10 @@ above.
   global setup both call `seedPlan()` with the same `E2E_SEED_SUFFIX`, so the slug/email include
   the CI run id and parallel or nightly runs never collide. A repeated run with the same suffix
   reuses the tenant (409 is treated as success).
+- Issue 540 adds `identityPlans()`: tenant A, tenant B and an `EMPLOYEE` inside tenant A, plus
+  `seedEmployee()` for the invitation/acceptance flow. Each identity gets its own request context in
+  [`e2e/identities.ts`](../frontend/e2e/identities.ts), so a session cookie can never leak between
+  callers; the specs assert the server's answer, never a cookie.
 - The live journey is environment-gated rather than skipped: `playwright.config.ts` excludes it
   from the dependency-free PR run, so no `test.skip` is introduced.
 - The nightly live-provider run sets `E2E_AI_LIVE_PROVIDER=1`, `AI_PROVIDER=openai`,

@@ -16,6 +16,8 @@ const testIgnore = [
         "**/combined-automation-live.spec.ts",
         "**/copilot-journey.spec.ts",
         "**/copilot-live-provider.spec.ts",
+        // Issue 540: the cross-tenant journeys need the real stack and the seeded identities.
+        "**/authorization-live.spec.ts",
       ]),
   ...(liveProvider ? [] : ["**/copilot-live-provider.spec.ts"]),
 ];
