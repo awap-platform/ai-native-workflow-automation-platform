@@ -327,6 +327,34 @@ tests:
         alertname: AwapMetricsTargetMissing
         exp_alerts: []
 
+  # ---------------------------------------------------------------- script abandoned workers
+  # Issue 538: only a worker that outlived its timeout and ignored the interrupt increments the
+  # counter, so any increase over 10 minutes must page immediately.
+  - interval: 1m
+    input_series:
+      - series: 'awap_script_abandoned_total'
+        values: '0+1x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: AwapScriptAbandoned
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: "Script sandbox abandoned a worker that ignored its interrupt"
+              description: "6 script evaluation(s) outlived the timeout and ignored the interrupt; the parser or the script is not observing cancellation."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o31--node-timeouts"
+
+  # Coordinated workers that honour every timeout never move the counter, so the alert stays quiet.
+  - interval: 1m
+    input_series:
+      - series: 'awap_script_abandoned_total'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: AwapScriptAbandoned
+        exp_alerts: []
+
   # ---------------------------------------------------------------- SpEL abandoned threads
   - interval: 1m
     input_series:

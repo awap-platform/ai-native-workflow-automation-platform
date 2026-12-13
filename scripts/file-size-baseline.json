@@ -29,7 +29,7 @@
     },
     {
       "path": "frontend/lib/hooks/useCopilot.ts",
-      "lines": 759,
+      "lines": 754,
       "issue": "WP-13"
     },
     {
@@ -68,18 +68,13 @@
       "issue": "WP-13"
     },
     {
-      "path": "frontend/components/tasks/TaskWorkItem.tsx",
-      "lines": 591,
+      "path": "frontend/e2e/workflow-designer-phase5.spec.ts",
+      "lines": 569,
       "issue": "WP-13"
     },
     {
-      "path": "backend/identity/src/main/java/com/awap/identity/application/AdminConsoleService.java",
-      "lines": 584,
-      "issue": "WP-11"
-    },
-    {
-      "path": "frontend/e2e/workflow-designer-phase5.spec.ts",
-      "lines": 569,
+      "path": "frontend/components/tasks/TaskWorkItem.tsx",
+      "lines": 561,
       "issue": "WP-13"
     },
     {
@@ -108,11 +103,6 @@
       "issue": "WP-11"
     },
     {
-      "path": "backend/identity/src/main/java/com/awap/script/application/ScriptSandbox.java",
-      "lines": 521,
-      "issue": "WP-11"
-    },
-    {
       "path": "backend/identity/src/test/java/com/awap/workflow/application/BpmnXmlServiceTest.java",
       "lines": 514,
       "issue": "WP-11"
@@ -120,6 +110,11 @@
     {
       "path": "backend/identity/src/main/java/com/awap/notification/application/NotificationService.java",
       "lines": 509,
+      "issue": "WP-11"
+    },
+    {
+      "path": "backend/identity/src/main/java/com/awap/identity/application/AdminConsoleService.java",
+      "lines": 508,
       "issue": "WP-11"
     },
     {
@@ -143,13 +138,13 @@
       "issue": "WP-13"
     },
     {
-      "path": "frontend/components/auth/RegisterWizard.tsx",
-      "lines": 488,
+      "path": "frontend/components/notifications/NotificationTemplateEditor.tsx",
+      "lines": 480,
       "issue": "WP-13"
     },
     {
-      "path": "frontend/components/notifications/NotificationTemplateEditor.tsx",
-      "lines": 480,
+      "path": "frontend/components/auth/RegisterWizard.tsx",
+      "lines": 465,
       "issue": "WP-13"
     },
     {
