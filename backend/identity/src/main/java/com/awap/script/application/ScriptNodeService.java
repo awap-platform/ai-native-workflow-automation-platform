@@ -7,7 +7,6 @@ import com.awap.common.api.ErrorCode;
 import com.awap.script.domain.ScriptSandboxException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -29,7 +28,6 @@ public class ScriptNodeService {
 
   private final ScriptSandbox sandbox;
   private final AutomationAuditRepository auditRepository;
-  private final MeterRegistry meterRegistry;
   private final ObjectMapper objectMapper;
   private final boolean enabled;
   private final int maxContextChars;
@@ -38,13 +36,11 @@ public class ScriptNodeService {
   public ScriptNodeService(
       ScriptSandbox sandbox,
       AutomationAuditRepository auditRepository,
-      MeterRegistry meterRegistry,
       ObjectMapper objectMapper,
       @Value("${awap.script.enabled:false}") boolean enabled,
       @Value("${awap.script.max-context-chars:32768}") int maxContextChars) {
     this.sandbox = sandbox;
     this.auditRepository = auditRepository;
-    this.meterRegistry = meterRegistry;
     this.objectMapper = objectMapper;
     this.enabled = enabled;
     this.maxContextChars = Math.max(1, maxContextChars);
@@ -68,18 +64,11 @@ public class ScriptNodeService {
     Map<String, Object> context = parseContext(contextJson);
     try {
       ScriptSandbox.Result result = sandbox.evaluate(script, context);
-      meterRegistry.counter("awap.script.executions", "outcome", "success").increment();
       audit(tenantId, instanceId, nodeId, script, "SUCCESS", result.rendered());
       return new ScriptResult(
           result.rendered(), result.value() == null ? "null" : typeName(result.value()));
     } catch (ScriptSandboxException ex) {
       String outcome = ex.isTimeout() ? "TIMEOUT" : ex.isRejected() ? "REJECTED" : "FAILED";
-      meterRegistry
-          .counter(
-              "awap.script.executions",
-              "outcome",
-              ex.isTimeout() ? "timeout" : ex.isRejected() ? "rejected" : "failed")
-          .increment();
       audit(tenantId, instanceId, nodeId, script, outcome, ex.getMessage());
       if (ex.isRejected()) {
         // Capacity is a transient condition, not a client mistake: 503 with a documented code.

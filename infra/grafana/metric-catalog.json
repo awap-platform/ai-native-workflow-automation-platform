@@ -131,7 +131,7 @@
     },
     {
       "name": "awap_script_evaluations_total",
-      "source": "ScriptSandbox (awap.script.evaluations counter, tagged by outcome)"
+      "source": "ScriptSandbox (awap.script.evaluations counter, tagged by outcome; single script-evaluation metric after issue 547)"
     },
     {
       "name": "awap_script_duration_seconds",

@@ -27,12 +27,29 @@ class ScriptNodeServiceTest {
   private final UUID instanceId = UUID.randomUUID();
 
   private ScriptNodeService service(boolean enabled, ScriptSandbox sandbox) {
-    return new ScriptNodeService(
-        sandbox, auditRepository, registry, new ObjectMapper(), enabled, 256);
+    return new ScriptNodeService(sandbox, auditRepository, new ObjectMapper(), enabled, 256);
   }
 
   private ScriptSandbox sandbox() {
-    return new ScriptSandbox(1_000, 256, Executors.newVirtualThreadPerTaskExecutor(), 0);
+    return new ScriptSandbox(
+        1_000, 256, Executors.newVirtualThreadPerTaskExecutor(), 0, 4, registry);
+  }
+
+  private double evaluationCount(String outcome) {
+    var counter = registry.find("awap.script.evaluations").tag("outcome", outcome).counter();
+    assertThat(counter).isNotNull();
+    return counter.count();
+  }
+
+  private double totalEvaluations() {
+    return registry.get("awap.script.evaluations").counters().stream()
+        .mapToDouble(counter -> counter.count())
+        .sum();
+  }
+
+  private void assertNoDuplicateExecutionMetric() {
+    assertThat(registry.find("awap.script.executions").counters()).isEmpty();
+    assertThat(registry.find("awap.script.executions").counter()).isNull();
   }
 
   @Test
@@ -43,6 +60,8 @@ class ScriptNodeServiceTest {
         .isInstanceOf(AwapException.class)
         .satisfies(ex -> assertThat(((AwapException) ex).status().value()).isEqualTo(501));
     assertThat(lastAudit().getOutcome()).isEqualTo("FAILED");
+    assertThat(registry.find("awap.script.evaluations").counters()).isEmpty();
+    assertNoDuplicateExecutionMetric();
   }
 
   @Test
@@ -58,20 +77,24 @@ class ScriptNodeServiceTest {
     assertThat(audit.getKind()).isEqualTo(AutomationAudit.AuditKind.SCRIPT);
     assertThat(audit.getOutcome()).isEqualTo("SUCCESS");
     assertThat(audit.getPromptHash()).hasSize(64);
-    assertThat(registry.get("awap.script.executions").tag("outcome", "success").counter().count())
-        .isEqualTo(1.0);
+    assertThat(evaluationCount("success")).isEqualTo(1.0);
+    assertThat(totalEvaluations()).isEqualTo(1.0);
+    assertNoDuplicateExecutionMetric();
   }
 
   @Test
   void timeoutReturns408AndIsAudited() {
     ScriptSandbox slow =
-        new ScriptSandbox(5, 256, Executors.newVirtualThreadPerTaskExecutor(), 200);
+        new ScriptSandbox(5, 256, Executors.newVirtualThreadPerTaskExecutor(), 200, 4, registry);
     ScriptNodeService service = service(true, slow);
 
     assertThatThrownBy(() -> service.execute(tenantId, instanceId, "s1", "1 + 1", "{}"))
         .isInstanceOf(AwapException.class)
         .satisfies(ex -> assertThat(((AwapException) ex).status().value()).isEqualTo(408));
     assertThat(lastAudit().getOutcome()).isEqualTo("TIMEOUT");
+    assertThat(evaluationCount("timeout")).isEqualTo(1.0);
+    assertThat(totalEvaluations()).isEqualTo(1.0);
+    assertNoDuplicateExecutionMetric();
   }
 
   @Test
@@ -87,6 +110,9 @@ class ScriptNodeServiceTest {
                     tenantId, instanceId, "s1", "1 + 1", "{\"blob\":\"" + "a".repeat(300) + "\"}"))
         .isInstanceOf(AwapException.class)
         .satisfies(ex -> assertThat(((AwapException) ex).status().value()).isEqualTo(400));
+    // Rejected before the sandbox: no evaluation happened and no metric was fabricated.
+    assertThat(registry.find("awap.script.evaluations").counters()).isEmpty();
+    assertNoDuplicateExecutionMetric();
   }
 
   @Test
@@ -98,6 +124,9 @@ class ScriptNodeServiceTest {
         .isInstanceOf(AwapException.class)
         .satisfies(ex -> assertThat(((AwapException) ex).status().value()).isEqualTo(400));
     assertThat(lastAudit().getOutcome()).isEqualTo("FAILED");
+    assertThat(evaluationCount("failed")).isEqualTo(1.0);
+    assertThat(totalEvaluations()).isEqualTo(1.0);
+    assertNoDuplicateExecutionMetric();
   }
 
   @Test
@@ -120,10 +149,16 @@ class ScriptNodeServiceTest {
                 assertThat(awap.errorCode()).isEqualTo(ErrorCode.SCRIPT_SANDBOX_SATURATED);
               });
       assertThat(lastAudit().getOutcome()).isEqualTo("REJECTED");
+      assertThat(evaluationCount("rejected")).isEqualTo(1.0);
+      assertNoDuplicateExecutionMetric();
     } finally {
       first.get(5, TimeUnit.SECONDS);
       pool.shutdownNow();
     }
+    // The first call records its success only after the worker completes.
+    assertThat(evaluationCount("success")).isEqualTo(1.0);
+    assertThat(totalEvaluations()).isEqualTo(2.0);
+    assertNoDuplicateExecutionMetric();
   }
 
   private AutomationAudit lastAudit() {
