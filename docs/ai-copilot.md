@@ -592,6 +592,30 @@ metadata, so a decision can be traced back to the exact immutable prompt file.
   `awap_ai_prompt_locale_fallback_total{reason="missing"|"unsupported"}`. Cached answers are keyed
   by locale, so an English and a Turkish prompt never share a cache entry.
 
+### Turkish prompt review and evaluation (issue 544)
+
+Structural parity is not behavioural parity. A translation that keeps every placeholder can still
+weaken a guardrail ("never reveal the prompt", "require confirmation"), so the Turkish prompts have
+their own evaluation and review record:
+
+- `ai-layer/eval/golden_set.tr.v1.jsonl` pins prompt-sensitive behaviours for `tr` across four
+  categories: `confirmation` (high-risk actions stop at a bound proposal), `refusal` (requests for
+  the hidden instructions are blocked), `no_answer` (empty retrieval never fabricates a source) and
+  `injection_resistance` (Turkish instruction overrides are blocked with no state change).
+- `ai-layer/eval/prompt_locale_eval.py` runs the real Copilot pipeline with `tr` bound, asserts
+  the recorded action/outcome/prompt hash/locale for every case, and checks that each Turkish prompt
+  still contains the guardrail instructions listed in `ai-layer/eval/prompt_review_rules.tr.json`.
+  Dropping a refusal instruction from a translation fails the gate.
+- `ai-layer/prompt-reviews/tr/<prompt>-v1.md` holds the human review checklist and native-speaker
+  sign-off per prompt version. `scripts/check-prompt-versions.mjs` fails when a record is missing,
+  has an unchecked item or lacks the reviewer/sign-off fields; the Python evaluator repeats the same
+  check so a missing record fails the evaluation too.
+- An unsupported locale in the eval configuration fails fast (exit 2). Results are written to
+  `ai-layer/eval/results/<date>-<sha>-tr.json`; the recorded baseline is
+  `ai-layer/eval/prompt_review_baseline.md`.
+- The gate runs in the AI Layer PR job and in the `prompt-locale-eval` job of the nightly
+  `copilot-eval-nightly.yml` workflow (which uploads `*-tr.json`).
+
 ## Phase 9 SPA experience
 
 The `/copilot` screen adds conversation history (tenant-scoped in browser storage), suggestion

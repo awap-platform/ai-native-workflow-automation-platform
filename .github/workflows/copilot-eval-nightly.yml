@@ -14,6 +14,38 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  prompt-locale-eval:
+    name: Turkish prompt evaluation
+    # Issue 544: deterministic, offline prompt-sensitive evaluation for the Turkish prompts. It
+    # has no secrets dependency and never runs on PRs, so a translation regression surfaces
+    # nightly first; the same gate runs in PR CI once the baseline is recorded.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - name: Sync dependencies (locked)
+        run: uv sync --locked
+        working-directory: ai-layer
+      - name: Run the Turkish prompt-locale evaluation
+        working-directory: ai-layer
+        run: |
+          uv run python -m eval.prompt_locale_eval \
+            --golden-set eval/golden_set.tr.v1.jsonl \
+            --locale tr \
+            --gate \
+            --output-dir eval/results
+      - name: Upload the Turkish evaluation artefact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: copilot-prompt-locale-tr
+          path: ai-layer/eval/results/*-tr.json
+          if-no-files-found: warn
+
   live-eval:
     name: Live model-quality evaluation
     # Opt-in: set the repository variable COPILOT_EVAL_NIGHTLY_ENABLED=true and provide the

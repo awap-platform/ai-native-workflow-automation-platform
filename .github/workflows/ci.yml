@@ -649,6 +649,16 @@ jobs:
           --baseline eval/baseline.v1.json
           --output-dir eval/results
         working-directory: ai-layer
+      - name: Turkish prompt-locale evaluation gate
+        # Issue 544: prompt-sensitive behaviours (confirmation, refusal, no-answer, injection),
+        # preserved guardrail instructions and human review records for the Turkish prompts.
+        run: >-
+          uv run python -m eval.prompt_locale_eval
+          --golden-set eval/golden_set.tr.v1.jsonl
+          --locale tr
+          --gate
+          --output-dir eval/results
+        working-directory: ai-layer
       - name: Knowledge retrieval evaluation
         # Issue #281: relevant, irrelevant and ambiguous questions must keep answer and document
         # Precision/Recall above the gate of the no-answer guard.
