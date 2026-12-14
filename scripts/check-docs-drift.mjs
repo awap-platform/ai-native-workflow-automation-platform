@@ -109,6 +109,73 @@ export function validateCapabilities(markdown, fileExists) {
   return violations;
 }
 
+/**
+ * The issue references in a Gap cell: `#123`, `[#123](...)` or a bare markdown link to an issue.
+ * Returns `{ issues, malformed }` where `issues` are valid numeric references and `malformed` are
+ * every `#token` that is not a positive issue number.
+ */
+export function gapIssueReferences(gap) {
+  const prose = String(gap ?? "").replace(/\]\([^)]*\)/g, "]");
+  const issues = [];
+  const malformed = [];
+  for (const match of prose.matchAll(/#([^\s)\].,;]*)/g)) {
+    const token = match[1];
+    if (/^\d+$/.test(token)) {
+      issues.push(Number(token));
+    } else {
+      malformed.push(`#${token}`);
+    }
+  }
+  return { issues, malformed };
+}
+
+/** Every issue number referenced by a governance Gap cell in CLAUDE.md (nightly closure check). */
+export function governanceGapIssues(markdown) {
+  const rows = tableRows(section(markdown, GOVERNANCE_HEADING)).filter(
+    (cells) => cells[0] !== "Rule Group",
+  );
+  const issues = new Set();
+  for (const cells of rows) {
+    for (const issue of gapIssueReferences(cells[3] ?? "").issues) {
+      issues.add(issue);
+    }
+  }
+  return [...issues].sort((left, right) => left - right);
+}
+
+/**
+ * Issue 550: a Gap cell is exactly "None" or contains a link to an issue (#123) or a tracked file.
+ * A plain sentence is invisible debt and fails; uppercase/spurious "none" is handled explicitly.
+ */
+export function validateGapCell(rawGap, fileExists) {
+  const gap = String(rawGap ?? "").trim();
+  if (gap === "") {
+    return ['the Gap cell must say "None" or name the gap'];
+  }
+  if (gap === "None") {
+    return [];
+  }
+  if (gap.toLowerCase().startsWith("none")) {
+    return ['the Gap cell must be exactly "None" (capitalised, no extra text)'];
+  }
+  const violations = [];
+  for (const link of localLinks(gap)) {
+    if (!fileExists(link)) {
+      violations.push(`the Gap cell links a missing tracked file: ${link}`);
+    }
+  }
+  const { issues, malformed } = gapIssueReferences(gap);
+  if (malformed.length > 0) {
+    violations.push(`the Gap cell has a malformed issue reference: ${malformed.join(", ")}`);
+  }
+  if (issues.length === 0 && localLinks(gap).length === 0) {
+    violations.push(
+      'the Gap cell must be exactly "None" or link a tracking issue (#123) or a tracked file',
+    );
+  }
+  return violations;
+}
+
 /** Validates the CLAUDE.md governance table. Returns violation strings. */
 export function validateGovernance(markdown, fileExists) {
   const violations = [];
@@ -134,8 +201,8 @@ export function validateGovernance(markdown, fileExists) {
       }
     }
     const gap = cells[3] ?? "";
-    if (gap === "") {
-      violations.push(`governance "${name}": the Gap cell must say "None" or name the gap`);
+    for (const violation of validateGapCell(gap, fileExists)) {
+      violations.push(`governance "${name}": ${violation}`);
     }
   }
   return violations;

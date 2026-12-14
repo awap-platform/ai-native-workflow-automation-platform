@@ -1136,9 +1136,10 @@ jobs:
       - name: Documentation drift gate
         # Issue 431: capability statuses, implementation/proof links, governance gaps and the
         # single-sourced version matrix are checked on every PR, alongside the anchor-aware
-        # Markdown link checker.
+        # Markdown link checker. Issue 550: every non-None Gap links an issue or a tracked file.
         run: |
           node --test "scripts/test/check-docs-drift.test.mjs"
+          node --test "scripts/test/check-governance-gap-issues.test.mjs"
           node scripts/check-docs-drift.mjs
           node scripts/check-doc-links.mjs
         working-directory: .

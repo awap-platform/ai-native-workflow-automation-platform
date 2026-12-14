@@ -6,9 +6,11 @@ import test from "node:test";
 
 import {
   check,
+  governanceGapIssues,
   localLinks,
   main,
   validateCapabilities,
+  validateGapCell,
   validateGovernance,
   validateVersions,
 } from "../check-docs-drift.mjs";
@@ -99,6 +101,48 @@ test("a governance row without a gap statement fails", () => {
   );
   assert.equal(violations.length, 1);
   assert.match(violations[0], /Gap cell must say/);
+});
+
+test("a governance gap cell accepts None, an issue reference or a tracked file link", () => {
+  for (const gap of [
+    "None",
+    "#123",
+    "tracked in #123",
+    "[#123](https://github.com/awap-platform/ai-native-workflow-automation-platform/issues/123)",
+    "prevention is review-only — see [`secret-rotation.md`](docs/secret-rotation.md); tracked in #606",
+  ]) {
+    assert.deepEqual(
+      validateGapCell(gap, () => true),
+      [],
+      gap,
+    );
+  }
+});
+
+test("a plain sentence, uppercase none, malformed issue and dead link in a gap cell fail", () => {
+  assert.match(
+    validateGapCell("covered later", () => true).join(" "),
+    /must be exactly "None" or link a tracking issue/,
+  );
+  assert.match(
+    validateGapCell("none", () => true).join(" "),
+    /must be exactly "None" \(capitalised/,
+  );
+  assert.match(
+    validateGapCell("None — see [`x.md`](docs/x.md)", () => true).join(" "),
+    /must be exactly "None" \(capitalised/,
+  );
+  assert.match(validateGapCell("tracked in #12x", () => true).join(" "), /malformed issue reference/);
+  assert.match(validateGapCell("#", () => true).join(" "), /malformed issue reference/);
+  assert.match(
+    validateGapCell("see [`gone.md`](docs/gone.md)", (path) => path !== "docs/gone.md").join(" "),
+    /links a missing tracked file: docs\/gone\.md/,
+  );
+});
+
+test("governanceGapIssues lists the tracked issue numbers from the table", () => {
+  const markdown = `${GOVERNANCE_HEADER}| A | x | [\`ci.yml\`](.github/workflows/ci.yml) | None |\n| B | x | [\`ci.yml\`](.github/workflows/ci.yml) | tracked in #606 and [#12](https://x/12) |\n`;
+  assert.deepEqual(governanceGapIssues(markdown), [12, 606]);
 });
 
 function compatibilityDoc(overrides = {}) {
