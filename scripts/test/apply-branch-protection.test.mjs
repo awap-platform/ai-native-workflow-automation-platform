@@ -280,7 +280,19 @@ test("the committed policy snapshot matches --expected", async () => {
     "Branch Protection",
     "Release Checks",
     "Backend mutation",
+    "Docs Drift",
+    "File Size Budget",
   ]);
+});
+
+test("Docs Drift and File Size Budget are required and no longer advisory", async () => {
+  const harness = await createHarness();
+  const dryRun = runScenario(harness, ["--dry-run"]);
+  assert.equal(dryRun.status, 0);
+  assert.ok(REQUIRED_CHECKS.includes("Docs Drift"));
+  assert.ok(REQUIRED_CHECKS.includes("File Size Budget"));
+  assert.match(dryRun.stdout, /"Docs Drift"/);
+  assert.match(dryRun.stdout, /"File Size Budget"/);
 });
 
 test("the default mode is a non-mutating dry run", async () => {

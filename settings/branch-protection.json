@@ -24,7 +24,9 @@
       "Kubernetes Overlays",
       "Branch Protection",
       "Release Checks",
-      "Backend mutation"
+      "Backend mutation",
+      "Docs Drift",
+      "File Size Budget"
     ]
   },
   "enforce_admins": true,
