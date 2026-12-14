@@ -459,7 +459,7 @@ Every "mandatory/prohibited" rule in this constitution must be verified with at 
 | Java code quality | Spotless + Checkstyle + SonarQube | [`ci.yml`](.github/workflows/ci.yml) | None |
 | Security / dependency | OWASP Dependency Check + Trivy | [`ci.yml`](.github/workflows/ci.yml) | None |
 | Version compatibility | CI compatibility matrix | [`version-compatibility.yml`](.github/workflows/version-compatibility.yml) | None |
-| Test coverage | JaCoCo + PIT (backend), Istanbul ratchet (frontend) | [`ci.yml`](.github/workflows/ci.yml) | Frontend gate enforces statements/lines only; branch coverage is backend-only — see [`coverage-ratchet.md`](docs/coverage-ratchet.md) |
+| Test coverage | JaCoCo + PIT (backend), Istanbul ratchet (frontend) | [`ci.yml`](.github/workflows/ci.yml) | None — the frontend ratchet enforces statements, functions, lines and branches with a strict upward-only branch floor; see [`coverage-ratchet.md`](docs/coverage-ratchet.md) |
 | OpenAPI contract | Spectral lint + contract test + generated-type drift | [`ci.yml`](.github/workflows/ci.yml) | None |
 | Secret management | Gitleaks scan + External Secrets | [`ci.yml`](.github/workflows/ci.yml) | A plain-text secret is caught after the fact by the scan; prevention is review-only — see [`secret-rotation.md`](docs/secret-rotation.md) |
 | AI prompt versions | [`check-prompt-versions.mjs`](scripts/check-prompt-versions.mjs) | [`ci.yml`](.github/workflows/ci.yml) | None |

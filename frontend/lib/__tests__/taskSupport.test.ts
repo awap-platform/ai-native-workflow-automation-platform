@@ -50,6 +50,41 @@ describe("decision drafts", () => {
     saveDraft("task-4", text);
     expect(loadDraft("task-4")).toBe(text);
   });
+
+  it("degrades to memory when localStorage throws or is unavailable", () => {
+    const setItem = jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    const getItem = jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("privacy mode");
+    });
+    const removeItem = jest.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+
+    expect(() => saveDraft("task-5", "kept in memory")).not.toThrow();
+    expect(loadDraft("task-5")).toBe("kept in memory");
+    expect(() => clearDraft("task-5")).not.toThrow();
+    expect(loadDraft("task-5")).toBe("");
+
+    setItem.mockRestore();
+    getItem.mockRestore();
+    removeItem.mockRestore();
+  });
+
+  it("reports no storage and reads stored values when localStorage is missing", () => {
+    const getter = jest.spyOn(window, "localStorage", "get").mockImplementation(() => {
+      throw new Error("no storage");
+    });
+    saveDraft("task-6", "fallback");
+    expect(loadDraft("task-6")).toBe("fallback");
+    expect(() => clearDraft("task-6")).not.toThrow();
+    getter.mockRestore();
+
+    window.localStorage.clear();
+    window.localStorage.setItem("awap_task_draft:task-7", "stored value");
+    expect(loadDraft("task-7")).toBe("stored value");
+  });
 });
 
 describe("saved views", () => {
