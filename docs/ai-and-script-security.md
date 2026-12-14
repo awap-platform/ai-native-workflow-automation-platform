@@ -177,10 +177,27 @@ cannot be rewritten after the fact. Read it per tenant/instance via
 | `awap.ai.budget.utilization` | `state` (`near_limit`/`exhausted`) | Durable ledger warnings |
 | `awap.ai.gateway.fallbacks` | `reason` | Provider fallback use |
 | `awap.ai.tokens` / `awap.ai.cost.micros` | – | Spend tracking |
-| `awap.script.executions` | `outcome` (`success`/`failed`/`timeout`/`rejected`) | Node-level sandbox health |
-| `awap.script.evaluations` | `outcome` (`success`/`failed`/`timeout`/`interrupted`/`rejected`) | Sandbox evaluation outcomes, including cooperative interrupts |
+| `awap.script.evaluations` | `outcome` (`success`/`failed`/`timeout`/`interrupted`/`rejected`) | The single script-evaluation metric: sandbox evaluation outcomes, including cooperative interrupts |
 | `awap.script.duration` | – | Evaluation duration (Prometheus `awap_script_duration_seconds`), p95 alert above 500 ms |
 | `awap.script.abandoned` | – | Timed-out evaluations that finished afterwards (thread/CPU leak signal) |
+
+### Script evaluation metric (issue 547)
+
+One evaluation increments exactly one `awap.script.evaluations{outcome}` series. The node-level
+audit row remains the place for the node vocabulary (`SUCCESS`/`FAILED`/`TIMEOUT`/`REJECTED`), while
+the metric uses the sandbox vocabulary (`success`/`failed`/`timeout`/`interrupted`/`rejected`):
+
+| Node audit outcome | Metric outcome |
+|---|---|
+| `SUCCESS` | `success` |
+| `FAILED` | `failed` |
+| `TIMEOUT` | `timeout` |
+| `REJECTED` | `rejected` |
+| — | `interrupted` (worker interrupted before completion) |
+
+The duplicate `awap.script.executions` counter was removed after checking the alerts, dashboards and
+metric catalog: none referenced it, so no alias window was needed. `ScriptNodeServiceTest` asserts
+exactly one evaluation increment per run and that the removed metric is absent.
 
 ## Whitelist-library requirement vs deny-by-construction decision (issue #298)
 
