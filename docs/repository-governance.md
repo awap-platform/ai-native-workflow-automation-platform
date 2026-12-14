@@ -92,6 +92,17 @@ A divergence prints one `DRIFT <field>: expected ..., got ...` line per differin
   is green. `CHANGELOG.md` is bot-owned: a human edit fails the changelog guard. See the
   [release runbook](release-runbook.md).
 
+## Governance gap tracking (issue 550)
+
+The `Gap` column of the CLAUDE.md governance table must be exactly `None` (capitalised, no trailing
+prose) or contain a link to a tracking issue (`#123`) or a tracked file. A plain sentence, uppercase
+`none`, a malformed issue reference or a dead file link fails
+[`scripts/check-docs-drift.mjs`](../scripts/check-docs-drift.mjs) on every PR. The local check
+validates only the format and needs no network; the weekly
+[`repository-governance-drift.yml`](../.github/workflows/repository-governance-drift.yml) workflow
+runs [`scripts/check-governance-gap-issues.mjs`](../scripts/check-governance-gap-issues.mjs) with
+`issues: read` and warns when a referenced tracking issue is closed.
+
 ## Repository security settings
 
 These are repository settings, not code, and the transfer to the `awap-platform`

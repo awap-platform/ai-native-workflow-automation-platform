@@ -30,6 +30,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Governance gap tracking issues still resolve
+        # Issue 550: warn when a Gap cell links an issue that is already closed.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node --test scripts/test/check-governance-gap-issues.test.mjs
+          node scripts/check-governance-gap-issues.mjs --repo "$GITHUB_REPOSITORY"
       - name: Verify live labels and milestones
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
