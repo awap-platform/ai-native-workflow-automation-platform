@@ -37,10 +37,20 @@ The names are defined once in the `REQUIRED_CHECKS` array of [`apply-branch-prot
 - `Observability Checks`
 - `CDC Checks`
 - `Load Tests`
+- `Kubernetes Overlays`
 - `Branch Protection`
 - `Release Checks`
+- `Backend mutation`
+- `Docs Drift`
+- `File Size Budget`
 
 `Contract Verification` (`pact-gate`) is intentionally not required: it only runs once `PACT_BROKER_BASE_URL` is configured, so requiring it would leave every PR pending on a repository without a Pact Broker. The reusable Docker workflow reports one context per matrix entry, so the three expanded names above are required instead of the bare `Docker Build` caller job; the script derives them from [`docker-build.yml`](../.github/workflows/docker-build.yml) and fails if the matrix changes without the policy following.
+
+Issue 545 promoted `Docs Drift` and `File Size Budget` from `ALLOWED_UNREQUIRED_CHECKS` to
+`REQUIRED_CHECKS`: a red documentation-drift or file-size job now blocks the merge, and both names
+left the allowlist in the same policy change. Live apply evidence: 2026-12-14,
+`scripts/apply-branch-protection.sh --apply` followed by `--verify` reported no drift against the
+live `main` protection (the policy snapshot in [`settings/branch-protection.json`](../settings/branch-protection.json) records the two new contexts).
 
 ### Single-maintainer merge policy (permanent, reviewed)
 
