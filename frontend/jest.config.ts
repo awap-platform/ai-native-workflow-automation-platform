@@ -27,9 +27,10 @@ const config: Config = {
     "!**/node_modules/**",
   ],
   // Ratchet floor measured on the tree at issue #416, raised with the branch ratchet (issue #546):
-  // statements 75.79%, branches 82.61%, functions 70.74%, lines 75.79%. The committed JSON baseline
-  // is the strict ratchet (branch tolerance 0); these floors are the secondary Jest guard. Raise
-  // them after each coverage improvement; never lower them.
+  // measured statements 75.78-75.79%, branches 82.58-82.61%, functions 70.74%, lines 75.78-75.79%
+  // across local and CI runs. The committed JSON baseline (75.70/82.50/70.70/75.70) is the strict
+  // ratchet (branch tolerance 0); these floors are the secondary Jest guard. Raise them after
+  // each coverage improvement; never lower them.
   coverageThreshold: {
     global: {
       statements: 75,
