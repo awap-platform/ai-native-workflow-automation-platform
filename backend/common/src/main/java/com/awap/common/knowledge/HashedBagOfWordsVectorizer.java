@@ -4,7 +4,6 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
 
 /**
  * Deterministic lexical vectorizer: a signed hashed bag-of-words projection (issue #435).
@@ -15,7 +14,6 @@ import org.springframework.stereotype.Component;
  * lexical-quality metrics. It stays because it is stable, free, private and lets the hybrid
  * pipeline, mapping and evaluation gates run without an external provider.
  */
-@Component
 public class HashedBagOfWordsVectorizer implements TextVectorizer {
 
   public static final String ID = "local-hashed-bow";
