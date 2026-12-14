@@ -31,12 +31,19 @@ measured comparison are recorded in [ADR-0021](adr/0021-lexical-hashed-vectors.m
 
 `HashedBagOfWordsVectorizer` (`local-hashed-bow`, `v1`) is a deterministic signed hashing
 projection of tokens, L2-normalized. It is free, private and stable, so the mapping, hybrid pipeline
-and evaluation gates run without an external provider. The interface allows a semantic provider to
-be added without touching the search service.
+and evaluation gates run without an external provider.
 
-`awap.knowledge.retrieval.provider` (default `local-hashed-bow`) is validated at startup: a value
-that does not match the injected vectorizer's `id()` fails closed, so a typo cannot silently select
-the wrong index semantics.
+`HttpEmbeddingVectorizer` (`http-embedding`, `version = model`) is the opt-in learned provider from
+ADR-0021 Option B (issue 549). It calls an OpenAI-compatible `/embeddings` endpoint in batches,
+retries transient failures, redacts PII before sending, caches by text hash + provider id + version,
+enforces a per-tenant daily token budget and opens a circuit breaker after repeated failures. Only
+tenants in `awap.knowledge.embedding.allowed-tenants` use it; every degraded path (not enabled,
+budget exhausted, breaker open, provider error, invalid response) falls back to the lexical
+vectorizer and increments `awap.knowledge.embedding.fallback{reason}`.
+
+`awap.knowledge.retrieval.provider` (default `local-hashed-bow`) selects the bean and is validated at
+startup: a value that does not match the injected vectorizer's `id()` fails closed, so a typo cannot
+silently select the wrong index semantics.
 
 The provider id and version are stored with every vector (`vectorizerId`, `vectorizerVersion`). A
 provider change therefore creates a new version, and a reindex is required; the old vectors remain
@@ -83,19 +90,27 @@ uv run python -m eval.retrieval_metrics --fixture eval/knowledge_retrieval_grade
 
 Unit tests assert hand-computed values, fixture validity and gate failures.
 
-## Semantic-only queries (documented limitation)
+## Semantic-only queries (issue 549, ADR-0021 Option B)
 
-`ai-layer/eval/knowledge_retrieval_semantic.v1.json` pins the measured behaviour: a query whose
-target shares no token (for example "vacation days" against a document that says "izin") scores
-Recall@2 = 0, MRR = 0 and nDCG@2 = 0 with this vectorizer. That is not a tuning defect — the vector
-is a hashed bag of words. Passing this slice requires a learned embedding provider (ADR-0021,
-Option B). `KnowledgeHybridSearchTest.aSemanticOnlyQueryHasNoMatchWithTheLexicalVectorizer` pins
-the same contract without a cluster, and the metrics are reported as lexical-quality metrics.
+`ai-layer/eval/knowledge_retrieval_semantic.v1.json` is the semantic slice: a query whose target
+shares no token (for example "vacation days" against a document that says "izin"). The hashed
+bag-of-words vectorizer scores Recall@2 = 0, MRR = 0 and nDCG@2 = 0 on it; that is its documented
+behaviour and `KnowledgeHybridSearchTest.aSemanticOnlyQueryHasNoMatchWithTheLexicalVectorizer`
+still pins it.
+
+Option B (`http-embedding`, enabled with
+`awap.knowledge.retrieval.provider=http-embedding` plus an allowlisted tenant) closes the gap. After
+a human relevance review the fixture records the provider's expected top-2 results (leave-policy +
+hr-handbook, expense-policy + finance-faq, security-standard + it-faq) and is now gated in CI with
+the standard thresholds (Recall ≥ 0.90, Precision ≥ 0.60, MRR ≥ 0.90, nDCG ≥ 0.85):
 
 | Fixture | Recall@2 | Precision@2 | MRR | nDCG@2 |
 |---|---|---|---|---|
 | `knowledge_retrieval_graded.v1.json` (token overlap) | 1.00 | 0.67 | 1.00 | 1.00 |
-| `knowledge_retrieval_semantic.v1.json` (no shared token) | 0.00 | 0.00 | 0.00 | 0.00 |
+| `knowledge_retrieval_semantic.v1.json` (no shared token, learned provider) | 1.00 | 1.00 | 1.00 | 1.00 |
+
+The default provider stays `local-hashed-bow`; switching providers changes `vectorizerId`/
+`vectorizerVersion` on every vector, so a reindex through the alias migration below is required.
 
 ## Vectorizer metrics
 
@@ -103,6 +118,9 @@ the same contract without a cluster, and the metrics are reported as lexical-qua
 |---|---|
 | `awap.knowledge.embedding.duration` | Time spent vectorizing a chunk or a query |
 | `awap.knowledge.embedding.failures{reason}` | Vectorization failures (`invalid`, `provider`) |
+| `awap.knowledge.embedding.fallback{reason}` | Learned provider fell back to lexical (`not-enabled`, `budget`, `circuit-open`, `provider-error`) |
+| `awap.knowledge.embedding.cache{result}` | Provider cache hits and misses (`hit`/`miss`) |
+| `awap.knowledge.embedding.requests{outcome}` | Provider HTTP outcomes (`success`/`failure`) |
 | `awap.knowledge.search.vector_fallback{reason}` | Why the vector branch was skipped |
 
 ## Mapping migration (`embedding` → `lexical_vector`)
@@ -225,7 +243,17 @@ setting OpenSearch rejects the `knn_vector` mapping and hybrid search silently d
 | `awap.knowledge.index.shards` | `1` | Template shard count. |
 | `awap.knowledge.index.replicas` | `1` | Template replica count. |
 | `awap.knowledge.vectorizer.dimensions` | `256` | Vector dimension; must match the template. |
-| `awap.knowledge.retrieval.provider` | `local-hashed-bow` | Must match the injected vectorizer's `id()`; validated at startup. |
+| `awap.knowledge.retrieval.provider` | `local-hashed-bow` | `local-hashed-bow` or `http-embedding`; must match the injected vectorizer's `id()`; validated at startup. |
+| `awap.knowledge.embedding.endpoint` | empty | OpenAI-compatible `/embeddings` URL (required for `http-embedding`). |
+| `awap.knowledge.embedding.api-key` | empty | Provider bearer token; never logged. |
+| `awap.knowledge.embedding.model` | `text-embedding-v1` | Model name; also stored as `vectorizerVersion`. |
+| `awap.knowledge.embedding.batch-size` | `16` | Inputs per provider request. |
+| `awap.knowledge.embedding.max-attempts` / `backoff-ms` | `2` / `100` | Retry count and linear backoff. |
+| `awap.knowledge.embedding.timeout-ms` / `connect-timeout-ms` | `3000` / `2000` | Provider request and connect timeouts. |
+| `awap.knowledge.embedding.tenant-budget-tokens-per-day` | `100000` | Per-tenant daily token budget before lexical fallback. |
+| `awap.knowledge.embedding.allowed-tenants` | empty | Comma-separated tenant UUIDs opted in to the learned provider. |
+| `awap.knowledge.embedding.cache-max-entries` | `256` | LRU cache size for (text hash, provider, version). |
+| `awap.knowledge.embedding.circuit-failure-threshold` / `circuit-open-ms` | `3` / `30000` | Circuit breaker threshold and open window. |
 | `awap.knowledge.opensearch.endpoint` | `http://localhost:9200` | OpenSearch endpoint. |
 
 A dimension change requires a new template and a reindex; the mismatch is visible as a kNN rejection

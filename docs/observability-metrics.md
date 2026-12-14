@@ -34,6 +34,9 @@ by the dashboard/alert tests in CI.
 | `awap.knowledge.search` | `awap_knowledge_search_total` | `KnowledgeSearchService` | Knowledge search backend (OpenSearch/metadata) | – |
 | `awap.knowledge.index.chunks` | `awap_knowledge_index_chunks_total` | `KnowledgeSearchService` | Indexed knowledge chunks | – |
 | `awap.knowledge.index.failures` | `awap_knowledge_index_failures_total` | `KnowledgeSearchService` | Knowledge indexing failures | – |
+| `awap.knowledge.embedding.fallback` | `awap_knowledge_embedding_fallback_total` | `HttpEmbeddingVectorizer` | Learned provider lexical fallback reason | – |
+| `awap.knowledge.embedding.requests` | `awap_knowledge_embedding_requests_total` | `HttpEmbeddingVectorizer` | Learned provider HTTP outcomes | – |
+| `awap.knowledge.embedding.cache` | `awap_knowledge_embedding_cache_total` | `HttpEmbeddingVectorizer` | Provider cache hits and misses | – |
 | `awap.ai.llm.calls` | `awap_ai_llm_calls_total` | AI layer `prometheus_metrics` (job `awap-ai-layer`) | – | `AwapAiErrorRateHigh` |
 | `awap.ai.llm.tokens` | `awap_ai_llm_tokens_total` | AI layer `prometheus_metrics` | – | – |
 | `awap.ai.llm.store.unavailable` | `awap_ai_llm_store_unavailable_total` | AI layer `prometheus_metrics` | – | `AwapAiErrorRateHigh` |

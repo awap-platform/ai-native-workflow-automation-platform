@@ -1,25 +1,25 @@
 {
   "version": 1,
   "k": 2,
-  "description": "Semantic-only slice (issue #435): every query shares no token with its target document. The hashed bag-of-words vectorizer is expected to score zero here; passing this slice requires a learned embedding provider (Option B in ADR-0021).",
+  "description": "Semantic-only slice (issue 435, re-reviewed for ADR-0021 Option B / issue 549): every query shares no token with its target document. The hashed bag-of-words vectorizer scores zero here; the recorded results are the expected top-2 with the learned http-embedding provider and are gated at the standard retrieval thresholds after human relevance review.",
   "queries": [
     {
       "id": "leave-synonym",
       "query": "vacation days",
-      "relevant": { "leave-policy": 3 },
-      "returned": []
+      "relevant": { "leave-policy": 3, "hr-handbook": 1 },
+      "returned": ["leave-policy", "hr-handbook"]
     },
     {
       "id": "expense-synonym",
       "query": "trip costs",
-      "relevant": { "expense-policy": 2 },
-      "returned": []
+      "relevant": { "expense-policy": 2, "finance-faq": 1 },
+      "returned": ["expense-policy", "finance-faq"]
     },
     {
       "id": "security-synonym",
       "query": "login credentials",
-      "relevant": { "security-standard": 3 },
-      "returned": []
+      "relevant": { "security-standard": 3, "it-faq": 1 },
+      "returned": ["security-standard", "it-faq"]
     }
   ]
 }

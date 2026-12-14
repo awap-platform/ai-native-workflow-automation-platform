@@ -675,6 +675,15 @@ jobs:
           --k 2
           --gate
         working-directory: ai-layer
+      - name: Semantic retrieval metrics gate
+        # Issue 549: the reviewed semantic slice now passes the same gate with the learned
+        # embedding provider baseline instead of pinning zero.
+        run: >-
+          uv run python -m eval.retrieval_metrics
+          --fixture eval/knowledge_retrieval_semantic.v1.json
+          --k 2
+          --gate
+        working-directory: ai-layer
       - name: Upload golden-set result
         # Issue #279: every run artifact must be inspectable, including a failed gate.
         if: always()

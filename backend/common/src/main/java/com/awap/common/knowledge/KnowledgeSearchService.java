@@ -138,6 +138,7 @@ public class KnowledgeSearchService {
     }
     try {
       StringBuilder bulk = new StringBuilder();
+      float[][] vectors = vectorizeBatch(tenantId, chunks);
       for (int indexNumber = 0; indexNumber < chunks.size(); indexNumber++) {
         KnowledgeChunk chunk =
             new KnowledgeChunk(
@@ -145,7 +146,8 @@ public class KnowledgeSearchService {
         ObjectNode action = objectMapper.createObjectNode();
         action.putObject("index").put("_index", index).put("_id", chunk.documentId());
         bulk.append(objectMapper.writeValueAsString(action)).append('\n');
-        bulk.append(objectMapper.writeValueAsString(source(chunk))).append('\n');
+        bulk.append(objectMapper.writeValueAsString(source(chunk, vectors[indexNumber])))
+            .append('\n');
       }
       KnowledgeOpenSearchClient.Response response =
           client.post("/_bulk?refresh=true", bulk.toString());
@@ -166,7 +168,7 @@ public class KnowledgeSearchService {
     }
   }
 
-  private ObjectNode source(KnowledgeChunk chunk) {
+  private ObjectNode source(KnowledgeChunk chunk, float[] vector) {
     ObjectNode source = objectMapper.createObjectNode();
     source.put("tenantId", chunk.tenantId().toString());
     source.put("fileId", chunk.fileId().toString());
@@ -175,7 +177,6 @@ public class KnowledgeSearchService {
     source.put("version", chunk.version());
     source.put("chunkIndex", chunk.chunkIndex());
     source.put("content", chunk.content());
-    float[] vector = vectorize(chunk.content());
     if (vector != null) {
       ArrayNode array = source.putArray("lexical_vector");
       for (float value : vector) {
@@ -187,24 +188,30 @@ public class KnowledgeSearchService {
     return source;
   }
 
-  private float[] vectorize(String text) {
+  private float[][] vectorizeBatch(UUID tenantId, List<String> chunks) {
     long started = System.nanoTime();
+    float[][] vectors = new float[chunks.size()][];
     try {
-      float[] vector = vectorizer.vectorize(text);
-      if (!validVector(vector)) {
-        meterRegistry.counter("awap.knowledge.embedding.failures", "reason", "invalid").increment();
-        return null;
+      float[][] computed = vectorizer.vectorizeBatch(tenantId, chunks);
+      for (int index = 0; index < chunks.size(); index += 1) {
+        float[] vector = computed != null && index < computed.length ? computed[index] : null;
+        if (!validVector(vector)) {
+          meterRegistry
+              .counter("awap.knowledge.embedding.failures", "reason", "invalid")
+              .increment();
+          continue;
+        }
+        vectors[index] = vector;
       }
-      return vector;
     } catch (RuntimeException ex) {
       meterRegistry.counter("awap.knowledge.embedding.failures", "reason", "provider").increment();
       log.warn("Vectorization failed; indexing text only: {}", ex.toString());
-      return null;
     } finally {
       meterRegistry
           .timer("awap.knowledge.embedding.duration")
           .record(System.nanoTime() - started, java.util.concurrent.TimeUnit.NANOSECONDS);
     }
+    return vectors;
   }
 
   private List<KnowledgeHit> searchHybrid(UUID tenantId, String query, int limit) throws Exception {
@@ -237,7 +244,7 @@ public class KnowledgeSearchService {
   private List<KnowledgeHit> vectorSearch(UUID tenantId, String query, int limit) throws Exception {
     float[] queryVector;
     try {
-      queryVector = vectorizer.vectorize(piiRedactor.redact(query));
+      queryVector = vectorizer.vectorize(tenantId, piiRedactor.redact(query));
     } catch (RuntimeException ex) {
       meterRegistry
           .counter("awap.knowledge.search.vector_fallback", "reason", "vectorizer-error")

@@ -1,8 +1,8 @@
 # ADR-0021: Lexical hashed vectors, not RAG embeddings
 
-- **Status:** Accepted (Option A)
-- **Date:** 2026-12-08
-- **Related:** issue #293 (knowledge pipeline), issue #435 (this decision), `docs/knowledge-retrieval.md`
+- **Status:** Accepted (Option A); Option B delivered in issue 549
+- **Date:** 2026-12-08 (Option B addendum: 2026-12-14)
+- **Related:** issue #293 (knowledge pipeline), issue #435 (this decision), issue 549 (Option B), `docs/knowledge-retrieval.md`
 
 ## Context
 
@@ -57,6 +57,29 @@ cd ai-layer
 uv run python -m eval.retrieval_metrics --fixture eval/knowledge_retrieval_graded.v1.json --k 2
 uv run python -m eval.retrieval_metrics --fixture eval/knowledge_retrieval_semantic.v1.json --k 2
 ```
+
+## Option B delivered (issue 549)
+
+`HttpEmbeddingVectorizer` (`id = http-embedding`, `version = model name`) now implements
+`TextVectorizer` behind `awap.knowledge.retrieval.provider=http-embedding`. The default remains
+`local-hashed-bow`, so no deployment changes behaviour until it opts in. The provider adds:
+
+- an OpenAI-compatible `/embeddings` transport with batching (`batch-size`), retries
+  (`max-attempts`, `backoff-ms`) and PII redaction before any text leaves the trust boundary;
+- per-tenant opt-in (`allowed-tenants`), a per-tenant daily token budget and an LRU cache keyed by
+  text hash + provider id + version, so a cache hit never calls the provider or spends budget;
+- a circuit breaker (`circuit-failure-threshold`, `circuit-open-ms`) and lexical fallback on every
+  degraded path, counted by `awap.knowledge.embedding.fallback{reason}`;
+- `vectorizerId`/`vectorizerVersion` stored with every vector, as Option A already required, so a
+  provider switch is visible and forces a reindex through the alias migration.
+
+The semantic fixture `ai-layer/eval/knowledge_retrieval_semantic.v1.json` was re-reviewed with the
+provider's expected top-2 results and now passes the standard retrieval gate (Recall/Precision/MRR/
+nDCG = 1.0 at k=2), which CI checks with the graded fixture. The hashed vectorizer still scores
+zero on that slice; passing it requires selecting the learned provider. Tests:
+`HttpEmbeddingVectorizerTest` (contract, batching, cache, budget, retries, breaker, malformed
+responses, PII redaction on the captured payload, configuration selection) and the retrieval
+evaluation tests.
 
 ## Consequences and migration
 

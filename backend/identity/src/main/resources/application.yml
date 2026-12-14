@@ -237,6 +237,22 @@ awap:
       endpoint: ${OPENSEARCH_ENDPOINT:http://localhost:9200}
       connect-timeout-ms: ${KNOWLEDGE_OPENSEARCH_CONNECT_TIMEOUT_MS:2000}
       request-timeout-ms: ${KNOWLEDGE_OPENSEARCH_REQUEST_TIMEOUT_MS:3000}
+    embedding:
+      # ADR-0021 Option B (issue 549): opt-in learned provider behind awap.knowledge.retrieval.provider=http-embedding.
+      # The default stays local-hashed-bow; tenants must be explicitly allowlisted.
+      endpoint: ${KNOWLEDGE_EMBEDDING_ENDPOINT:}
+      api-key: ${KNOWLEDGE_EMBEDDING_API_KEY:}
+      model: ${KNOWLEDGE_EMBEDDING_MODEL:text-embedding-v1}
+      batch-size: ${KNOWLEDGE_EMBEDDING_BATCH_SIZE:16}
+      max-attempts: ${KNOWLEDGE_EMBEDDING_MAX_ATTEMPTS:2}
+      backoff-ms: ${KNOWLEDGE_EMBEDDING_BACKOFF_MS:100}
+      timeout-ms: ${KNOWLEDGE_EMBEDDING_TIMEOUT_MS:3000}
+      connect-timeout-ms: ${KNOWLEDGE_EMBEDDING_CONNECT_TIMEOUT_MS:2000}
+      tenant-budget-tokens-per-day: ${KNOWLEDGE_EMBEDDING_TENANT_BUDGET_TOKENS:100000}
+      allowed-tenants: ${KNOWLEDGE_EMBEDDING_ALLOWED_TENANTS:}
+      cache-max-entries: ${KNOWLEDGE_EMBEDDING_CACHE_MAX_ENTRIES:256}
+      circuit-failure-threshold: ${KNOWLEDGE_EMBEDDING_CIRCUIT_FAILURE_THRESHOLD:3}
+      circuit-open-ms: ${KNOWLEDGE_EMBEDDING_CIRCUIT_OPEN_MS:30000}
   script:
     # Fail-closed: the SCRIPT node is disabled unless the sandbox is explicitly enabled.
     enabled: ${SCRIPT_NODE_ENABLED:false}

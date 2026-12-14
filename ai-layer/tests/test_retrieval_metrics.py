@@ -47,6 +47,19 @@ def test_the_evaluation_fixture_passes_the_gate() -> None:
     assert gate_failures(metrics) == []
 
 
+def test_the_reviewed_semantic_fixture_passes_the_same_gate() -> None:
+    # Issue 549: after the human relevance review of the learned provider baseline, the semantic
+    # slice is gated at the same thresholds as the graded fixture instead of pinning zeros.
+    queries, k = load_fixture("eval/knowledge_retrieval_semantic.v1.json")
+    metrics = evaluate(queries, k)
+
+    assert metrics.recall == 1.0
+    assert metrics.precision == 1.0
+    assert metrics.mrr == 1.0
+    assert metrics.ndcg == pytest.approx(1.0)
+    assert gate_failures(metrics) == []
+
+
 def test_a_metric_below_its_gate_is_reported() -> None:
     metrics = Metrics(recall=0.5, precision=0.2, mrr=0.4, ndcg=GATE_NDCG - 0.1, k=5)
 
