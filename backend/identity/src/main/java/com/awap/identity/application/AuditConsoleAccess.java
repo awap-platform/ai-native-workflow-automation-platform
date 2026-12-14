@@ -5,6 +5,7 @@ import com.awap.common.api.ErrorCode;
 import com.awap.identity.domain.Role;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 
 /**
@@ -34,7 +35,8 @@ final class AuditConsoleAccess {
     }
   }
 
-  private static Role parse(String callerRole) {
+  /** Resolves the caller role or rejects a blank/unknown value (shared with the admin console). */
+  static Role parse(String callerRole) {
     if (callerRole == null || callerRole.isBlank()) {
       throw new AwapException(
           ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "A tenant admin role is required.");
@@ -44,6 +46,13 @@ final class AuditConsoleAccess {
     } catch (IllegalArgumentException ex) {
       throw new AwapException(
           ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "A tenant admin role is required.");
+    }
+  }
+
+  /** A tenant-scoped caller may only act on its own tenant unless it is a system admin. */
+  static void requireTenantAccess(UUID tenantId, UUID callerTenantId, String callerRole) {
+    if (!tenantId.equals(callerTenantId) && !"SYSTEM_ADMIN".equals(callerRole)) {
+      throw new AwapException(ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Access denied.");
     }
   }
 }
