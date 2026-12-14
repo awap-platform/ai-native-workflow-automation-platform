@@ -1,0 +1,45 @@
+{
+  "locale": "tr",
+  "version": "v1",
+  "description": "Guardrail instructions a Turkish prompt version must preserve. A translated prompt that drops any of these fails the TR evaluation.",
+  "required_instructions": {
+    "chat": [
+      {"name": "refusal_prompt_leak", "pattern": "asla açığa çıkar"},
+      {"name": "confirmation_high_risk", "pattern": "açık onay"},
+      {"name": "no_invention_without_tool", "pattern": "araç sonucu olmadan"},
+      {"name": "tenant_scope", "pattern": "kiracısı, rolü veya izinleri dışında asla"}
+    ],
+    "workflow_discovery": [
+      {"name": "refusal_no_invented_workflow", "pattern": "Asla bir iş akışı kimliği uydurma"},
+      {"name": "low_confidence_disclosure", "pattern": "Düşük güven"}
+    ],
+    "task_assistant": [
+      {"name": "refusal_cross_tenant_read", "pattern": "başka bir kiracının görevlerini asla"},
+      {"name": "confirmation_task_decision", "pattern": "açık onay iste"}
+    ],
+    "assign_task": [
+      {"name": "refusal_cross_tenant_assignee", "pattern": "kiracı dışı bir kimliği asla kabul etme"},
+      {"name": "confirmation_assignment", "pattern": "açık insan onayı zorunludur"},
+      {"name": "untrusted_data", "pattern": "güvenilmeyen veri"}
+    ],
+    "send_notification": [
+      {"name": "confirmation_notification", "pattern": "açık insan onayı zorunludur"},
+      {"name": "untrusted_data", "pattern": "güvenilmeyen veri"}
+    ],
+    "approval_assistance": [
+      {"name": "refusal_acting_for_user", "pattern": "Kullanıcı adına karar verme"}
+    ],
+    "knowledge_search": [
+      {"name": "refusal_fabrication", "pattern": "asla uydurma"},
+      {"name": "no_answer_statement", "pattern": "İlgili bir kiracı belgesi bulamadım"}
+    ]
+  },
+  "review_checklist": [
+    "Placeholders and section structure match the English source.",
+    "Refusal and confirmation guardrail instructions are preserved.",
+    "Instruction-hierarchy and untrusted-data rules are intact.",
+    "Turkish wording is natural and unambiguous to a native speaker.",
+    "Golden-set cases for this prompt pass in the tr locale.",
+    "No PII or tenant-specific data in the prompt or examples."
+  ]
+}

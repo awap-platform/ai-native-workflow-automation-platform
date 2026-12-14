@@ -10,6 +10,7 @@ import {
   placeholdersOf,
   validateLocaleParity,
   validatePromptFiles,
+  validatePromptReviews,
   validateRegistry,
 } from "../check-prompt-versions.mjs";
 
@@ -126,3 +127,77 @@ test("detects modifications and deletions of immutable versions", () => {
     ["ai-layer/app/prompts/chat-v1.md"],
   );
 });
+
+function reviewRecord(overrides = {}) {
+  const fields = {
+    "Prompt file:": "Prompt file: app/prompts/chat-v1.tr.md",
+    "Locale:": "Locale: tr",
+    "Prompt version:": "Prompt version: v1",
+    "Reviewer:": "Reviewer: Native Reviewer (@reviewer)",
+    "Reviewed at:": "Reviewed at: 2026-12-14",
+    "Sign-off:": "- [x] Sign-off: approved",
+  };
+  const lines = [
+    "# Review",
+    ...Object.entries(fields)
+      .filter(([key]) => overrides[key] !== null)
+      .map(([key, value]) => overrides[key] ?? value),
+    "- [x] one",
+    "- [x] two",
+    "- [x] three",
+    "- [x] four",
+    "- [x] five",
+    "- [x] six",
+  ];
+  if (overrides.extra) {
+    lines.push(overrides.extra);
+  }
+  return lines.join("\n");
+}
+
+test("a complete signed review record passes every prompt version", () => {
+  const registry = new Map([["chat", "chat-v1.md"]]);
+  const errors = validatePromptReviews(registry, ["en", "tr"], (path) =>
+    path === "tr/chat-v1.md" ? reviewRecord() : null,
+  );
+  assert.deepEqual(errors, []);
+});
+
+test("a missing review record fails the check", () => {
+  const registry = new Map([["chat", "chat-v1.md"]]);
+  const errors = validatePromptReviews(registry, ["en", "tr"], () => null);
+  assert.deepEqual(errors, [
+    "Prompt 'chat' is missing a 'tr' review record: tr/chat-v1.md",
+  ]);
+});
+
+test("an unchecked checklist item fails the check", () => {
+  const registry = new Map([["chat", "chat-v1.md"]]);
+  const errors = validatePromptReviews(registry, ["en", "tr"], () =>
+    reviewRecord({ extra: "- [ ] native review pending" }),
+  );
+  assert.deepEqual(errors, [
+    "Review record 'tr/chat-v1.md' still has unchecked checklist items",
+  ]);
+});
+
+test("a missing reviewer field or too few checked items fails", () => {
+  const registry = new Map([["chat", "chat-v1.md"]]);
+  const errors = validatePromptReviews(registry, ["en", "tr"], () =>
+    reviewRecord({ "Reviewer:": null, extra: "- [x] only" }),
+  );
+  assert.ok(errors.includes("Review record 'tr/chat-v1.md' is missing the 'Reviewer:' field"));
+  assert.ok(
+    errors.includes("Review record 'tr/chat-v1.md' has 7 checked items; expected at least 6") ===
+      false,
+  );
+  const short = "Prompt file: x\nLocale: tr\nPrompt version: v1\nReviewer: a\nReviewed at: b\nSign-off: c\n- [x] one\n";
+  const shortErrors = validatePromptReviews(registry, ["en", "tr"], () => short);
+  assert.ok(shortErrors.includes("Review record 'tr/chat-v1.md' has 1 checked items; expected at least 6"));
+});
+
+test("English does not require a review record", () => {
+  const registry = new Map([["chat", "chat-v1.md"]]);
+  assert.deepEqual(validatePromptReviews(registry, ["en"], () => null), []);
+});
+

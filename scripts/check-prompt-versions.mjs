@@ -146,6 +146,53 @@ export function validateLocaleParity(files, registry, locales, readFile) {
   return errors;
 }
 
+const REVIEW_FIELDS = [
+  "Prompt file:",
+  "Locale:",
+  "Prompt version:",
+  "Reviewer:",
+  "Reviewed at:",
+  "Sign-off:",
+];
+const REVIEW_CHECKLIST_SIZE = 6;
+
+/**
+ * Human review records (issue 544): every registered prompt version needs a complete, signed
+ * review checklist for every non-English locale. A missing record or an unchecked item fails.
+ */
+export function validatePromptReviews(registry, locales, readReview) {
+  const errors = [];
+  for (const [key, base] of registry.entries()) {
+    const stem = base.slice(0, -3);
+    for (const locale of locales) {
+      if (locale === "en") {
+        continue;
+      }
+      const path = `${locale}/${stem}.md`;
+      const content = readReview(path);
+      if (content === null) {
+        errors.push(`Prompt '${key}' is missing a '${locale}' review record: ${path}`);
+        continue;
+      }
+      for (const field of REVIEW_FIELDS) {
+        if (!content.includes(field)) {
+          errors.push(`Review record '${path}' is missing the '${field}' field`);
+        }
+      }
+      if (/^\s*-\s*\[\s\]/m.test(content)) {
+        errors.push(`Review record '${path}' still has unchecked checklist items`);
+      }
+      const checked = (content.match(/^\s*-\s*\[[xX]\]/gm) || []).length;
+      if (checked < REVIEW_CHECKLIST_SIZE) {
+        errors.push(
+          `Review record '${path}' has ${checked} checked items; expected at least ${REVIEW_CHECKLIST_SIZE}`,
+        );
+      }
+    }
+  }
+  return errors;
+}
+
 export function detectModifiedVersions(paths) {
   return paths.filter(
     (path) =>
@@ -168,7 +215,7 @@ export function changedPromptPaths(base) {
   }
 }
 
-export function check({ promptsDir = "ai-layer/app/prompts", registryPath = "ai-layer/app/copilot/prompts.py", base = null } = {}) {
+export function check({ promptsDir = "ai-layer/app/prompts", registryPath = "ai-layer/app/copilot/prompts.py", reviewsDir = "ai-layer/prompt-reviews", base = null } = {}) {
   const files = readdirSync(promptsDir);
   const source = readFileSync(registryPath, "utf8");
   const { registry, errors: registryErrors } = parseRegistry(source);
@@ -185,6 +232,12 @@ export function check({ promptsDir = "ai-layer/app/prompts", registryPath = "ai-
       ? validateLocaleParity(files, registry, locales, (name) =>
           readFileSync(join(promptsDir, name), "utf8"),
         )
+      : []),
+    ...(locales.length > 0
+      ? validatePromptReviews(registry, locales, (relative) => {
+          const path = join(reviewsDir, relative);
+          return existsSync(path) ? readFileSync(path, "utf8") : null;
+        })
       : []),
   ];
   if (base) {
@@ -205,7 +258,7 @@ export function main(argv = process.argv.slice(2)) {
     return 1;
   }
   console.log(
-    `Prompt version governance passed: ${result.registry.size} registered immutable prompt(s).`,
+    `Prompt version governance passed: ${result.registry.size} registered immutable prompt(s), review records present.`,
   );
   return 0;
 }
