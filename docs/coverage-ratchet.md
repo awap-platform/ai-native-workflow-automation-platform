@@ -5,9 +5,12 @@
 The bundle gate, the changed-line gate and the trend files below apply to the **backend**
 (`awap-identity` and `awap-common` JaCoCo reports). The frontend has a separate gate:
 `frontend/scripts/coverage-trend.mjs` compares the Istanbul summary with
-`frontend/scripts/coverage-baseline.json` and `check-changed-line-coverage.mjs` covers changed
-lines; it enforces statements and lines, not branches. `CLAUDE.md` states the project-wide
-coverage rule, and this section records exactly how far each side enforces it (issue 431).
+`frontend/scripts/coverage-baseline.json`, `frontend/jest.config.ts` holds the global Jest floors,
+and `check-changed-line-coverage.mjs` covers changed lines. Since issue 546 the frontend ratchet
+enforces statements, functions, lines **and branches**: branch coverage has zero tolerance, cannot
+move downward and is reported per file below the 60% warning floor. `CLAUDE.md` states the
+project-wide coverage rule, and this section records exactly how far each side enforces it
+(issue 431).
 
 The project target is line ≥ 80% and branch ≥ 95%. The JaCoCo bundle gate used to
 enforce only 55% line / 35% branch, which allowed large uncovered areas to merge.
@@ -212,3 +215,23 @@ frontend-only or docs-only change runs none — the fallback is deliberately the
 
 Feedback-time budget (`scripts/ci/report-durations.mjs`): PR P50 < 20 min, P95 < 30 min, nightly
 P95 < 60 min. The nightly job prints the table and fails when a budget is missed.
+
+## Frontend branch coverage ratchet (issue 546)
+
+The frontend gate closes the branch-coverage gap recorded in `CLAUDE.md`:
+
+- `frontend/scripts/coverage-trend.mjs` compares the Istanbul summary against
+  `frontend/scripts/coverage-baseline.json` (committed floor after issue 546: statements 75.70%,
+  branches 82.50%, functions 70.70%, lines 75.70%, measured at 75.78–75.79% / 82.58–82.61% /
+  70.74% across local and CI runs). Branch coverage has **zero tolerance**: a value 0.01% below the
+  baseline fails, while statements/functions/lines keep the documented 0.2-point tolerance.
+- `--write-baseline` only ratchets upward: it refuses to lower any committed metric, so the floor
+  cannot be weakened to make a red run green.
+- A file with 100% statements but low branches is reported (`WARN: low-branch <file>: ...`), with
+  `node_modules`, `.next`, `coverage`, `generated`, `__tests__` and declaration/test files excluded.
+  Missing or malformed summaries fail with exit 1.
+- `frontend/jest.config.ts` raises the secondary global floors to 75/82/70/75 for
+  statements/branches/functions/lines.
+- Targeted tests were added for the lowest-branch critical files: invitation acceptance (auth
+  errors, validation, existing-account mode, caps lock, double submit), the Copilot audit panel and
+  task decision drafts (storage failures and memory fallback).
