@@ -58,6 +58,22 @@ describe("copilot helpers", () => {
     expect(note).not.toContain("555 111 22 33");
   });
 
+  it("covers strings, arrays, bounds and primitive values in redaction", () => {
+    expect(redactArguments("ada@acme.com / TR330006100519786457841326 / 4111 1111 1111 1111")).toBe(
+      "[PII_REDACTED] / [PII_REDACTED] / [PII_REDACTED]",
+    );
+    const list = Array.from({ length: 25 }, (_, index) => index);
+    expect(redactArguments(list)).toHaveLength(20);
+    expect(redactArguments({ a: { b: { c: { d: { e: { f: "deep" } } } } } })).toEqual({
+      a: { b: { c: { d: { e: "[TRUNCATED]" } } } },
+    });
+    const wide = Object.fromEntries(Array.from({ length: 35 }, (_, index) => [`k${index}`, index]));
+    expect(Object.keys(redactArguments(wide) as Record<string, unknown>)).toHaveLength(30);
+    expect(redactArguments(42)).toBe(42);
+    expect(redactArguments(null)).toBeNull();
+    expect(redactArguments(undefined)).toBeUndefined();
+  });
+
   it("deduplicates audit entries by request key", () => {
     const first = createTurn(
       "assistant",

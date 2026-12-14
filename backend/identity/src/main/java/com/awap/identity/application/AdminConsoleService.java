@@ -116,7 +116,7 @@ public class AdminConsoleService {
   @Transactional(readOnly = true)
   public AdminIdentityResponse identity(UUID tenantId, UUID callerTenantId, String callerRole) {
     requireAdmin(callerRole);
-    requireAccess(tenantId, callerTenantId, callerRole);
+    AuditConsoleAccess.requireTenantAccess(tenantId, callerTenantId, callerRole);
     Tenant tenant = requireTenant(tenantId);
 
     List<AdminIdentityResponse.AdminUser> users =
@@ -191,7 +191,7 @@ public class AdminConsoleService {
   @Transactional(readOnly = true)
   public AdminOperateResponse operate(UUID tenantId, UUID callerTenantId, String callerRole) {
     requireAdmin(callerRole);
-    requireAccess(tenantId, callerTenantId, callerRole);
+    AuditConsoleAccess.requireTenantAccess(tenantId, callerTenantId, callerRole);
 
     long workflowsTotal = workflowDefinitionRepository.countByTenantIdAndDeletedFalse(tenantId);
     long workflowsPublished =
@@ -255,7 +255,7 @@ public class AdminConsoleService {
   public AdminAuditPageResponse audit(
       UUID tenantId, UUID callerTenantId, String callerRole, String cursor, int limit) {
     requireAdmin(callerRole);
-    requireAccess(tenantId, callerTenantId, callerRole);
+    AuditConsoleAccess.requireTenantAccess(tenantId, callerTenantId, callerRole);
     if (limit < 1 || limit > MAX_AUDIT_PAGE_SIZE) {
       throw badRequest("limit must be between 1 and " + MAX_AUDIT_PAGE_SIZE + ".");
     }
@@ -298,7 +298,7 @@ public class AdminConsoleService {
   public AuditExport exportAudit(
       UUID tenantId, UUID callerTenantId, String callerRole, LocalDate from, LocalDate to) {
     requireAdmin(callerRole);
-    requireAccess(tenantId, callerTenantId, callerRole);
+    AuditConsoleAccess.requireTenantAccess(tenantId, callerTenantId, callerRole);
     LocalDate end = to == null ? LocalDate.now(ZoneOffset.UTC) : to;
     LocalDate start = from == null ? end.minusDays(6) : from;
     if (start.isAfter(end)) {
@@ -331,8 +331,8 @@ public class AdminConsoleService {
       UUID userId,
       String requestedRole) {
     requireAdmin(callerRole);
-    requireAccess(tenantId, callerTenantId, callerRole);
-    Role caller = parseCallerRole(callerRole);
+    AuditConsoleAccess.requireTenantAccess(tenantId, callerTenantId, callerRole);
+    Role caller = AuditConsoleAccess.parse(callerRole);
     Role target = parseRole(requestedRole);
     User user = requireUser(tenantId, userId);
     if (!caller.canAssign(target)) {
@@ -359,7 +359,7 @@ public class AdminConsoleService {
   public void deleteUser(
       UUID tenantId, UUID callerTenantId, String callerRole, UUID actorId, UUID userId) {
     requireAdmin(callerRole);
-    requireAccess(tenantId, callerTenantId, callerRole);
+    AuditConsoleAccess.requireTenantAccess(tenantId, callerTenantId, callerRole);
     User user = requireUser(tenantId, userId);
     assertNotLastAdmin(tenantId, user.getRole());
     user.markDeleted();
@@ -377,7 +377,7 @@ public class AdminConsoleService {
       String email,
       String requestedRole) {
     requireAdmin(callerRole);
-    requireAccess(tenantId, callerTenantId, callerRole);
+    AuditConsoleAccess.requireTenantAccess(tenantId, callerTenantId, callerRole);
     Tenant tenant = requireTenant(tenantId);
     Role role = parseRole(requestedRole);
     if (invitationRepository.existsByTenantIdAndEmailAndConsumedFalse(tenantId, email)) {
@@ -422,7 +422,7 @@ public class AdminConsoleService {
   @Transactional(readOnly = true)
   public List<AdminDlqDelivery> dlq(UUID tenantId, UUID callerTenantId, String callerRole) {
     requireAdmin(callerRole);
-    requireAccess(tenantId, callerTenantId, callerRole);
+    AuditConsoleAccess.requireTenantAccess(tenantId, callerTenantId, callerRole);
     return dlqReadPort.listFailed(tenantId).stream()
         .map(
             delivery ->
@@ -442,7 +442,7 @@ public class AdminConsoleService {
   public AdminDlqRetryResponse retryDlq(
       UUID tenantId, UUID callerTenantId, String callerRole, UUID actorId, UUID deliveryId) {
     requireAdmin(callerRole);
-    requireAccess(tenantId, callerTenantId, callerRole);
+    AuditConsoleAccess.requireTenantAccess(tenantId, callerTenantId, callerRole);
     int updated = dlqReadPort.requeue(tenantId, deliveryId, Instant.now());
     if (updated == 0) {
       throw new AwapException(
@@ -515,25 +515,6 @@ public class AdminConsoleService {
 
   private void requireAdmin(String callerRole) {
     AuditConsoleAccess.requireAdmin(callerRole);
-  }
-
-  private void requireAccess(UUID tenantId, UUID callerTenantId, String callerRole) {
-    if (!tenantId.equals(callerTenantId) && !"SYSTEM_ADMIN".equals(callerRole)) {
-      throw new AwapException(ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Access denied.");
-    }
-  }
-
-  private Role parseCallerRole(String callerRole) {
-    if (callerRole == null || callerRole.isBlank()) {
-      throw new AwapException(
-          ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "A tenant admin role is required.");
-    }
-    try {
-      return Role.valueOf(callerRole.trim().toUpperCase(Locale.ROOT));
-    } catch (IllegalArgumentException ex) {
-      throw new AwapException(
-          ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "A tenant admin role is required.");
-    }
   }
 
   private Role parseRole(String requestedRole) {

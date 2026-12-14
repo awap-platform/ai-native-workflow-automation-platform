@@ -165,3 +165,11 @@ SQL migrations 300). The ratchet lives in
 
 The budgets are a signal, not a goal: splitting a file artificially to satisfy the guard is
 not a refactor.
+
+Burn-down progress (issue 548, umbrella): the first burn-down PR removed three baseline entries
+without changing behaviour — `ai-layer/eval/live_eval.py` split into runner + `live_judge.py` +
+`live_report.py` (WP-35), `AdminConsoleService` moved its caller-role parsing and tenant-access
+check into the shared `AuditConsoleAccess` helper (WP-11), and `frontend/lib/copilot.ts` extracted
+`copilotRedaction.ts` (WP-13). The baseline fell from 33 to 30 entries; each moved block kept its
+tests (and redaction gained coverage for the previously uncovered branches), and the ratchet
+requires the next burn-down to only decrease from here.

@@ -28,14 +28,14 @@
       "issue": "WP-11"
     },
     {
-      "path": "frontend/lib/hooks/useCopilot.ts",
-      "lines": 754,
-      "issue": "WP-13"
-    },
-    {
       "path": "backend/identity/src/main/java/com/awap/workflow/application/BpmnXmlService.java",
       "lines": 741,
       "issue": "WP-11"
+    },
+    {
+      "path": "frontend/lib/hooks/useCopilot.ts",
+      "lines": 739,
+      "issue": "WP-13"
     },
     {
       "path": "ai-layer/eval/evaluate.py",
@@ -46,11 +46,6 @@
       "path": "backend/identity/src/main/java/com/awap/form/application/FormService.java",
       "lines": 631,
       "issue": "WP-11"
-    },
-    {
-      "path": "ai-layer/eval/live_eval.py",
-      "lines": 629,
-      "issue": "WP-35"
     },
     {
       "path": "backend/identity/src/main/java/com/awap/engine/application/SagaService.java",
@@ -113,11 +108,6 @@
       "issue": "WP-11"
     },
     {
-      "path": "backend/identity/src/main/java/com/awap/identity/application/AdminConsoleService.java",
-      "lines": 508,
-      "issue": "WP-11"
-    },
-    {
       "path": "backend/identity/src/test/java/com/awap/ai/interfaces/api/InternalAiToolControllerTest.java",
       "lines": 505,
       "issue": "WP-11"
@@ -155,11 +145,6 @@
     {
       "path": "frontend/app/(app)/design-system/page.tsx",
       "lines": 428,
-      "issue": "WP-13"
-    },
-    {
-      "path": "frontend/lib/copilot.ts",
-      "lines": 422,
       "issue": "WP-13"
     },
     {
