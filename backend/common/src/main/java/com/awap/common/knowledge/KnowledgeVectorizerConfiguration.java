@@ -7,34 +7,21 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
  * Selects exactly one {@link TextVectorizer} from {@code awap.knowledge.retrieval.provider} (issue
  * 549). The default {@code local-hashed-bow} stays unchanged; {@code http-embedding} is the opt-in
- * learned provider from ADR-0021 Option B. An unknown id creates no bean, so startup fails closed
- * instead of silently selecting the wrong index semantics.
+ * learned provider from ADR-0021 Option B. An unknown id throws, so startup fails closed instead of
+ * silently selecting the wrong index semantics.
  */
 @Configuration
 public class KnowledgeVectorizerConfiguration {
 
   @Bean
-  @ConditionalOnProperty(
-      name = "awap.knowledge.retrieval.provider",
-      havingValue = HashedBagOfWordsVectorizer.ID,
-      matchIfMissing = true)
-  TextVectorizer localHashedBowVectorizer(
-      @Value("${awap.knowledge.vectorizer.dimensions:256}") int dimensions) {
-    return new HashedBagOfWordsVectorizer(dimensions);
-  }
-
-  @Bean
-  @ConditionalOnProperty(
-      name = "awap.knowledge.retrieval.provider",
-      havingValue = HttpEmbeddingVectorizer.ID)
-  TextVectorizer httpEmbeddingVectorizer(
+  TextVectorizer textVectorizer(
+      @Value("${awap.knowledge.retrieval.provider:local-hashed-bow}") String provider,
       @Value("${awap.knowledge.vectorizer.dimensions:256}") int dimensions,
       @Value("${awap.knowledge.embedding.endpoint:}") String endpoint,
       @Value("${awap.knowledge.embedding.api-key:}") String apiKey,
@@ -52,29 +39,36 @@ public class KnowledgeVectorizerConfiguration {
       MeterRegistry meterRegistry,
       ObjectMapper objectMapper,
       KnowledgePiiRedactor piiRedactor) {
-    HttpEmbeddingVectorizer.EmbeddingConfig config =
-        new HttpEmbeddingVectorizer.EmbeddingConfig(
-            endpoint,
-            apiKey,
-            model,
-            dimensions,
-            batchSize,
-            maxAttempts,
-            backoffMs,
-            timeoutMs,
-            budget,
-            parseTenants(allowedTenants),
-            cacheMaxEntries,
-            failureThreshold,
-            circuitOpenMs);
-    return new HttpEmbeddingVectorizer(
-        config,
-        meterRegistry,
-        objectMapper,
-        piiRedactor,
-        new HttpEmbeddingTransport(connectTimeoutMs),
-        new HashedBagOfWordsVectorizer(dimensions),
-        System::currentTimeMillis);
+    if (HashedBagOfWordsVectorizer.ID.equals(provider)) {
+      return new HashedBagOfWordsVectorizer(dimensions);
+    }
+    if (HttpEmbeddingVectorizer.PROVIDER_ID.equals(provider)) {
+      HttpEmbeddingVectorizer.EmbeddingConfig config =
+          new HttpEmbeddingVectorizer.EmbeddingConfig(
+              endpoint,
+              apiKey,
+              model,
+              dimensions,
+              batchSize,
+              maxAttempts,
+              backoffMs,
+              timeoutMs,
+              budget,
+              parseTenants(allowedTenants),
+              cacheMaxEntries,
+              failureThreshold,
+              circuitOpenMs);
+      return new HttpEmbeddingVectorizer(
+          config,
+          meterRegistry,
+          objectMapper,
+          piiRedactor,
+          new HttpEmbeddingTransport(connectTimeoutMs),
+          new HashedBagOfWordsVectorizer(dimensions),
+          System::currentTimeMillis);
+    }
+    throw new IllegalStateException(
+        "Unknown awap.knowledge.retrieval.provider='" + provider + "'.");
   }
 
   static Set<UUID> parseTenants(String allowedTenants) {

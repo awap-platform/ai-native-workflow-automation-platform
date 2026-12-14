@@ -481,10 +481,32 @@ class HttpEmbeddingVectorizerTest {
   @Test
   void configurationSelectsEachProviderAndValidatesTenantIds() {
     KnowledgeVectorizerConfiguration configuration = new KnowledgeVectorizerConfiguration();
-    assertThat(configuration.localHashedBowVectorizer(64).id())
+    assertThat(
+            configuration
+                .textVectorizer(
+                    HashedBagOfWordsVectorizer.ID,
+                    64,
+                    "",
+                    "",
+                    "m",
+                    2,
+                    1,
+                    0,
+                    500,
+                    1_000,
+                    "",
+                    8,
+                    2,
+                    1_000,
+                    500,
+                    registry,
+                    mapper,
+                    redactor)
+                .id())
         .isEqualTo(HashedBagOfWordsVectorizer.ID);
     TextVectorizer http =
-        configuration.httpEmbeddingVectorizer(
+        configuration.textVectorizer(
+            HttpEmbeddingVectorizer.PROVIDER_ID,
             64,
             "https://embed.example/v1/embeddings",
             "",
@@ -502,7 +524,30 @@ class HttpEmbeddingVectorizerTest {
             registry,
             mapper,
             redactor);
-    assertThat(http.id()).isEqualTo(HttpEmbeddingVectorizer.ID);
+    assertThat(http.id()).isEqualTo(HttpEmbeddingVectorizer.PROVIDER_ID);
+    assertThatThrownBy(
+            () ->
+                configuration.textVectorizer(
+                    "unknown-provider",
+                    64,
+                    "",
+                    "",
+                    "m",
+                    2,
+                    1,
+                    0,
+                    500,
+                    1_000,
+                    "",
+                    8,
+                    2,
+                    1_000,
+                    500,
+                    registry,
+                    mapper,
+                    redactor))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("Unknown awap.knowledge.retrieval.provider");
     assertThat(http.dimensions()).isEqualTo(64);
     assertThat(KnowledgeVectorizerConfiguration.parseTenants("")).isEmpty();
     assertThat(KnowledgeVectorizerConfiguration.parseTenants(TENANT + ", " + OTHER_TENANT))

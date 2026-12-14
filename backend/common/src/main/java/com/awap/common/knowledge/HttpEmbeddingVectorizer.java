@@ -31,7 +31,7 @@ import java.util.function.LongSupplier;
  */
 public class HttpEmbeddingVectorizer implements TextVectorizer {
 
-  public static final String ID = "http-embedding";
+  public static final String PROVIDER_ID = "http-embedding";
   private static final long ESTIMATED_CHARS_PER_TOKEN = 4L;
 
   /** Configuration for one provider instance; validated in the constructor. */
@@ -97,7 +97,7 @@ public class HttpEmbeddingVectorizer implements TextVectorizer {
 
   @Override
   public String id() {
-    return ID;
+    return PROVIDER_ID;
   }
 
   @Override
