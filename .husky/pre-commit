@@ -1,13 +1,13 @@
 #!/usr/bin/env sh
 # Pre-commit: scan staged changes for secrets.
 # The authoritative gate is the Gitleaks CI job; this hook fails fast locally.
+# Issue #606: gitleaks is used when installed, and the dependency-free staged scanner
+# always runs as well so a developer without gitleaks is still protected.
 
 if command -v gitleaks >/dev/null 2>&1; then
-  gitleaks protect --staged --no-banner --redact --config .gitleaks.toml
-  exit $?
+  gitleaks protect --staged --no-banner --redact --config .gitleaks.toml || exit $?
+else
+  echo "gitleaks is not installed locally; running the built-in staged secret scanner." >&2
 fi
 
-echo "⚠️  gitleaks is not installed locally; skipping the pre-commit secret scan."
-echo "    CI enforces the scan via the Gitleaks action. Install gitleaks locally:"
-echo "    https://github.com/gitleaks/gitleaks#installing"
-exit 0
+exec node scripts/scan-staged-secrets.mjs --staged

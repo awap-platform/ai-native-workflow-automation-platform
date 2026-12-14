@@ -834,6 +834,10 @@ jobs:
       - name: Gitleaks rule self-test
         # Issue #419: prove the YAML, env, high-entropy and PEM rules detect a fixture.
         run: node --test scripts/test/gitleaks-rules.test.mjs
+      - name: Pre-commit staged secret scanner self-test
+        # Issue #606: the dependency-free fallback used by the Husky hook blocks staged secrets
+        # even when gitleaks is not installed.
+        run: node --test scripts/test/scan-staged-secrets.test.mjs
 
   sonarqube:
     name: Code Quality

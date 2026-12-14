@@ -59,6 +59,40 @@ tokens** for the tenant/environment. Access tokens signed by the leaked key rema
 their `exp` unless the key is removed; removing the old key invalidates them immediately (users
 re-login).
 
+## Preventing plain-text secrets before commit (issue #606)
+
+The `Secret management` gap is closed: plain-text secrets are blocked **before** they enter Git,
+not only detected after the fact by the CI scan.
+
+- **Install once:** `pnpm install` runs the `prepare` script (`husky`), which wires the repository
+  hooks. `.husky/pre-commit` then runs on every commit.
+- **What the hook runs:** `gitleaks protect --staged --no-banner --redact --config .gitleaks.toml`
+  when `gitleaks` is installed, followed **always** by `node scripts/scan-staged-secrets.mjs --staged`.
+  The Node scanner is a dependency-free fallback with the same high-confidence rules as
+  `.gitleaks.toml` (YAML/env secret assignments, high-entropy values, PEM private keys) plus the
+  Kubernetes plain-text `stringData` rule and quoted YAML/properties/env secret literals from
+  `scripts/check-secrets.sh`. It inspects only added lines of staged changes, masks the matched
+  value as `[REDACTED]` in its output and exits 1 on any finding, so the commit is aborted.
+- **Manual runs:**
+  ```bash
+  pnpm secrets:staged                 # scan staged changes without committing
+  scripts/check-secrets.sh            # whole-tree plain-text check + full-history scan
+  node --test scripts/test/scan-staged-secrets.test.mjs
+  ```
+- **Allowlist:** reviewed fixtures and examples (`tests?/`, `__tests__/`, `e2e/`, `load-test/`,
+  `*.example`, `*.snap`, `docs/benchmarks/`, `docs/openapi/`, `docs/knowledge-retrieval.md`,
+  `docs/node-retries.md`) are skipped, mirroring `.gitleaks.toml`. Do not widen the allowlist
+  without a security review.
+- **If the hook blocks a commit:** remove the literal from the staged change and load the value
+  from Vault/External Secrets (`secret/awap-<env>/...`, see the tables above). If the value was
+  ever pushed or looked like a real credential, rotate it immediately using the rotation steps
+  above, then add it to the ExternalSecret rather than to Git. Do not bypass with
+  `git commit --no-verify`: the `Secret Scan` CI job runs the same rules against the whole tree
+  and remains the authoritative merge gate.
+- **CI self-test:** the `Secret Scan` job runs both `scripts/test/gitleaks-rules.test.mjs` and
+  `scripts/test/scan-staged-secrets.test.mjs`, so a regression in the hook or fallback rules fails
+  the pull request.
+
 ## Removed committed development credentials (issue #419)
 
 The repository no longer contains a JWT signing key or usable MinIO defaults:
