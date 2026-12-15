@@ -34,42 +34,42 @@ public class SsoProvider {
   @Column(nullable = false, columnDefinition = "TEXT")
   private String issuer;
 
-  @Column(name = "authorization_endpoint", nullable = false)
+  @Column(name = "authorization_endpoint", nullable = false, columnDefinition = "TEXT")
   private String authorizationEndpoint;
 
-  @Column(name = "token_endpoint", nullable = false)
+  @Column(name = "token_endpoint", nullable = false, columnDefinition = "TEXT")
   private String tokenEndpoint;
 
-  @Column(name = "jwks_uri", nullable = false)
+  @Column(name = "jwks_uri", nullable = false, columnDefinition = "TEXT")
   private String jwksUri;
 
-  @Column(name = "end_session_endpoint", nullable = false)
+  @Column(name = "end_session_endpoint", nullable = false, columnDefinition = "TEXT")
   private String endSessionEndpoint;
 
-  @Column(name = "client_id", nullable = false)
+  @Column(name = "client_id", nullable = false, columnDefinition = "TEXT")
   private String clientId;
 
   /** Name of the environment/Vault property holding the client secret; never the secret itself. */
-  @Column(name = "client_secret_ref", nullable = false)
+  @Column(name = "client_secret_ref", nullable = false, columnDefinition = "TEXT")
   private String clientSecretRef;
 
   @Column(name = "role_claim", nullable = false, length = 128)
   private String roleClaim;
 
-  @Column(name = "role_mappings", nullable = false)
+  @Column(name = "role_mappings", nullable = false, columnDefinition = "TEXT")
   private String roleMappingsJson;
 
   @Enumerated(EnumType.STRING)
   @Column(name = "default_role", nullable = false, length = 32)
   private Role defaultRole;
 
-  @Column(name = "saml_sso_url", nullable = false)
+  @Column(name = "saml_sso_url", nullable = false, columnDefinition = "TEXT")
   private String samlSsoUrl;
 
-  @Column(name = "saml_entity_id", nullable = false)
+  @Column(name = "saml_entity_id", nullable = false, columnDefinition = "TEXT")
   private String samlEntityId;
 
-  @Column(name = "saml_certificate_pem", nullable = false)
+  @Column(name = "saml_certificate_pem", nullable = false, columnDefinition = "TEXT")
   private String samlCertificatePem;
 
   @Column(name = "created_at", nullable = false)
