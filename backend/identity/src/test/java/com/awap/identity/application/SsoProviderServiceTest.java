@@ -234,6 +234,15 @@ class SsoProviderServiceTest {
   }
 
   @Test
+  void requireEnabledReturnsAnEnabledProvider() {
+    SsoProvider enabled = provider("{}");
+    when(repository.findByIdAndTenantIdAndDeletedFalse(PROVIDER_ID, TENANT))
+        .thenReturn(Optional.of(enabled));
+
+    assertThat(service.requireEnabled(TENANT, PROVIDER_ID)).isSameAs(enabled);
+  }
+
+  @Test
   void requireEnabledRejectsDisabledProviders() {
     SsoProvider disabled =
         new SsoProvider(

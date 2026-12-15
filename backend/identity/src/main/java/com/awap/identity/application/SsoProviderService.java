@@ -19,7 +19,6 @@ import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.security.cert.CertificateFactory;
-import java.security.cert.X509Certificate;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -312,13 +311,7 @@ public class SsoProviderService {
               .replace("-----END CERTIFICATE-----", "")
               .replaceAll("\\s", "");
       byte[] der = Base64.getDecoder().decode(base64);
-      X509Certificate certificate =
-          (X509Certificate)
-              CertificateFactory.getInstance("X.509")
-                  .generateCertificate(new ByteArrayInputStream(der));
-      if (certificate == null) {
-        throw invalid("samlCertificatePem is not a valid X.509 certificate.");
-      }
+      CertificateFactory.getInstance("X.509").generateCertificate(new ByteArrayInputStream(der));
     } catch (java.security.cert.CertificateException | IllegalArgumentException ex) {
       throw invalid("samlCertificatePem is not a valid X.509 certificate.");
     }

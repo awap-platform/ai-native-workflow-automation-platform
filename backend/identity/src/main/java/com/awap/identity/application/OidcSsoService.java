@@ -10,10 +10,9 @@ import com.awap.identity.domain.Tenant;
 import com.awap.identity.infrastructure.OidcIdTokenVerifier;
 import com.awap.identity.infrastructure.OidcTokenClient;
 import com.awap.identity.infrastructure.TenantRepository;
+import com.google.common.hash.Hashing;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
@@ -182,13 +181,8 @@ public class OidcSsoService {
   }
 
   private static String challenge(String verifier) {
-    try {
-      byte[] digest =
-          MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII));
-      return Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
-    } catch (NoSuchAlgorithmException ex) {
-      throw new IllegalStateException("SHA-256 is not available", ex);
-    }
+    byte[] digest = Hashing.sha256().hashString(verifier, StandardCharsets.US_ASCII).asBytes();
+    return Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
   }
 
   private static String encodeQuery(Map<String, String> query) {

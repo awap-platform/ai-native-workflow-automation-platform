@@ -20,6 +20,10 @@ class NotificationProviderPropertiesTest {
     assertThat(properties.getSms().getTimeoutMs()).isEqualTo(5_000L);
     assertThat(properties.getPush().isEnabled()).isFalse();
     assertThat(properties.getPush().getTimeoutMs()).isEqualTo(5_000L);
+    assertThat(properties.getSlack().isEnabled()).isFalse();
+    assertThat(properties.getSlack().getTimeoutMs()).isEqualTo(5_000L);
+    assertThat(properties.getTeams().isEnabled()).isFalse();
+    assertThat(properties.getTeams().getTimeoutMs()).isEqualTo(5_000L);
   }
 
   @Test
@@ -77,6 +81,20 @@ class NotificationProviderPropertiesTest {
     properties.setEmail(null);
     properties.setSms(null);
     properties.setPush(null);
+    properties.setSlack(null);
+    properties.setTeams(null);
+    NotificationProviderProperties.Slack slack = new NotificationProviderProperties.Slack();
+    slack.setEnabled(true);
+    slack.setTimeoutMs(1_200L);
+    properties.setSlack(slack);
+    assertThat(properties.getSlack().isEnabled()).isTrue();
+    assertThat(properties.getSlack().getTimeoutMs()).isEqualTo(1_200L);
+    NotificationProviderProperties.Teams teams = new NotificationProviderProperties.Teams();
+    teams.setEnabled(true);
+    teams.setTimeoutMs(1_100L);
+    properties.setTeams(teams);
+    assertThat(properties.getTeams().isEnabled()).isTrue();
+    assertThat(properties.getTeams().getTimeoutMs()).isEqualTo(1_100L);
 
     assertThat(properties.getEmail().isEnabled()).isFalse();
     assertThat(properties.getSms().isEnabled()).isFalse();

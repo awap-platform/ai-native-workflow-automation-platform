@@ -5,9 +5,8 @@ import com.awap.common.api.ErrorCode;
 import com.awap.identity.domain.SsoAuthRequest;
 import com.awap.identity.domain.SsoProtocol;
 import com.awap.identity.infrastructure.SsoAuthRequestRepository;
+import com.google.common.hash.Hashing;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
@@ -100,13 +99,7 @@ public class SsoStateService {
 
   /** Hex SHA-256 digest used as the storage key for authorization state. */
   public static String sha256(String value) {
-    try {
-      byte[] digest =
-          MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
-      return java.util.HexFormat.of().formatHex(digest);
-    } catch (NoSuchAlgorithmException ex) {
-      throw new IllegalStateException("SHA-256 is not available", ex);
-    }
+    return Hashing.sha256().hashString(value, StandardCharsets.UTF_8).toString();
   }
 
   private static AwapException invalidState() {

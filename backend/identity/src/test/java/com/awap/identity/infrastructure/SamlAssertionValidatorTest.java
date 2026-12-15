@@ -368,6 +368,48 @@ class SamlAssertionValidatorTest {
     assertThat(result.fullName()).isEqualTo("ada@idp.test");
   }
 
+  @Test
+  void rejectsAssertionsWithoutIdOrNameId() throws Exception {
+    String noId = defaultAssertion().replace(" ID=\"_a1\"", "");
+    assertInvalid(() -> verify(signedResponse(noId, false, true)));
+
+    String noNameId = defaultAssertion().replaceAll("<saml2:NameID>.*?</saml2:NameID>", "");
+    assertInvalid(() -> verify(signedResponse(noNameId, true, false)));
+  }
+
+  @Test
+  void rejectsAnExpiredSubjectConfirmationData() throws Exception {
+    String expiredConfirmation =
+        assertion(
+            "_a1",
+            ISSUER,
+            NOW.minusSeconds(60).toString(),
+            NOW.plusSeconds(300).toString(),
+            SP,
+            ACS,
+            REQUEST_ID,
+            "ada@example.test",
+            "Ada",
+            "ada@idp.test",
+            NOW.minusSeconds(300).toString());
+    assertInvalid(() -> verify(signedResponse(expiredConfirmation, true, false)));
+  }
+
+  @Test
+  void rejectsDuplicateIdsSignatureReferenceMismatchAndMalformedSignatures() throws Exception {
+    String signed = signedResponse(defaultAssertion(), true, false);
+    assertInvalid(() -> verify(signed.replace("<saml2:Issuer>", "<saml2:Issuer ID=\"_a1\">")));
+
+    String responseSigned = signedResponse(defaultAssertion(), false, true);
+    assertInvalid(() -> verify(responseSigned.replace("ID=\"_resp\"", "ID=\"_tampered\"")));
+
+    String emptySignature =
+        signed.replace(
+            "</saml2p:Response>",
+            "<ds:Signature xmlns:ds=\"http://www.w3.org/2000/09/xmldsig#\"/></saml2p:Response>");
+    assertInvalid(() -> verify(emptySignature));
+  }
+
   private SamlAssertion verify(String xml) {
     return validator.validate(xml, keys.pem(), ISSUER, SP, ACS, REQUEST_ID, NOW);
   }

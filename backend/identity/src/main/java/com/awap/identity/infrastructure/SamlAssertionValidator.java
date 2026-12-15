@@ -17,7 +17,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import javax.xml.crypto.dsig.XMLSignature;
-import javax.xml.crypto.dsig.XMLSignatureException;
 import javax.xml.crypto.dsig.XMLSignatureFactory;
 import javax.xml.crypto.dsig.dom.DOMValidateContext;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -260,11 +259,7 @@ public class SamlAssertionValidator {
       }
     } catch (AwapException ex) {
       throw ex;
-    } catch (XMLSignatureException ex) {
-      throw invalid("The SAML XML signature could not be verified.");
-    } catch (javax.xml.crypto.MarshalException ex) {
-      throw invalid("The SAML XML signature could not be read.");
-    } catch (RuntimeException ex) {
+    } catch (Exception ex) {
       throw invalid("The SAML XML signature could not be verified.");
     }
   }
@@ -281,9 +276,6 @@ public class SamlAssertionValidator {
           (X509Certificate)
               CertificateFactory.getInstance("X.509")
                   .generateCertificate(new ByteArrayInputStream(der));
-      if (certificate == null) {
-        throw invalid("The SAML signing certificate is invalid.");
-      }
       return certificate.getPublicKey();
     } catch (java.security.cert.CertificateException | IllegalArgumentException ex) {
       throw invalid("The SAML signing certificate is invalid.");
