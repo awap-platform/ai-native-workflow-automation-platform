@@ -52,3 +52,16 @@ implemented by:
   [`ai-and-script-security.md`](ai-and-script-security.md#capability-status) are the single source of
   truth for AI/security claims: an Implemented row must link its test and a Partial/Planned row must
   link its issue.
+
+## Phase 3 enterprise controls
+
+| Control | ISO 27001 | GDPR / KVKK | Implementation | Evidence |
+|---|---|---|---|---|
+| SSO identity federation | A.9.2, A.9.4 | Art. 32 | OIDC/SAML flows in [`sso.md`](sso.md), tenant providers, JIT provisioning, RBAC mapping, replay guard | `Sso*Test`, `OidcIdTokenVerifierTest`, `SamlAssertionValidatorTest` |
+| Multi-channel notifications | A.13.2 | Art. 32 | Slack and Teams webhook adapters with host allowlist, retry/DLQ and tenant-scoped destinations in [`notification-providers.md`](notification-providers.md) | `SlackChannelAdapterTest`, `TeamsChannelAdapterTest` |
+| DR targets (RPO ≤ 15 min, RTO ≤ 4 h) | A.17.1 | Art. 32 | [`dr-runbook.md`](dr-runbook.md): PITR + daily dump + encrypted MinIO replication + quarterly drill | [`restore-drill.sh`](../scripts/restore-drill.sh), `.github/workflows/restore-drill.yml` |
+| ISMS documentation | A.5, A.18 | — | [`iso-27001-isms.md`](iso-27001-isms.md) | `scripts/check-docs-drift.mjs` |
+| Data processing inventory & retention | A.8.2 | Art. 5, Art. 17 / KVKK Art. 7 | [`data-processing-inventory.md`](data-processing-inventory.md) | purge schedulers, retention tests |
+| DPA readiness | A.18.1 | Art. 28 | [`dpa-template.md`](dpa-template.md) | executed per customer |
+| Penetration test & security assessment | A.14.2 | Art. 32 | [`penetration-test-report.md`](penetration-test-report.md) | weekly ZAP, CodeQL, Trivy, CI gates |
+| Operational maturity | A.12, A.16 | — | [`operations-runbook.md`](operations-runbook.md), [`incident-response-runbook.md`](incident-response-runbook.md), [`capacity-planning.md`](capacity-planning.md), [`release-runbook.md`](release-runbook.md) | SLO alerts, runbooks |

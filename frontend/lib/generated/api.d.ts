@@ -164,6 +164,154 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/sso/{tenantSlug}/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List enabled SSO providers for a tenant sign-in page
+         * @description Public discovery endpoint used before a local session exists. An unknown tenant returns an empty list so the endpoint cannot be used to confirm whether a tenant exists. Only enabled providers are returned and no tenant secret or client identifier is exposed.
+         */
+        get: operations["listSsoProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sso/{tenantSlug}/providers/{providerId}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Start an SSO sign-in redirect
+         * @description Creates a one-time state (plus nonce/PKCE verifier for OIDC or an AuthnRequest id for SAML) and redirects the browser to the tenant identity provider.
+         */
+        get: operations["startSsoSignIn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sso/oidc/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Complete an OIDC authorization-code callback
+         * @description Validates the one-time state, exchanges the code with PKCE, verifies the ID token signature, issuer, audience, expiry and nonce, applies the RBAC claim mapping, provisions the user on first sign-in and sets the session cookies before redirecting to the application.
+         */
+        get: operations["completeOidcSignIn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sso/saml/acs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * SAML assertion consumer service
+         * @description Validates the signed SAML assertion (signature, issuer, audience, destination, recipient, InResponseTo and time window), enforces the assertion replay guard, applies the RBAC mapping, provisions the user on first sign-in and returns to the application with session cookies.
+         */
+        post: operations["completeSamlAssertion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sso/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke the local session and resolve the IdP end-session URL
+         * @description Revokes the refresh-token family, denies the current access token, clears the session cookies and returns the OIDC RP-initiated logout URL when the user has a federated identity with an end-session endpoint. An empty redirectUrl means no federated logout is configured.
+         */
+        post: operations["federatedLogout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/sso-providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the tenant SSO providers
+         * @description Requires USER_MANAGE. Returns every non-deleted provider of the caller's tenant. The response carries the client-secret reference name, never a secret value.
+         */
+        get: operations["listAdminSsoProviders"];
+        put?: never;
+        /**
+         * Create a tenant SSO provider
+         * @description Requires USER_MANAGE. Validates the protocol-specific configuration (https endpoints, X.509 certificate for SAML, role mappings) and records an immutable audit row.
+         */
+        post: operations["createSsoProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/sso-providers/{providerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update a tenant SSO provider
+         * @description Requires USER_MANAGE. The provider must belong to the caller's tenant.
+         */
+        put: operations["updateSsoProvider"];
+        post?: never;
+        /**
+         * Soft-delete a tenant SSO provider
+         * @description Requires USER_MANAGE. The row is retained for audit and no longer offered at sign-in.
+         */
+        delete: operations["deleteSsoProvider"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tenants": {
         parameters: {
             query?: never;
@@ -3602,7 +3750,7 @@ export interface components {
             /** Format: uuid */
             id?: string;
             /** @enum {string} */
-            channel?: "EMAIL" | "SMS" | "PUSH" | "WEB" | "WEBHOOK";
+            channel?: "EMAIL" | "SMS" | "PUSH" | "WEB" | "WEBHOOK" | "SLACK" | "TEAMS";
             recipient?: string;
             templateKey?: string | null;
             status?: string;
@@ -3639,7 +3787,7 @@ export interface components {
             /** Format: uuid */
             id?: string;
             /** @enum {string} */
-            channel?: "EMAIL" | "SMS" | "PUSH" | "WEB" | "WEBHOOK";
+            channel?: "EMAIL" | "SMS" | "PUSH" | "WEB" | "WEBHOOK" | "SLACK" | "TEAMS";
             recipient?: string;
             /** @description Bounce/complaint classification recorded by the dispatcher. */
             reason?: string;
@@ -3787,6 +3935,69 @@ export interface components {
             body?: string;
             /** @description JSON object supplying placeholder values; scalar values are normalized to strings by the editor. */
             variablesJson?: string;
+        };
+        /** @description Public sign-in option; carries no tenant-sensitive configuration. */
+        PublicSsoProviderResponse: {
+            /** Format: uuid */
+            id?: string;
+            /** @enum {string} */
+            protocol?: "OIDC" | "SAML";
+            displayName?: string;
+        };
+        SsoProviderRequest: {
+            /** @enum {string} */
+            protocol: "OIDC" | "SAML";
+            displayName: string;
+            /** @default true */
+            enabled: boolean;
+            issuer?: string;
+            authorizationEndpoint?: string;
+            tokenEndpoint?: string;
+            jwksUri?: string;
+            endSessionEndpoint?: string;
+            clientId?: string;
+            /** @description Name of the environment/Vault property holding the client secret; never the secret value. */
+            clientSecretRef?: string;
+            roleClaim?: string;
+            roleMappings?: {
+                [key: string]: "SYSTEM_ADMIN" | "TENANT_ADMIN" | "MANAGER" | "OPERATIONS" | "EMPLOYEE";
+            };
+            /** @enum {string} */
+            defaultRole?: "SYSTEM_ADMIN" | "TENANT_ADMIN" | "MANAGER" | "OPERATIONS" | "EMPLOYEE";
+            samlSsoUrl?: string;
+            samlEntityId?: string;
+            samlCertificatePem?: string;
+        };
+        SsoProviderResponse: {
+            /** Format: uuid */
+            id?: string;
+            /** @enum {string} */
+            protocol?: "OIDC" | "SAML";
+            displayName?: string;
+            enabled?: boolean;
+            issuer?: string;
+            authorizationEndpoint?: string;
+            tokenEndpoint?: string;
+            jwksUri?: string;
+            endSessionEndpoint?: string;
+            clientId?: string;
+            clientSecretRef?: string;
+            roleClaim?: string;
+            roleMappings?: {
+                [key: string]: string;
+            };
+            defaultRole?: string;
+            samlSsoUrl?: string;
+            samlEntityId?: string;
+            samlCertificatePem?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        SsoLogoutResponse: {
+            /** @description IdP RP-initiated logout URL, or an empty string when none is configured. */
+            redirectUrl: string;
         };
     };
     responses: {
@@ -4098,6 +4309,249 @@ export interface operations {
                     };
                 };
             };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listSsoProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenantSlug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Enabled SSO providers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicSsoProviderResponse"][];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    startSsoSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenantSlug: string;
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect to the identity provider (OIDC authorization URL or SAML SSO URL). */
+            302: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    completeOidcSignIn: {
+        parameters: {
+            query?: {
+                code?: string;
+                state?: string;
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed in; session cookies are set and the browser is redirected home. */
+            302: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            /** @description The identity provider could not be reached or returned an unusable response. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    completeSamlAssertion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": {
+                    SAMLResponse: string;
+                    RelayState: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Signed in; session cookies are set and the browser is redirected home. */
+            302: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    federatedLogout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Local session revoked and federated logout URL resolved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoLogoutResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listAdminSsoProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tenant SSO providers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoProviderResponse"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    createSsoProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SsoProviderRequest"];
+            };
+        };
+        responses: {
+            /** @description Provider created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoProviderResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    updateSsoProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SsoProviderRequest"];
+            };
+        };
+        responses: {
+            /** @description Provider updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoProviderResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    deleteSsoProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Provider deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
         };
     };

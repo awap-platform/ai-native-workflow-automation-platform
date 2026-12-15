@@ -147,4 +147,61 @@ class NotificationRecipientsTest {
         NotificationMessage.of(TENANT, "a@example.com", NotificationChannel.EMAIL, "s", "b");
     assertThatCode(() -> NotificationRecipients.validate(message)).doesNotThrowAnyException();
   }
+
+  @Test
+  void acceptsSlackAndTeamsHttpsWebhookUrls() {
+    assertThatCode(
+            () ->
+                NotificationRecipients.validate(
+                    TENANT,
+                    "https://hooks.slack.com/services/T000/B000/XXXX",
+                    NotificationChannel.SLACK))
+        .doesNotThrowAnyException();
+    assertThatCode(
+            () ->
+                NotificationRecipients.validate(
+                    TENANT,
+                    "https://acme.webhook.office.com/webhookb2/abc",
+                    NotificationChannel.TEAMS))
+        .doesNotThrowAnyException();
+    assertThatCode(
+            () ->
+                NotificationRecipients.validate(
+                    TENANT,
+                    "https://region.logic.azure.com/workflows/abc",
+                    NotificationChannel.TEAMS))
+        .doesNotThrowAnyException();
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "http://hooks.slack.com/services/T/B/X",
+        "https://evil-hooks.slack.com/services/x",
+        "https://hooks.slack.com.evil.example/services/x",
+        "https://user@hooks.slack.com/services/x",
+        "https://hooks.slack.com:8443/services/x",
+        "https://hooks.slack.com",
+        "not a url",
+        "https://[invalid/slack"
+      })
+  void rejectsSlackRecipientsOutsideTheAllowlist(String recipient) {
+    assertThatThrownBy(
+            () -> NotificationRecipients.validate(TENANT, recipient, NotificationChannel.SLACK))
+        .isInstanceOf(NotificationDeliveryException.class);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "http://acme.webhook.office.com/webhookb2/abc",
+        "https://attacker.example/webhook",
+        "https://acme.logic.azure.com.evil.example/x",
+        "https://acme.webhook.office.com:444/x"
+      })
+  void rejectsTeamsRecipientsOutsideTheAllowlist(String recipient) {
+    assertThatThrownBy(
+            () -> NotificationRecipients.validate(TENANT, recipient, NotificationChannel.TEAMS))
+        .isInstanceOf(NotificationDeliveryException.class);
+  }
 }

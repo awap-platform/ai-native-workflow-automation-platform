@@ -1,6 +1,10 @@
 package com.awap.notification.application;
 
 import com.awap.notification.domain.NotificationChannel;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -56,8 +60,45 @@ public final class NotificationRecipients {
       case EMAIL -> isValidEmail(recipient);
       case SMS -> E164.matcher(recipient).matches();
       case PUSH -> PUSH_TOKEN.matcher(recipient).matches();
+      case SLACK -> isAllowedWebhookUrl(recipient, List.of("hooks.slack.com"));
+      case TEAMS ->
+          isAllowedWebhookUrl(
+              recipient,
+              List.of(
+                  "webhook.office.com",
+                  "webhook.office365.com",
+                  "logic.azure.com",
+                  "environment.api.powerplatform.com"));
       case WEB, WEBHOOK -> true;
     };
+  }
+
+  /**
+   * A chat webhook destination must be HTTPS and live on one of the provider's documented hosts.
+   * The host is matched on a label boundary so {@code evil-hooks.slack.com} cannot pass. Userinfo,
+   * explicit non-default ports and empty paths are rejected.
+   */
+  static boolean isAllowedWebhookUrl(String value, List<String> allowedHosts) {
+    try {
+      URI uri = new URI(value);
+      if (!"https".equalsIgnoreCase(uri.getScheme())
+          || uri.getHost() == null
+          || uri.getRawUserInfo() != null
+          || (uri.getPort() != -1 && uri.getPort() != 443)
+          || uri.getPath() == null
+          || uri.getPath().isBlank()) {
+        return false;
+      }
+      String host = uri.getHost().toLowerCase(Locale.ROOT);
+      for (String allowed : allowedHosts) {
+        if (host.equals(allowed) || host.endsWith("." + allowed)) {
+          return true;
+        }
+      }
+      return false;
+    } catch (URISyntaxException ex) {
+      return false;
+    }
   }
 
   /**

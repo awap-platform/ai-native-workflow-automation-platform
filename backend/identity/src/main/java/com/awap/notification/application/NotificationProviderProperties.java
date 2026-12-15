@@ -45,6 +45,10 @@ public class NotificationProviderProperties {
 
   private Push push = new Push();
 
+  private Slack slack = new Slack();
+
+  private Teams teams = new Teams();
+
   public Email getEmail() {
     return email;
   }
@@ -67,6 +71,22 @@ public class NotificationProviderProperties {
 
   public void setPush(Push push) {
     this.push = push == null ? new Push() : push;
+  }
+
+  public Slack getSlack() {
+    return slack;
+  }
+
+  public void setSlack(Slack slack) {
+    this.slack = slack == null ? new Slack() : slack;
+  }
+
+  public Teams getTeams() {
+    return teams;
+  }
+
+  public void setTeams(Teams teams) {
+    this.teams = teams == null ? new Teams() : teams;
   }
 
   /** SMTP settings used by {@link EmailChannelAdapter}. */
@@ -243,6 +263,54 @@ public class NotificationProviderProperties {
 
     public void setToken(String token) {
       this.token = token;
+    }
+
+    public long getTimeoutMs() {
+      return timeoutMs;
+    }
+
+    public void setTimeoutMs(long timeoutMs) {
+      this.timeoutMs = timeoutMs;
+    }
+  }
+
+  /** Slack incoming-webhook settings used by {@code SlackChannelAdapter}. */
+  public static class Slack {
+
+    private boolean enabled;
+
+    private long timeoutMs = 5_000L;
+
+    public boolean isEnabled() {
+      return enabled;
+    }
+
+    public void setEnabled(boolean enabled) {
+      this.enabled = enabled;
+    }
+
+    public long getTimeoutMs() {
+      return timeoutMs;
+    }
+
+    public void setTimeoutMs(long timeoutMs) {
+      this.timeoutMs = timeoutMs;
+    }
+  }
+
+  /** Microsoft Teams workflow-webhook settings used by {@code TeamsChannelAdapter}. */
+  public static class Teams {
+
+    private boolean enabled;
+
+    private long timeoutMs = 5_000L;
+
+    public boolean isEnabled() {
+      return enabled;
+    }
+
+    public void setEnabled(boolean enabled) {
+      this.enabled = enabled;
     }
 
     public long getTimeoutMs() {

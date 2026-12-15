@@ -1,0 +1,86 @@
+# Enterprise SSO (OIDC and SAML)
+
+Phase 3 adds tenant-scoped single sign-on with OpenID Connect (authorization code + PKCE) and
+SAML 2.0 (SP-initiated, HTTP-Redirect request, HTTP-POST assertion consumer service).
+
+## Data model
+
+| Table | Purpose |
+|---|---|
+| `sso_providers` | Tenant IdP configuration (`OIDC` or `SAML`), role claim, role mappings, default role. RLS-isolated per tenant. |
+| `sso_identities` | Link between `(provider, external subject)` and the local `users` row. |
+| `sso_auth_requests` | One-time authorization state: SHA-256 of `state`, nonce, PKCE verifier or SAML request id, expiry (10 min) and consumed flag. |
+| `sso_assertion_replays` | Platform-wide SAML assertion id replay guard (primary key insert). |
+
+No client secret is stored in the database. `sso_providers.client_secret_ref` holds the name of the
+environment/Vault property that contains the secret and is resolved at token-exchange time.
+
+## API
+
+| Method | Path | Auth | Behaviour |
+|---|---|---|---|
+| `GET` | `/api/v1/auth/sso/{tenantSlug}/providers` | public | Enabled providers for the sign-in page. Unknown tenant returns `[]` to avoid tenant enumeration. |
+| `GET` | `/api/v1/auth/sso/{tenantSlug}/providers/{providerId}/start` | public | Creates one-time state and redirects to the IdP. |
+| `GET` | `/api/v1/auth/sso/oidc/callback` | public | State + code + PKCE exchange, ID-token validation, JIT provisioning, session cookies, redirect home. |
+| `POST` | `/api/v1/auth/sso/saml/acs` | public | Signed assertion validation, replay guard, JIT provisioning, session cookies, redirect home. |
+| `POST` | `/api/v1/auth/sso/logout` | authenticated | Revokes the refresh family and access token, clears cookies, returns the OIDC RP-initiated logout URL. |
+| `GET`/`POST` | `/api/v1/admin/sso-providers` | `USER_MANAGE` | List and create tenant providers; audited. |
+| `PUT`/`DELETE` | `/api/v1/admin/sso-providers/{providerId}` | `USER_MANAGE` | Update and soft-delete; audited. |
+
+## Security properties
+
+- **OIDC**: state, nonce and PKCE (`S256`) are bound to a single authorization request; state is
+  consumed with a conditional update so a callback cannot be replayed or raced. The ID token is
+  verified with Nimbus JOSE (`JWKS` signature, issuer, expiry with clock skew, audience and nonce).
+- **SAML**: XML parsing disables DTDs and external entities; exactly one Assertion is accepted; the
+  Assertion or its Response must carry an XML signature whose single Reference points at that exact
+  element id; duplicate XML ID attributes are rejected (signature wrapping); Issuer, Audience,
+  Destination, Recipient, `InResponseTo`, `NotBefore`, `NotOnOrAfter` and
+  `SubjectConfirmationData` are validated with a 120 s clock-skew allowance; assertion ids are
+  inserted into a unique replay table.
+- **JIT provisioning**: first federated sign-in creates the local user with an unusable password
+  sentinel (`!sso-only`) so password login stays disabled; the `sso_identities` row links the
+  subject. Existing accounts are matched by e-mail (case-insensitive) and linked.
+- **RBAC mapping**: the configured `role_claim` (default `roles`) is inspected as a list; the first
+  value matching `roleMappings` wins, otherwise `defaultRole` (default `EMPLOYEE`). The mapped role
+  is applied on every sign-in.
+- **Federated logout**: RP-initiated OIDC logout via `end_session_endpoint` with `client_id` and
+  `post_logout_redirect_uri`; users without a provider end-session endpoint receive an empty URL and
+  the local session is still revoked.
+- **Cookie/CSRF**: SSO sessions use the same HttpOnly/Secure/SameSite cookies as password login.
+  The SAML ACS is CSRF-exempt (browser POST from the IdP) but is authenticated by the signed
+  assertion plus one-time RelayState.
+
+## IdP test matrix
+
+| Scenario | Expected result |
+|---|---|
+| Valid OIDC login with role claim mapped to `MANAGER` | Session issued, user provisioned/updated with `MANAGER` |
+| OIDC callback with wrong/reused state or wrong nonce | `400` / `401`, no session |
+| OIDC provider down or token endpoint non-2xx | `502 AWAP-IDN-0025`, no session |
+| SAML valid signed assertion | Session issued, assertion id recorded |
+| SAML invalid signature or tampered assertion | `401 AWAP-IDN-0023` |
+| SAML replayed assertion id | `401 AWAP-IDN-0024` |
+| SAML expired / not-yet-valid assertion outside 120 s skew | `401 AWAP-IDN-0023` |
+| SAML wrong issuer, audience, destination, recipient or InResponseTo | `401 AWAP-IDN-0023` |
+| Escalation target undefined | falls back to MANAGER, then TENANT_ADMIN (existing task escalation fallback) |
+| Disabled provider in start or discovery | `404` / omitted from discovery |
+| Logout with OIDC end-session endpoint | Local session revoked, cookies cleared, redirect URL returned |
+
+## Tests
+
+- `SsoProviderServiceTest`, `SsoRoleMapperTest`, `SsoStateServiceTest`, `SsoAccountServiceTest`
+- `OidcTokenClientTest`, `OidcIdTokenVerifierTest`, `OidcSsoServiceTest`
+- `SamlAssertionValidatorTest`, `SamlSsoServiceTest`, `SsoLoginServiceTest`
+- `SsoAuthControllerTest`, `SsoProviderAdminControllerTest`, `SsoSessionIssuanceTest`
+
+## Configuration
+
+| Property | Env | Default |
+|---|---|---|
+| `awap.public-base-url` | `PUBLIC_BASE_URL` | `http://localhost:3000` |
+| `awap.sso.sp-entity-id` | `SSO_SP_ENTITY_ID` | `awap-platform` |
+| `awap.sso.clock-skew-seconds` | `SSO_CLOCK_SKEW_SECONDS` | `120` |
+
+OIDC client secrets are named by `clientSecretRef` in each provider row and supplied through the
+environment/Vault (for example `IDP_CLIENT_SECRET`).

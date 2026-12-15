@@ -100,6 +100,7 @@ public class SecurityConfig {
                         "/api/v1/tenants",
                         "/api/v1/tenants/signup/resend",
                         "/api/v1/tenant-invitations/*/accept",
+                        "/api/v1/auth/sso/saml/acs",
                         "/internal/tools/**"))
         .cors(Customizer.withDefaults())
         .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -112,6 +113,17 @@ public class SecurityConfig {
               auth.requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info")
                   .permitAll()
                   .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/refresh")
+                  .permitAll()
+                  // Phase 3 SSO: provider discovery, IdP redirect start and the two callbacks are
+                  // used before a local session exists; state/nonce/PKCE or the signed assertion
+                  // authenticates the callback itself.
+                  .requestMatchers(HttpMethod.GET, "/api/v1/auth/sso/*/providers")
+                  .permitAll()
+                  .requestMatchers(HttpMethod.GET, "/api/v1/auth/sso/*/providers/*/start")
+                  .permitAll()
+                  .requestMatchers(HttpMethod.GET, "/api/v1/auth/sso/oidc/callback")
+                  .permitAll()
+                  .requestMatchers(HttpMethod.POST, "/api/v1/auth/sso/saml/acs")
                   .permitAll()
                   // Issue #422: the UI renders the policy from this document, so it is public.
                   .requestMatchers(HttpMethod.GET, "/api/v1/auth/password-policy")

@@ -150,3 +150,29 @@ Disable a transport (`NOTIFICATION_*_ENABLED=false`) to fall back to the log-onl
 redeploy of code; the delivery rows keep their provider ids for audit. Reverting V53/V54 is
 destructive (it drops the provider id and the suppression list) and only allowed after the release
 that introduced them is fully rolled back.
+
+## Chat channels: Slack and Microsoft Teams (Phase 3)
+
+Slack and Teams are incoming-webhook transports. The recipient stored on the delivery row is the
+tenant's webhook URL; both adapters enforce an HTTPS-only host allowlist before any HTTP call
+(`hooks.slack.com` for Slack; `webhook.office.com`, `webhook.office365.com`, `logic.azure.com` and
+`environment.api.powerplatform.com` for Teams), never follow redirects and use the same retry/DLQ
+classification as the other HTTP providers.
+
+| Setting | Env var | Default | Meaning |
+|---|---|---|---|
+| `providers.slack.enabled` | `NOTIFICATION_SLACK_ENABLED` | `false` | enable real Slack webhook delivery |
+| `providers.slack.timeout-ms` | `NOTIFICATION_SLACK_TIMEOUT_MS` | `5000` | request timeout |
+| `providers.teams.enabled` | `NOTIFICATION_TEAMS_ENABLED` | `false` | enable real Teams webhook delivery |
+| `providers.teams.timeout-ms` | `NOTIFICATION_TEAMS_TIMEOUT_MS` | `5000` | request timeout |
+
+- Slack payload: `{"text": "<subject>\n<body>"}`; a 2xx body with `ok:false` is classified as a
+  permanent rejection (`SLACK_REJECTED`) unless the error contains `ratelimited` (retryable).
+  The message `ts` is stored as the provider message id.
+- Teams payload: an Adaptive Card wrapped in a `message` envelope with the subject as a bold
+  TextBlock and the body as a wrapped TextBlock.
+- Disabled transports keep the log-only behaviour and never make an outbound call.
+- Recipient validation rejects non-HTTPS, userinfo, non-443 ports and look-alike hosts such as
+  `evil-hooks.slack.com`, so a notification can never be redirected to an arbitrary target.
+- Tests: `SlackChannelAdapterTest`, `TeamsChannelAdapterTest` and the new cases in
+  `NotificationRecipientsTest` assert the wire payload, the retry classification and the allowlist.

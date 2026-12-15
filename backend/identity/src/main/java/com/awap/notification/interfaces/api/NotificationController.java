@@ -4,6 +4,7 @@ import com.awap.common.api.AwapException;
 import com.awap.common.api.ErrorCode;
 import com.awap.identity.infrastructure.security.TenantContext;
 import com.awap.notification.application.NotificationReadService;
+import com.awap.notification.domain.NotificationChannel;
 import com.awap.notification.domain.NotificationDelivery;
 import java.time.Instant;
 import java.util.List;
@@ -105,7 +106,7 @@ public class NotificationController {
     return new NotificationDeliveryResponse(
         delivery.getId(),
         delivery.getChannel().name(),
-        delivery.getRecipient(),
+        maskRecipient(delivery),
         delivery.getTemplateKey(),
         delivery.getStatus(),
         delivery.getAttempts(),
@@ -116,6 +117,27 @@ public class NotificationController {
         delivery.getDedupeExpiresAt(),
         delivery.isRead(),
         delivery.readAt().orElse(null));
+  }
+
+  /**
+   * Chat webhook URLs are credentials: return only the provider host to API readers so a tenant
+   * user cannot copy the secret path out of the inbox and post to the channel directly.
+   */
+  static String maskRecipient(NotificationDelivery delivery) {
+    NotificationChannel channel = delivery.getChannel();
+    if (channel != NotificationChannel.SLACK && channel != NotificationChannel.TEAMS) {
+      return delivery.getRecipient();
+    }
+    try {
+      java.net.URI uri = java.net.URI.create(delivery.getRecipient());
+      String host = uri.getHost();
+      if (host == null || host.isBlank()) {
+        return "***";
+      }
+      return uri.getScheme() + "://" + host + "/***";
+    } catch (IllegalArgumentException ex) {
+      return "***";
+    }
   }
 
   /** Public representation of a notification delivery. */

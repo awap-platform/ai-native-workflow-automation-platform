@@ -160,6 +160,18 @@ public class AuthService {
     return issued.pair();
   }
 
+  /**
+   * Issues a token pair for a user authenticated through a trusted SSO flow. The access token and
+   * the refresh-token row are created together, exactly like a password login, so revocation and
+   * rotation work identically for federated sessions.
+   */
+  @Transactional
+  public TokenPair issueSsoSession(User user) {
+    IssuedTokens issued = issueTokens(user, UUID.randomUUID());
+    refreshTokenRepository.save(issued.entity());
+    return issued.pair();
+  }
+
   @Transactional
   public void logout(String rawRefreshToken) {
     if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
