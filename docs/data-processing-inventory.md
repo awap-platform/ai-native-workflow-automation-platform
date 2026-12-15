@@ -1,0 +1,49 @@
+# Data processing inventory and retention policy (KVKK / GDPR)
+
+This inventory records the personal-data categories processed by AWAP, their purpose, legal basis,
+storage location and retention/erasure behaviour.
+
+## Roles
+
+- **Data controller:** the customer tenant that determines the purposes and means of processing.
+- **Data processor:** AWAP platform operator, acting on documented instructions under the DPA
+  ([dpa-template.md](dpa-template.md)).
+
+## Processing inventory
+
+| Data category | Examples | Purpose | Legal basis (GDPR / KVKK) | Storage | Retention | Erasure / anonymisation |
+|---|---|---|---|---|---|---|
+| Identity data | e-mail, full name, role, password hash | Authentication, authorisation, audit | Art. 6(1)(b) / KVKK 5(2)(c) | `users`, `sso_identities` | Account lifetime | Soft delete then purge; SSO sentinel password; identity links removed on erasure |
+| Authentication telemetry | failed-login counts, lockout expiry, refresh-token hashes | Account security | Art. 6(1)(f) / KVKK 5(2)(f) | `users`, `refresh_tokens` | Token TTL (7 d) + rotation family revocation | Token rows revoked/purged; no raw tokens stored |
+| Audit trail | actor id, action, entity, timestamps | Accountability, security investigations | Art. 6(1)(c)/(f) | `organization_audit_events` | 400 days platform rows; tenant policy | Immutable; personal fields minimised and masked |
+| Workflow data | form submissions, task comments, attachments | Contract execution of customer processes | Art. 6(1)(b) | `form_submissions`, `tasks`, object storage | Per-tenant retention policy | Tenant purge cascades; soft-deleted data archived then physically deleted |
+| Notifications | recipient address/token, delivery status, rendered body | Service messaging | Art. 6(1)(b) | `notification_deliveries` | 30 d read / 180 d unread (`NOTIFICATION_READ_RETENTION_DAYS`, `NOTIFICATION_UNREAD_RETENTION_DAYS`) | Purge schedulers; suppression list append-only |
+| Execution logs | node outcomes, correlation ids | Debugging, replay | Art. 6(1)(b)/(f) | `execution_logs` | Outbox retention window (7 d default) | Purged with tenant erasure |
+| Copilot sessions | prompt/answer turns, optional redacted context | AI assistance | Art. 6(1)(b) | `copilot_sessions`, `copilot_turns` | Configured retention job (`CopilotRetentionJob`) | Redacted content removed by retention job |
+| Backups | PostgreSQL dumps/WAL, object versions | Disaster recovery | Art. 6(1)(f) / Art. 32 | MinIO `awap-postgres-backups` | 90 days | Encrypted; backups older than the erasure window are not restored into serving clusters |
+
+## Right to be forgotten (KVKK Art. 7 / GDPR Art. 17)
+
+1. A verified erasure request is scoped to the tenant and the data subject.
+2. Row-level tenant policies (`tenant_id` + RLS) scope every delete; the application erasure path
+   removes or anonymises the subject's rows and dependent records.
+3. Soft-deleted rows are physically removed by the retention scheduler; audit rows are retained
+   only where a legal obligation exists and contain minimised/masked fields.
+4. Backups are encrypted and expire on the 90-day schedule; restore drills never restore a backup
+   older than the erasure window into a serving cluster.
+
+## Retention and deletion operations
+
+| Scheduler | Scope | Configuration |
+|---|---|---|
+| `NotificationDeliveryPurgeScheduler` | notification deliveries by read/unread window | `awap.notification.read-retention-days`, `unread-retention-days` |
+| `OutboxPurgeScheduler` | outbox events after archive | `awap.outbox.retention-days`, `OUTBOX_ARCHIVE_PATH` |
+| `AuditRetentionScheduler` | platform audit rows | `awap.audit.platform-retention-days` (400) |
+| `CopilotRetentionJob` | copilot session turns | AI retention configuration |
+| `SsoStateService.purgeExpired` | expired SSO authorization state | hourly schedule |
+| `SamlSsoService.purgeExpiredReplays` | expired SAML replay-guard rows | hourly schedule |
+
+## Cross-border transfer
+
+Data remains in the configured region (see [capacity-planning.md](capacity-planning.md)); the DR
+replica region is recorded in the customer DPA. Standard contractual clauses apply where required.

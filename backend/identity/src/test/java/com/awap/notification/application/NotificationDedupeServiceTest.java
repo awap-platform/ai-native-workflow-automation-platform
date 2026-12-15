@@ -241,6 +241,8 @@ class NotificationDedupeServiceTest {
       case EMAIL -> "a@example.com";
       case SMS -> "+905551234567";
       case PUSH -> "cJk3m9-abcdefghijklmnop_1234567890";
+      case SLACK -> "https://hooks.slack.com/services/T000/B000/XXXX";
+      case TEAMS -> "https://acme.webhook.office.com/webhookb2/abc";
       case WEB, WEBHOOK -> "user-1";
     };
   }

@@ -23,7 +23,9 @@ class ModuleSkeletonTest {
             NotificationChannel.SMS,
             NotificationChannel.PUSH,
             NotificationChannel.WEB,
-            NotificationChannel.WEBHOOK);
+            NotificationChannel.WEBHOOK,
+            NotificationChannel.SLACK,
+            NotificationChannel.TEAMS);
   }
 
   @Test

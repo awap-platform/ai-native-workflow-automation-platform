@@ -1626,3 +1626,13 @@ revoked, the user must log in again, and the event is counted.
 6. **Logout** revokes the whole family of the presented token and denylists the family's
    still-valid access tokens, so a logged-out session cannot be replayed from another device with
    either token.
+
+## O15 — On-call, incident response and DR
+
+- Severity tiers (Sev1/Sev2/Sev3), paging and escalation are defined in
+  [`incident-response-runbook.md`](incident-response-runbook.md).
+- Backup/PITR, cross-region replication and failover are defined in
+  [`dr-runbook.md`](dr-runbook.md).
+- Capacity planning and autoscaling policies are in [`capacity-planning.md`](capacity-planning.md);
+  release/rollback procedures are in [`release-runbook.md`](release-runbook.md).
+- SLOs and alert rules are in [`infra/prometheus/alert-rules.yml`](../infra/prometheus/alert-rules.yml).

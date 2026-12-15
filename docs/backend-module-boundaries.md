@@ -84,6 +84,12 @@ Issue #371 added `com.awap.task.domain.TaskComment` and
 `com.awap.task.domain.TaskAttachment`, the durable collaboration records behind
 the task activity stream and scan-gated attachment list.
 
+Phase 3 added the SSO records `com.awap.identity.domain.SsoProvider`,
+`com.awap.identity.domain.SsoIdentity`, `com.awap.identity.domain.SsoAuthRequest` and
+`com.awap.identity.domain.SsoAssertionReplay`: they are tenant-scoped (except the platform-wide
+replay guard) durable configuration/state records whose uniqueness and expiry must be enforced by
+the database. The client secret itself is never persisted — only the reference name.
+
 ## Engine decomposition (issue #410)
 
 The workflow engine keeps the same package but is split by responsibility:

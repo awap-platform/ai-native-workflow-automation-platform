@@ -51,4 +51,39 @@ class NotificationControllerMappingTest {
     assertThat(response.attempts()).isEqualTo(1);
     assertThat(response.status()).isEqualTo("SENT");
   }
+
+  @Test
+  void masksSlackAndTeamsWebhookRecipientsInTheApiProjection() {
+    NotificationDelivery slack =
+        new NotificationDelivery(
+            UUID.randomUUID(),
+            "dedupe-3",
+            NotificationChannel.SLACK,
+            "https://hooks.slack.com/services/T000/B000/SECRET",
+            "welcome");
+    NotificationDelivery teams =
+        new NotificationDelivery(
+            UUID.randomUUID(),
+            "dedupe-4",
+            NotificationChannel.TEAMS,
+            "https://acme.webhook.office.com/webhookb2/SECRET",
+            "welcome");
+    NotificationDelivery invalid =
+        new NotificationDelivery(
+            UUID.randomUUID(), "dedupe-5", NotificationChannel.SLACK, "not a url", "welcome");
+    NotificationDelivery missingHost =
+        new NotificationDelivery(
+            UUID.randomUUID(),
+            "dedupe-6",
+            NotificationChannel.TEAMS,
+            "https:///missing",
+            "welcome");
+
+    assertThat(NotificationController.toResponse(slack).recipient())
+        .isEqualTo("https://hooks.slack.com/***");
+    assertThat(NotificationController.toResponse(teams).recipient())
+        .isEqualTo("https://acme.webhook.office.com/***");
+    assertThat(NotificationController.toResponse(invalid).recipient()).isEqualTo("***");
+    assertThat(NotificationController.toResponse(missingHost).recipient()).isEqualTo("***");
+  }
 }

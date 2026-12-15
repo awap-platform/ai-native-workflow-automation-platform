@@ -6,5 +6,7 @@ public enum NotificationChannel {
   SMS,
   PUSH,
   WEB,
-  WEBHOOK
+  WEBHOOK,
+  SLACK,
+  TEAMS
 }

@@ -13,6 +13,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
   Optional<User> findByTenantIdAndEmail(UUID tenantId, String email);
 
+  Optional<User> findFirstByTenantIdAndEmailIgnoreCase(UUID tenantId, String email);
+
   long countByTenantIdAndDeletedFalse(UUID tenantId);
 
   List<User> findByTenantIdAndDeletedFalseOrderByCreatedAtAsc(UUID tenantId);

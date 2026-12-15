@@ -16,16 +16,11 @@ import com.awap.identity.interfaces.dto.TokenResponse;
 import com.awap.identity.interfaces.dto.UserResponse;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
-import java.time.Duration;
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.CookieValue;
@@ -39,17 +34,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/auth")
 public class AuthController {
-
-  /** Single source of truth for cookie names and paths used by write and clear. */
-  private static final Map<String, String> COOKIE_PATHS;
-
-  static {
-    Map<String, String> paths = new LinkedHashMap<>();
-    paths.put("awap_access_token", "/");
-    paths.put("awap_refresh_token", "/api/v1/auth");
-    paths.put("awap_session", "/");
-    COOKIE_PATHS = Collections.unmodifiableMap(paths);
-  }
 
   private final AuthService authService;
   private final boolean cookieSecure;
@@ -161,51 +145,11 @@ public class AuthController {
   }
 
   private void writeTokenCookies(HttpServletResponse response, TokenPair pair) {
-    COOKIE_PATHS.forEach(
-        (name, path) ->
-            response.addHeader(
-                HttpHeaders.SET_COOKIE,
-                ResponseCookie.from(name, valueOf(name, pair))
-                    .httpOnly(!isSessionCookie(name))
-                    .secure(cookieSecure)
-                    .sameSite(cookieSameSite)
-                    .path(path)
-                    .maxAge(maxAgeOf(name, pair))
-                    .build()
-                    .toString()));
+    AuthCookieSupport.writeTokenCookies(response, pair, cookieSecure, cookieSameSite);
   }
 
   private void clearTokenCookies(HttpServletResponse response) {
-    COOKIE_PATHS.forEach(
-        (name, path) ->
-            response.addHeader(
-                HttpHeaders.SET_COOKIE,
-                ResponseCookie.from(name, "")
-                    .httpOnly(!isSessionCookie(name))
-                    .secure(cookieSecure)
-                    .sameSite(cookieSameSite)
-                    .path(path)
-                    .maxAge(0)
-                    .build()
-                    .toString()));
-  }
-
-  private static boolean isSessionCookie(String name) {
-    return "awap_session".equals(name);
-  }
-
-  private static String valueOf(String name, TokenPair pair) {
-    return switch (name) {
-      case "awap_access_token" -> pair.accessToken();
-      case "awap_refresh_token" -> pair.refreshToken();
-      default -> "1";
-    };
-  }
-
-  private static Duration maxAgeOf(String name, TokenPair pair) {
-    return "awap_access_token".equals(name)
-        ? Duration.ofSeconds(pair.expiresIn())
-        : Duration.ofDays(7);
+    AuthCookieSupport.clearTokenCookies(response, cookieSecure, cookieSameSite);
   }
 
   private UUID currentUserId() {

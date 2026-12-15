@@ -289,6 +289,293 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /api/v1/auth/sso/{tenantSlug}/providers:
+    get:
+      operationId: listSsoProviders
+      summary: List enabled SSO providers for a tenant sign-in page
+      description: >-
+        Public discovery endpoint used before a local session exists. An unknown tenant returns an
+        empty list so the endpoint cannot be used to confirm whether a tenant exists. Only enabled
+        providers are returned and no tenant secret or client identifier is exposed.
+      tags: [Auth]
+      security: []
+      parameters:
+        - name: tenantSlug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Enabled SSO providers.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PublicSsoProviderResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/v1/auth/sso/{tenantSlug}/providers/{providerId}/start:
+    get:
+      operationId: startSsoSignIn
+      summary: Start an SSO sign-in redirect
+      description: >-
+        Creates a one-time state (plus nonce/PKCE verifier for OIDC or an AuthnRequest id for SAML)
+        and redirects the browser to the tenant identity provider.
+      tags: [Auth]
+      security: []
+      parameters:
+        - name: tenantSlug
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: providerId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "302":
+          description: Redirect to the identity provider (OIDC authorization URL or SAML SSO URL).
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/v1/auth/sso/oidc/callback:
+    get:
+      operationId: completeOidcSignIn
+      summary: Complete an OIDC authorization-code callback
+      description: >-
+        Validates the one-time state, exchanges the code with PKCE, verifies the ID token signature,
+        issuer, audience, expiry and nonce, applies the RBAC claim mapping, provisions the user on
+        first sign-in and sets the session cookies before redirecting to the application.
+      tags: [Auth]
+      security: []
+      parameters:
+        - name: code
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: error
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "302":
+          description: Signed in; session cookies are set and the browser is redirected home.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "502":
+          description: The identity provider could not be reached or returned an unusable response.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+
+  /api/v1/auth/sso/saml/acs:
+    post:
+      operationId: completeSamlAssertion
+      summary: SAML assertion consumer service
+      description: >-
+        Validates the signed SAML assertion (signature, issuer, audience, destination, recipient,
+        InResponseTo and time window), enforces the assertion replay guard, applies the RBAC mapping,
+        provisions the user on first sign-in and returns to the application with session cookies.
+      tags: [Auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [SAMLResponse, RelayState]
+              properties:
+                SAMLResponse:
+                  type: string
+                RelayState:
+                  type: string
+      responses:
+        "302":
+          description: Signed in; session cookies are set and the browser is redirected home.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/v1/auth/sso/logout:
+    post:
+      operationId: federatedLogout
+      summary: Revoke the local session and resolve the IdP end-session URL
+      description: >-
+        Revokes the refresh-token family, denies the current access token, clears the session
+        cookies and returns the OIDC RP-initiated logout URL when the user has a federated identity
+        with an end-session endpoint. An empty redirectUrl means no federated logout is configured.
+      tags: [Auth]
+      responses:
+        "200":
+          description: Local session revoked and federated logout URL resolved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SsoLogoutResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/v1/admin/sso-providers:
+    get:
+      operationId: listAdminSsoProviders
+      summary: List the tenant SSO providers
+      description: >-
+        Requires USER_MANAGE. Returns every non-deleted provider of the caller's tenant. The
+        response carries the client-secret reference name, never a secret value.
+      tags: [Admin]
+      responses:
+        "200":
+          description: Tenant SSO providers.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SsoProviderResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: createSsoProvider
+      summary: Create a tenant SSO provider
+      description: >-
+        Requires USER_MANAGE. Validates the protocol-specific configuration (https endpoints, X.509
+        certificate for SAML, role mappings) and records an immutable audit row.
+      tags: [Admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SsoProviderRequest"
+      responses:
+        "201":
+          description: Provider created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SsoProviderResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/v1/admin/sso-providers/{providerId}:
+    put:
+      operationId: updateSsoProvider
+      summary: Update a tenant SSO provider
+      description: Requires USER_MANAGE. The provider must belong to the caller's tenant.
+      tags: [Admin]
+      parameters:
+        - name: providerId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SsoProviderRequest"
+      responses:
+        "200":
+          description: Provider updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SsoProviderResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    delete:
+      operationId: deleteSsoProvider
+      summary: Soft-delete a tenant SSO provider
+      description: Requires USER_MANAGE. The row is retained for audit and no longer offered at sign-in.
+      tags: [Admin]
+      parameters:
+        - name: providerId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Provider deleted.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /api/v1/tenants:
     post:
       operationId: createTenant
@@ -7902,7 +8189,7 @@ components:
           format: uuid
         channel:
           type: string
-          enum: [EMAIL, SMS, PUSH, WEB, WEBHOOK]
+          enum: [EMAIL, SMS, PUSH, WEB, WEBHOOK, SLACK, TEAMS]
         recipient:
           type: string
         templateKey:
@@ -7963,7 +8250,7 @@ components:
           format: uuid
         channel:
           type: string
-          enum: [EMAIL, SMS, PUSH, WEB, WEBHOOK]
+          enum: [EMAIL, SMS, PUSH, WEB, WEBHOOK, SLACK, TEAMS]
         recipient:
           type: string
         reason:
@@ -8237,3 +8524,117 @@ components:
         variablesJson:
           type: string
           description: JSON object supplying placeholder values; scalar values are normalized to strings by the editor.
+
+    PublicSsoProviderResponse:
+      type: object
+      description: Public sign-in option; carries no tenant-sensitive configuration.
+      properties:
+        id:
+          type: string
+          format: uuid
+        protocol:
+          type: string
+          enum: [OIDC, SAML]
+        displayName:
+          type: string
+
+    SsoProviderRequest:
+      type: object
+      required: [protocol, displayName]
+      properties:
+        protocol:
+          type: string
+          enum: [OIDC, SAML]
+        displayName:
+          type: string
+          maxLength: 200
+        enabled:
+          type: boolean
+          default: true
+        issuer:
+          type: string
+        authorizationEndpoint:
+          type: string
+        tokenEndpoint:
+          type: string
+        jwksUri:
+          type: string
+        endSessionEndpoint:
+          type: string
+        clientId:
+          type: string
+        clientSecretRef:
+          type: string
+          description: Name of the environment/Vault property holding the client secret; never the secret value.
+        roleClaim:
+          type: string
+        roleMappings:
+          type: object
+          additionalProperties:
+            type: string
+            enum: [SYSTEM_ADMIN, TENANT_ADMIN, MANAGER, OPERATIONS, EMPLOYEE]
+        defaultRole:
+          type: string
+          enum: [SYSTEM_ADMIN, TENANT_ADMIN, MANAGER, OPERATIONS, EMPLOYEE]
+        samlSsoUrl:
+          type: string
+        samlEntityId:
+          type: string
+        samlCertificatePem:
+          type: string
+
+    SsoProviderResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        protocol:
+          type: string
+          enum: [OIDC, SAML]
+        displayName:
+          type: string
+        enabled:
+          type: boolean
+        issuer:
+          type: string
+        authorizationEndpoint:
+          type: string
+        tokenEndpoint:
+          type: string
+        jwksUri:
+          type: string
+        endSessionEndpoint:
+          type: string
+        clientId:
+          type: string
+        clientSecretRef:
+          type: string
+        roleClaim:
+          type: string
+        roleMappings:
+          type: object
+          additionalProperties:
+            type: string
+        defaultRole:
+          type: string
+        samlSsoUrl:
+          type: string
+        samlEntityId:
+          type: string
+        samlCertificatePem:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    SsoLogoutResponse:
+      type: object
+      required: [redirectUrl]
+      properties:
+        redirectUrl:
+          type: string
+          description: IdP RP-initiated logout URL, or an empty string when none is configured.
