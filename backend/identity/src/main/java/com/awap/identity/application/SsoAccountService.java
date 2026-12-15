@@ -28,8 +28,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SsoAccountService {
 
-  /** Sentinel hash that no password can match; password login stays disabled for SSO accounts. */
-  static final String UNUSABLE_PASSWORD_HASH = "!sso-only";
+  /**
+   * Sentinel value that no password hash can match; password login stays disabled for SSO accounts.
+   */
+  static final String FEDERATED_LOGIN_SENTINEL = "!sso-only";
 
   private final TenantRepository tenantRepository;
   private final UserRepository userRepository;
@@ -127,7 +129,8 @@ public class SsoAccountService {
       user = existingUser.get();
     } else {
       user =
-          userRepository.save(new User(tenantId, email, UNUSABLE_PASSWORD_HASH, displayName, role));
+          userRepository.save(
+              new User(tenantId, email, FEDERATED_LOGIN_SENTINEL, displayName, role));
     }
     if (!identityRepository.existsByProviderIdAndUserId(providerId, user.getId())) {
       identityRepository.save(

@@ -179,15 +179,12 @@ public class SamlSsoService {
 
   private static String deflateBase64(String xml) {
     byte[] input = xml.getBytes(StandardCharsets.UTF_8);
-    Deflater deflater = new Deflater(Deflater.DEFAULT_COMPRESSION, true);
-    try {
+    try (Deflater deflater = new Deflater(Deflater.DEFAULT_COMPRESSION, true)) {
       deflater.setInput(input);
       deflater.finish();
       byte[] buffer = new byte[input.length + 64];
       int length = deflater.deflate(buffer);
       return Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(buffer, length));
-    } finally {
-      deflater.end();
     }
   }
 
