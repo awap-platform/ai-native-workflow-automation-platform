@@ -31,7 +31,7 @@ public class SsoProvider {
   @Column(nullable = false)
   private boolean enabled;
 
-  @Column(nullable = false)
+  @Column(nullable = false, columnDefinition = "TEXT")
   private String issuer;
 
   @Column(name = "authorization_endpoint", nullable = false)
