@@ -133,6 +133,8 @@ class OidcIdTokenVerifierTest {
                 CLIENT_ID,
                 "nonce-1",
                 token("n", CLIENT_ID, ISSUER, Instant.now().plusSeconds(60))));
+    assertInvalid(() -> verifier.verify(null, ISSUER, CLIENT_ID, "nonce-1", "not-a-jwt"));
+    assertInvalid(() -> verifier.verify(" ", ISSUER, CLIENT_ID, "nonce-1", "not-a-jwt"));
 
     KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
     generator.initialize(2048);
