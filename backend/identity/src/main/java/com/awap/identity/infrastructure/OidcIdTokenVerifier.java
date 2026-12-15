@@ -25,12 +25,10 @@ public class OidcIdTokenVerifier {
 
   public Jwt verify(
       String jwksUri, String issuer, String clientId, String expectedNonce, String idToken) {
-    NimbusJwtDecoder decoder;
-    try {
-      decoder = NimbusJwtDecoder.withJwkSetUri(jwksUri).build();
-    } catch (IllegalArgumentException ex) {
+    if (jwksUri == null || jwksUri.isBlank()) {
       throw invalid();
     }
+    NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwksUri).build();
     OAuth2TokenValidator<Jwt> validator =
         new DelegatingOAuth2TokenValidator<>(
             JwtValidators.createDefaultWithIssuer(issuer),

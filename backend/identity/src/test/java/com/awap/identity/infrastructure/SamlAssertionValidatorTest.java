@@ -402,6 +402,7 @@ class SamlAssertionValidatorTest {
 
     String responseSigned = signedResponse(defaultAssertion(), false, true);
     assertInvalid(() -> verify(responseSigned.replace("ID=\"_resp\"", "ID=\"_tampered\"")));
+    assertInvalid(() -> verify(responseSigned.replace(" ID=\"_resp\"", "")));
 
     String emptySignature =
         signed.replace(

@@ -16,6 +16,7 @@ class SsoDomainModelTest {
 
     assertThat(replay.getAssertionId()).isEqualTo("_assertion-1");
     assertThat(replay.getExpiresAt()).isEqualTo(expiry);
+    assertThat(new SsoAssertionReplay()).isNotNull();
   }
 
   @Test
