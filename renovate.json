@@ -230,6 +230,13 @@
         "opensearchproject/opensearch"
       ],
       "allowedVersions": "<3"
+    },
+    {
+      "description": "Playwright 1.66 ships Chromium 160; the committed visual baselines were rendered on Chromium 159 and 85 visual assertions fail on the new browser. Unlock with a dedicated PR that regenerates the baselines on Chromium 160.",
+      "matchPackageNames": [
+        "@playwright/test"
+      ],
+      "allowedVersions": "<1.66.0"
     }
   ]
 }

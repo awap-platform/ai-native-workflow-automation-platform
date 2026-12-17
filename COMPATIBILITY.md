@@ -41,6 +41,7 @@ minor releases flowing, so a hold never starves the repository of security fixes
 | redis `<8` | `allowedVersions` (docker) | persistence and ACL default changes affect the rate-limit and notification paths | Redis migration note + stack smoke test | Infra · runbook |
 | Kafka / Schema Registry `<8` | `allowedVersions` (docker) | broker protocol and the two images move together | `docs/cdc-cutover-runbook.md` | Infra · runbook |
 | OpenSearch `<3` | `allowedVersions` (docker) | 3.x drops index/mapping behaviour the knowledge index relies on | knowledge re-index rehearsal | Infra · runbook |
+| `@playwright/test` `<1.66.0` | `allowedVersions` | Playwright 1.66 ships Chromium 160; the committed visual baselines were rendered on Chromium 159 and 85 visual assertions fail on the new browser | the visual baselines are regenerated on Chromium 160 in a dedicated PR | Frontend · check per Renovate cycle |
 | `protobuf-java-util` / `checker-qual` | taken, no hold | — | — | — |
 
 Every hold is re-read at the monthly major window (see
