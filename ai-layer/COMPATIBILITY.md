@@ -26,7 +26,7 @@ uv run python compat_check.py
 ## Notes
 
 - Python stays on the 3.15 line via `requires-python`; the patch release is
-  pinned in `ai-layer/.python-version` (currently 3.15.2).
+  pinned in `ai-layer/.python-version` (currently 3.15.3).
 - `uv.lock` is committed and CI enforces `uv sync --locked`.
 - `environment.yml` (conda) was removed; the layer is now uv-managed.
 
