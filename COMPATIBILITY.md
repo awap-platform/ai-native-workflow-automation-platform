@@ -41,7 +41,6 @@ minor releases flowing, so a hold never starves the repository of security fixes
 | redis `<8` | `allowedVersions` (docker) | persistence and ACL default changes affect the rate-limit and notification paths | Redis migration note + stack smoke test | Infra · runbook |
 | Kafka / Schema Registry `<8` | `allowedVersions` (docker) | broker protocol and the two images move together | `docs/cdc-cutover-runbook.md` | Infra · runbook |
 | OpenSearch `<3` | `allowedVersions` (docker) | 3.x drops index/mapping behaviour the knowledge index relies on | knowledge re-index rehearsal | Infra · runbook |
-| Python patch pin `3.15.3` | closed PR, `recreateWhen: "never"` | `uv` has no `cpython-3.15.3-linux-x86_64-gnu` build, so `uv sync --locked` fails in the AI Layer job as soon as `.python-version` moves (reproduced with uv 0.13.13) | `uv` ships the 3.15.3 build for linux-x86_64 | AI layer · check per Renovate cycle |
 | `protobuf-java-util` / `checker-qual` | taken, no hold | — | — | — |
 
 Every hold is re-read at the monthly major window (see
