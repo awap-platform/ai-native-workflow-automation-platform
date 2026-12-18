@@ -18,6 +18,20 @@
       "before 5am on monday"
     ]
   },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Keep the frontend Dockerfile pnpm version in step with packageManager.",
+      "fileMatch": [
+        "^frontend/Dockerfile$"
+      ],
+      "matchStrings": [
+        "ARG PNPM_VERSION=(?<currentValue>\\S+)"
+      ],
+      "depNameTemplate": "pnpm",
+      "datasourceTemplate": "npm"
+    }
+  ],
   "vulnerabilityAlerts": {
     "enabled": true,
     "labels": [
