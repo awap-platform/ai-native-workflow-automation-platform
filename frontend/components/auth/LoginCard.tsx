@@ -8,6 +8,7 @@ import { login, ApiError, correlationIdOf } from "../../lib/api";
 import { useI18n } from "../../lib/locale";
 import { safeReturnTo } from "../../lib/redirect";
 import { Button } from "../ui/button";
+import SsoProviderSection from "./SsoProviderSection";
 
 function CapsLockHint({ visible, label }: { visible: boolean; label: string }) {
   if (!visible) {
@@ -242,20 +243,7 @@ export default function LoginCard() {
           </Button>
         </form>
 
-        <div className="mt-4 grid gap-2">
-          {/* Two nowrap buttons exceed a 320px viewport when placed side by side. */}
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <Button variant="outline" className="w-full" disabled>
-              {t("auth.ssoGoogle")}
-            </Button>
-            <Button variant="outline" className="w-full" disabled>
-              {t("auth.ssoMicrosoft")}
-            </Button>
-          </div>
-          <p className="text-xs awap-muted" data-testid="sso-placeholder">
-            {t("auth.ssoNote")}
-          </p>
-        </div>
+        <SsoProviderSection tenantSlug={tenantSlug} />
 
         <p className="mt-4 text-sm">
           <Link href="/register">{t("auth.createTenant")}</Link>
