@@ -57,6 +57,7 @@ pnpm exec playwright test --grep @negative --list          # what the nightly jo
 | Login redirects to the dashboard | `auth-journey.spec.ts` — `login` | mocked |
 | A user without an active tenant is routed to tenant selection | `auth-journey.spec.ts` — `session` | mocked |
 | Protected routes redirect an expired session to login | `auth-journey.spec.ts` — `session` | mocked |
+| Configured SSO providers render as buttons and send the browser to the provider start URL; a failed discovery hides the buttons and keeps password login | [`sso.spec.ts`](../frontend/e2e/sso.spec.ts) — `sso discovery` | mocked |
 | Tenant isolation: the active tenant travels in `X-Tenant-Id` | [`tenant-isolation.spec.ts`](../frontend/e2e/tenant-isolation.spec.ts) | mocked |
 | A cross-tenant rejection renders no foreign rows | `tenant-isolation.spec.ts` | mocked |
 | No critical/serious axe violations on the shell | [`accessibility.spec.ts`](../frontend/e2e/accessibility.spec.ts) | mocked |

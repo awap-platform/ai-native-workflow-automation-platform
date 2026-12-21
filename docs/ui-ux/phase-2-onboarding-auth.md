@@ -23,7 +23,9 @@ summary and next-action CTAs.
 - `429` renders the Retry-After countdown and disables the submit button.
 - `503` explains that sign-in is temporarily unavailable.
 - `?reason=expired`, `?registered=1` and `?invited=1` render contextual banners.
-- SSO buttons are visible placeholders with an explicit "not enabled yet" note.
+- SSO buttons come from the public discovery endpoint: one enabled button per configured provider,
+  no placeholders, and a neutral state for an empty list, an unknown tenant or a failed request
+  ([docs/sso.md](../sso.md)).
 - Safe `returnTo`: same-origin relative paths only; protocol-relative URLs,
   absolute URLs, backslash tricks, control characters and auth-loop paths fall
   back to `/dashboard` (`lib/redirect.ts`, risk R2-01).

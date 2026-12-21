@@ -27,6 +27,29 @@ environment/Vault property that contains the secret and is resolved at token-exc
 | `GET`/`POST` | `/api/v1/admin/sso-providers` | `USER_MANAGE` | List and create tenant providers; audited. |
 | `PUT`/`DELETE` | `/api/v1/admin/sso-providers/{providerId}` | `USER_MANAGE` | Update and soft-delete; audited. |
 
+## Frontend sign-in
+
+The sign-in page (`frontend/components/auth/LoginCard.tsx`) renders
+`frontend/components/auth/SsoProviderSection.tsx`: whenever the tenant slug settles it calls
+`GET /api/v1/auth/sso/{tenantSlug}/providers` through `getSsoProviders` in
+`frontend/lib/api/sso.ts`. Each enabled provider becomes one button labelled
+`Continue with <displayName>` with its protocol (`OIDC` or `SAML`); clicking it navigates the
+browser with `window.location.assign` to the absolute `.../providers/{providerId}/start` URL
+returned by `ssoStartUrl`, so no token ever touches client code.
+
+- The previous request is aborted and a generation token drops late responses when the tenant
+  slug changes or the card unmounts.
+- A double click issues exactly one navigation: the clicked button is disabled and a ref guards
+  the handler.
+- An empty provider list, an unknown tenant (`404`), a non-array payload and malformed JSON all
+  render the same neutral message, so the page never reveals whether a tenant exists. A `500` or
+  a network failure renders an announced retryable status with a Retry button and never partial
+  buttons.
+- Provider names are rendered as React text children only, so an angle-bracket display name
+  cannot inject markup.
+- The backend start endpoint does not accept a `returnTo` parameter; the post-login landing
+  path stays the backend configured `awap.public-base-url` home, as before.
+
 ## Security properties
 
 - **OIDC**: state, nonce and PKCE (`S256`) are bound to a single authorization request; state is
