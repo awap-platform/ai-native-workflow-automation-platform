@@ -117,14 +117,60 @@ async function readErrorDetail(response: Response, fallback: string): Promise<st
 }
 
 /**
- * Revokes the server session and clears every client cookie. A failed request throws instead of
- * pretending the user signed out; callers must surface the failure (issue #402).
+ * Revokes the server session through the federated logout endpoint and clears every client
+ * cookie. The response may carry an IdP end-session URL; only an absolute https URL is followed,
+ * anything else (empty, http, javascript, data, protocol-relative, relative) falls back to `/`.
+ * A failed request throws instead of pretending the user signed out (issue #402), and concurrent
+ * calls share one attempt so a double click navigates once.
  */
-export async function logout(): Promise<void> {
+export function logout(): Promise<void> {
+  if (logoutInFlight === null) {
+    logoutInFlight = performLogout().finally(() => {
+      logoutInFlight = null;
+    });
+  }
+  return logoutInFlight;
+}
+
+let logoutInFlight: Promise<void> | null = null;
+
+/** Accepts only an absolute https end-session URL; every other value lands on `/`. */
+export function safeLogoutRedirect(value: unknown): string {
+  if (typeof value !== "string") {
+    return "/";
+  }
+  const trimmed = value.trim();
+  if (trimmed === "") {
+    return "/";
+  }
+  try {
+    const url = new URL(trimmed);
+    if (url.protocol !== "https:" || url.username !== "" || url.password !== "") {
+      return "/";
+    }
+    return trimmed;
+  } catch {
+    return "/";
+  }
+}
+
+async function readLogoutRedirect(response: Response): Promise<string> {
+  if (response.status === 204) {
+    return "";
+  }
+  try {
+    const body = (await response.json()) as { redirectUrl?: unknown } | null;
+    return typeof body?.redirectUrl === "string" ? body.redirectUrl : "";
+  } catch {
+    return "";
+  }
+}
+
+async function performLogout(): Promise<void> {
   const headers = await csrfHeaders();
   let response: Response;
   try {
-    response = await fetch(`${apiBase()}/api/v1/auth/logout`, {
+    response = await fetch(`${apiBase()}/api/v1/auth/sso/logout`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...headers },
       credentials: "include",
@@ -140,10 +186,11 @@ export async function logout(): Promise<void> {
   if (!response.ok) {
     throw new LogoutError(await readErrorDetail(response, "Sign out failed."), response.status);
   }
+  const redirectUrl = await readLogoutRedirect(response);
   clearActiveTenant();
   clearSessionExpiry();
   clearClientSessionCookie();
-  authNavigation.go("/");
+  authNavigation.go(safeLogoutRedirect(redirectUrl));
 }
 
 /** UI helper: a failed sign-out is visible and never navigates as if it succeeded. */

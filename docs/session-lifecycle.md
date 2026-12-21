@@ -21,14 +21,20 @@ cookie from `/` does not remove it in the browser, which is why the refresh cook
 ## Logout
 
 1. The SPA obtains the `XSRF-TOKEN` cookie (bootstrap via `GET /api/v1/auth/csrf` when absent) and
-   sends `POST /api/v1/auth/logout` with `X-XSRF-TOKEN`.
-2. The backend revokes the refresh token server-side and emits three `Set-Cookie` headers with
-   `Max-Age=0` at the matching paths.
+   sends `POST /api/v1/auth/sso/logout` with `X-XSRF-TOKEN` (`frontend/lib/auth.ts`).
+2. The backend revokes the refresh token server-side, denies the access token and emits three
+   `Set-Cookie` headers with `Max-Age=0` at the matching paths. The response carries
+   `redirectUrl`, the IdP RP-initiated logout URL when the user has a federated identity with an
+   end-session endpoint, and an empty string otherwise.
 3. On success the SPA clears `awap_tenant`, `awap_session_expires_at` and `awap_session`, then
-   navigates to `/`.
-4. On a 403 or another HTTP failure the SPA surfaces the error and **does not navigate**. On a
-   network failure it clears the local UI cookies, reports that the server session may still be
-   active, and leaves the user on the page.
+   navigates to `redirectUrl` only when it is an absolute `https` URL without credentials.
+   Empty, relative, protocol-relative, `http`, `javascript`, `data` and `file` values all fall
+   back to `/`.
+4. On a 403 or another HTTP failure the SPA surfaces the error and **does not navigate** and does
+   not clear the cookies. On a network failure it clears the local UI cookies, reports that the
+   server session may still be active, and leaves the user on the page. A malformed or empty
+   response body is treated as an empty redirect. Concurrent invocations share one request, so a
+   double click navigates once.
 
 Immediately after a successful logout, `GET /api/v1/auth/me` returns 401 and `/dashboard` redirects
 to `/`. The access token remains valid until its short TTL if it was already copied out of the
@@ -41,6 +47,7 @@ cookie; instant access-token revocation is tracked separately.
 | `POST /api/v1/auth/login` | yes | No session exists yet; credentials are the proof. |
 | `POST /api/v1/auth/refresh` | **no** | Cookie-authenticated and state changing (rotates the refresh token). The SPA bootstraps `GET /api/v1/auth/csrf` and sends `X-XSRF-TOKEN`. |
 | `POST /api/v1/auth/logout` | **no** | Cookie-authenticated and revokes the session. |
+| `POST /api/v1/auth/sso/logout` | **no** | Cookie-authenticated, revokes the session and resolves the IdP end-session URL. The SPA calls this endpoint. |
 | `POST /api/v1/tenants` | yes | Public tenant registration; no session exists. |
 | `POST /api/v1/tenant-invitations/*/accept` | yes | The one-time invitation token is the proof; no session exists. |
 | `POST /internal/tools/**` | yes (CSRF) | Machine-to-machine; the service token and actor assertion are the proof. |

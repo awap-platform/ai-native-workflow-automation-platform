@@ -59,6 +59,7 @@ pnpm exec playwright test --grep @negative --list          # what the nightly jo
 | Protected routes redirect an expired session to login | `auth-journey.spec.ts` — `session` | mocked |
 | Configured SSO providers render as buttons and send the browser to the provider start URL; a failed discovery hides the buttons and keeps password login | [`sso.spec.ts`](../frontend/e2e/sso.spec.ts) — `sso discovery` | mocked |
 | A tenant administrator creates, edits, disables and deletes an SSO provider from `/admin/sso`; a non-admin session sees the forbidden state and no mutation controls | [`admin-sso.spec.ts`](../frontend/e2e/admin-sso.spec.ts) — `admin sso providers` | mocked |
+| Signing out of an SSO session reaches the configured IdP end-session URL; a password session with an empty redirect lands on `/` | [`sso-logout.spec.ts`](../frontend/e2e/sso-logout.spec.ts) — `sso logout` | mocked |
 | Tenant isolation: the active tenant travels in `X-Tenant-Id` | [`tenant-isolation.spec.ts`](../frontend/e2e/tenant-isolation.spec.ts) | mocked |
 | A cross-tenant rejection renders no foreign rows | `tenant-isolation.spec.ts` | mocked |
 | No critical/serious axe violations on the shell | [`accessibility.spec.ts`](../frontend/e2e/accessibility.spec.ts) | mocked |

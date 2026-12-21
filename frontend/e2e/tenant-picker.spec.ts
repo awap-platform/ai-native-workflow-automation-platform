@@ -107,13 +107,13 @@ test("sign-out calls the CSRF-protected logout endpoint and leaves the app", asy
     });
   });
   let logoutCsrf = "";
-  await page.route(`${API}auth/logout`, (route) => {
+  await page.route(`${API}auth/sso/logout`, (route) => {
     logoutCsrf = route.request().headers()["x-xsrf-token"] ?? "";
     return route.fulfill({
       status: 200,
       contentType: "application/json",
       headers: { "set-cookie": "awap_session=; Path=/; Max-Age=0" },
-      body: "{}",
+      body: JSON.stringify({ redirectUrl: "" }),
     });
   });
   await page.route(`${API}auth/tenants`, (route) =>

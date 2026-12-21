@@ -76,6 +76,23 @@ helpers in `frontend/lib/api/ssoAdmin.ts`, which build on the generated OpenAPI 
   with an inline retry.
 - Deleting a provider requires confirmation in an `alertdialog` before the `DELETE` is sent.
 
+## Frontend sign-out
+
+`logout()` in `frontend/lib/auth.ts` posts to `/api/v1/auth/sso/logout` with the CSRF header and
+credentials, parses `SsoLogoutResponse.redirectUrl` defensively (204, empty or malformed body
+means an empty redirect) and clears the tenant, expiry and session cookies only after a
+successful response.
+
+- An absolute `https` `redirectUrl` without embedded credentials is followed with
+  `window.location.assign`; `http`, `javascript`, `data`, `file`, protocol-relative, relative and
+  credentialed values fall back to `/` (`safeLogoutRedirect`).
+- HTTP failures throw `LogoutError` with the server detail and do not navigate; a network failure
+  clears the local UI cookies, throws, and reports that the server session may still be active.
+- Concurrent calls share one in-flight request, so a double click produces one request and one
+  navigation.
+- A password session receives an empty `redirectUrl` and lands on `/`. The full contract is in
+  [`docs/session-lifecycle.md`](session-lifecycle.md).
+
 ## Security properties
 
 - **OIDC**: state, nonce and PKCE (`S256`) are bound to a single authorization request; state is

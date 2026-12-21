@@ -161,7 +161,13 @@ test.describe("session lifecycle", () => {
     async ({ page }) => {
       await mockLogin(page);
       await mockDashboardReads(page);
-      await page.route(`${API}auth/logout`, (route) => route.fulfill({ status: 204, body: "" }));
+      await page.route(`${API}auth/sso/logout`, (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ redirectUrl: "" }),
+        }),
+      );
       await page.route(`${API}auth/refresh`, (route) =>
         route.fulfill({
           status: 401,
