@@ -75,4 +75,27 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
       @Param("now") Instant now,
       @Param("statuses") List<String> statuses,
       @Param("batchSize") int batchSize);
+
+  /**
+   * Claims open tasks whose SLA deadline has passed (issue 627). The breach store's unique key
+   * makes a repeated claim harmless; {@code FOR UPDATE SKIP LOCKED} keeps concurrent detectors from
+   * blocking on the same rows.
+   */
+  @Query(
+      value =
+          """
+          SELECT * FROM tasks
+          WHERE escalate_at IS NOT NULL
+            AND escalate_at <= :now
+            AND status IN (:statuses)
+            AND deleted = FALSE
+          ORDER BY escalate_at
+          LIMIT :batchSize
+          FOR UPDATE SKIP LOCKED
+          """,
+      nativeQuery = true)
+  List<Task> claimBreachedTasks(
+      @Param("now") Instant now,
+      @Param("statuses") List<String> statuses,
+      @Param("batchSize") int batchSize);
 }

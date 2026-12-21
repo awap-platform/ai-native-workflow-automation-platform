@@ -34,23 +34,22 @@ class AnalyticsServiceTest {
   }
 
   @Test
-  void incrementsSlaBreachCounterOnlyForSlaBreach() {
+  void leavesTheSlaBreachCounterToTheBreachDetector() {
     UUID tenant = UUID.randomUUID();
     UUID instance = UUID.randomUUID();
+    // Issue 627: awap.sla.breaches is owned by SlaBreachDetector with bounded source/severity
+    // tags; the analytics consumer records the duration and aggregate only.
     service.record(tenant, AnalyticsEventType.SLA_BREACHED, instance, 9999L);
 
-    double breaches =
-        meterRegistry.get("awap.sla.breaches").tag("tenant", tenant.toString()).counter().count();
-    assertThat(breaches).isEqualTo(1.0);
-
-    service.record(tenant, AnalyticsEventType.TASK_COMPLETED, instance, 100L);
+    assertThat(meterRegistry.find("awap.sla.breaches").counters()).isEmpty();
     assertThat(
             meterRegistry
-                .get("awap.sla.breaches")
+                .find("awap.process.duration")
                 .tag("tenant", tenant.toString())
-                .counter()
+                .tag("type", "SLA_BREACHED")
+                .timer()
                 .count())
-        .isEqualTo(1.0);
+        .isEqualTo(1L);
   }
 
   @Test

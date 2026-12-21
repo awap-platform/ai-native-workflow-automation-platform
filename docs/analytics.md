@@ -72,3 +72,35 @@ oversized range is a `400`.
 
 The Phase 8 behaviour, test map and honest limitations are documented in
 [`ui-ux/phase-8-analytics-admin.md`](ui-ux/phase-8-analytics-admin.md).
+
+## SLA breach detection and report (issue 627)
+
+`SlaBreachDetector` ticks every `awap.sla.breach-interval-ms` (default 30000 ms) and detects
+missed task SLAs (`tasks.escalate_at` on tasks that are still OPEN, ASSIGNED or IN_PROGRESS) and
+missed process SLAs (`workflow_instances.sla_deadline_at` on non-terminal, non-paused instances).
+Rows are claimed with `FOR UPDATE SKIP LOCKED`; paused workflows and terminal tasks are skipped.
+
+- **One row per missed deadline**: each breach inserts a row into `sla_breaches` (migration V75)
+  with the unique `(tenant_id, breach_key)` constraint, where `breach_key` is
+  `<TASK|PROCESS>:<subjectId>:<deadlineEpochMillis>`. A replayed tick, a re-detected deadline or a
+  second detector instance hits the unique key and records nothing further.
+- **Event and metric**: the same transaction writes the `ANALYTICS_EVENT` outbox row (routed to
+  the `analytics.events` topic with the existing analytics DLQ) whose payload is an `SLA_BREACHED`
+  analytics event with tenant, task or workflow instance id, source, severity and overdue
+  duration, and increments `awap.sla.breaches` with tags `tenant`, `source` (TASK, APPROVAL,
+  MANUAL, PROCESS or UNKNOWN) and `severity` (LOW, MEDIUM, HIGH, CRITICAL or UNKNOWN). Severity is
+  derived from how late the breach was detected: up to 1 minute LOW, up to 15 minutes MEDIUM, up
+  to 60 minutes HIGH, later CRITICAL. Unknown tag values normalize to the single `UNKNOWN` bucket
+  so metric cardinality stays bounded.
+- **Report endpoint**: `GET /api/v1/analytics/sla-breaches?from=<instant>&to=<instant>` returns the
+  JSON report (`from`, `to`, `total`, `rows`) and the same path with `Accept: text/csv` streams a
+  CSV export with a header row and one line per breach (`Content-Disposition:
+  attachment; filename="awap-sla-breaches.csv"`). The range is the UTC half-open interval
+  `[from, to)`: a breach detected exactly at `from` is included, one detected exactly at `to` is
+  excluded. An inverted range, a missing bound or a range longer than 366 days returns `400`
+  Problem Detail. Rows are capped at 10000 per request (total still reports the full count) and
+  the CSV export streams rows instead of buffering the whole table. The endpoint is tenant-scoped
+  by the session and RLS and requires `INSTANCE_READ`.
+- **Failures**: the breach row and the outbox event commit or roll back together. If the
+  analytics sink or the relay fails after commit the breach row stays recorded and the outbox row
+  is retried by the relay, so a sink outage never loses a breach.

@@ -12,7 +12,7 @@ by the dashboard/alert tests in CI.
 | `awap.task.completed` | `awap_task_completed_total` | `AnalyticsService` | Task completion rate | – |
 | `awap.task.decisions` | `awap_task_decisions_total` | `TaskService` | Task decisions | – |
 | `awap.process.duration` | `awap_process_duration_seconds_*` | `AnalyticsService` | Workflow process duration p95 | – |
-| `awap.sla.breaches` | `awap_sla_breaches_total` | `AnalyticsService` | SLA breaches (1h) | – |
+| `awap.sla.breaches` | `awap_sla_breaches_total` | `SlaBreachDetector` (tags `tenant`, bounded `source` and `severity`; unexpected values normalize to `UNKNOWN`) | SLA breaches (1h) | – |
 | `awap.notification.deliveries` | `awap_notification_deliveries_total` | `NotificationService` | Notification deliveries and failures | – |
 | `awap.notification.attempts` | `awap_notification_attempts_total` | `NotificationService` | Notification deliveries and failures | – |
 | `awap.notification.dispatch.latency` | `awap_notification_dispatch_latency_seconds_*` | `NotificationService` | Notification retry lag and dispatch latency | – |

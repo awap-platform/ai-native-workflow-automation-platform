@@ -6536,6 +6536,61 @@ paths:
                 $ref: "#/components/schemas/ProblemDetails"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /api/v1/analytics/sla-breaches:
+    get:
+      operationId: getSlaBreachReport
+      summary: Tenant-scoped SLA breach report (JSON or streamed CSV)
+      description: >-
+        Returns recorded task and process SLA breaches detected in the UTC half-open range
+        [from, to). The range must be ascending and at most 366 days. Requires INSTANCE_READ.
+        Request application/json for the JSON report or text/csv for the streamed export; at most
+        10000 rows are returned per request.
+      tags: [Analytics]
+      parameters:
+        - name: from
+          in: query
+          required: true
+          description: Inclusive start of the UTC range (ISO-8601 instant).
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: true
+          description: Exclusive end of the UTC range (ISO-8601 instant).
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: Breach report as JSON (default) or CSV when Accept is text/csv.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SlaBreachReport"
+            text/csv:
+              schema:
+                type: string
+          headers:
+            Content-Disposition:
+              description: Set to attachment; filename="awap-sla-breaches.csv" for CSV responses.
+              schema:
+                type: string
+        "400":
+          description: The range is inverted, exceeds 366 days, or from/to are missing.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The caller lacks INSTANCE_READ.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -6738,6 +6793,63 @@ components:
             $ref: "#/components/schemas/ProblemDetails"
 
   schemas:
+    SlaBreachReport:
+      type: object
+      required: [from, to, total, rows]
+      properties:
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        total:
+          type: integer
+          format: int64
+          description: Total breaches detected in the range, independent of the row cap.
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/SlaBreachRow"
+    SlaBreachRow:
+      type: object
+      required: [id, scope, subjectId, source, severity, deadlineAt, detectedAt, overdueMs]
+      properties:
+        id:
+          type: string
+          format: uuid
+        scope:
+          type: string
+          enum: [TASK, PROCESS]
+        subjectId:
+          type: string
+          format: uuid
+        taskId:
+          type: string
+          format: uuid
+          nullable: true
+        workflowInstanceId:
+          type: string
+          format: uuid
+          nullable: true
+        source:
+          type: string
+        severity:
+          type: string
+          enum: [LOW, MEDIUM, HIGH, CRITICAL]
+        targetSeconds:
+          type: integer
+          format: int64
+          nullable: true
+        deadlineAt:
+          type: string
+          format: date-time
+        detectedAt:
+          type: string
+          format: date-time
+        overdueMs:
+          type: integer
+          format: int64
     CopilotSession:
       type: object
       properties:

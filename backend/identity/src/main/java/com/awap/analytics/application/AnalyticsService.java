@@ -85,16 +85,6 @@ public class AnalyticsService {
             .register(meterRegistry);
     timer.record(durationMs, TimeUnit.MILLISECONDS);
 
-    if (type == AnalyticsEventType.SLA_BREACHED) {
-      meterRegistry
-          .counter(
-              "awap.sla.breaches",
-              "tenant",
-              tenantId.toString(),
-              "workflowInstanceId",
-              String.valueOf(workflowInstanceId))
-          .increment();
-    }
     if (type == AnalyticsEventType.WORKFLOW_COMPLETED) {
       meterRegistry.counter("awap.workflow.success", "tenant", tenantId.toString()).increment();
     }

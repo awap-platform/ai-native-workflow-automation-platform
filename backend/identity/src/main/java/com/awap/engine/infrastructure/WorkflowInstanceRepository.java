@@ -2,6 +2,7 @@ package com.awap.engine.infrastructure;
 
 import com.awap.engine.domain.WorkflowInstance;
 import com.awap.engine.domain.WorkflowState;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -58,4 +59,26 @@ public interface WorkflowInstanceRepository extends JpaRepository<WorkflowInstan
       @Param("state") String state,
       @Param("contextJson") String contextJson,
       @Param("idempotencyKey") String idempotencyKey);
+
+  /**
+   * Claims non-terminal process instances whose process SLA deadline has passed (issue 627). Rows
+   * are locked with {@code FOR UPDATE SKIP LOCKED} so concurrent detectors do not block.
+   */
+  @Query(
+      value =
+          """
+          SELECT * FROM workflow_instances
+          WHERE sla_deadline_at IS NOT NULL
+            AND sla_deadline_at <= :now
+            AND state IN (:states)
+            AND deleted = FALSE
+          ORDER BY sla_deadline_at
+          LIMIT :batchSize
+          FOR UPDATE SKIP LOCKED
+          """,
+      nativeQuery = true)
+  List<WorkflowInstance> claimBreachedInstances(
+      @Param("now") Instant now,
+      @Param("states") List<String> states,
+      @Param("batchSize") int batchSize);
 }

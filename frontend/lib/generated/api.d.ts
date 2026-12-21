@@ -2996,10 +2996,65 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/analytics/sla-breaches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tenant-scoped SLA breach report (JSON or streamed CSV)
+         * @description Returns recorded task and process SLA breaches detected in the UTC half-open range [from, to). The range must be ascending and at most 366 days. Requires INSTANCE_READ. Request application/json for the JSON report or text/csv for the streamed export; at most 10000 rows are returned per request.
+         */
+        get: operations["getSlaBreachReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        SlaBreachReport: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            /**
+             * Format: int64
+             * @description Total breaches detected in the range, independent of the row cap.
+             */
+            total: number;
+            rows: components["schemas"]["SlaBreachRow"][];
+        };
+        SlaBreachRow: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            scope: "TASK" | "PROCESS";
+            /** Format: uuid */
+            subjectId: string;
+            /** Format: uuid */
+            taskId?: string | null;
+            /** Format: uuid */
+            workflowInstanceId?: string | null;
+            source: string;
+            /** @enum {string} */
+            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+            /** Format: int64 */
+            targetSeconds?: number | null;
+            /** Format: date-time */
+            deadlineAt: string;
+            /** Format: date-time */
+            detectedAt: string;
+            /** Format: int64 */
+            overdueMs: number;
+        };
         CopilotSession: {
             /** Format: uuid */
             id?: string;
@@ -9831,6 +9886,53 @@ export interface operations {
                 };
             };
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getSlaBreachReport: {
+        parameters: {
+            query: {
+                /** @description Inclusive start of the UTC range (ISO-8601 instant). */
+                from: string;
+                /** @description Exclusive end of the UTC range (ISO-8601 instant). */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Breach report as JSON (default) or CSV when Accept is text/csv. */
+            200: {
+                headers: {
+                    /** @description Set to attachment; filename="awap-sla-breaches.csv" for CSV responses. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlaBreachReport"];
+                    "text/csv": string;
+                };
+            };
+            /** @description The range is inverted, exceeds 366 days, or from/to are missing. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The caller lacks INSTANCE_READ. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
 }

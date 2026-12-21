@@ -22,7 +22,7 @@ const BACKEND_COUNTERS = [
   ["awap_task_decisions_total", { decision: "approved" }, 1],
   ["awap_task_decisions_total", { decision: "rejected" }, 0.25],
   // Panel "SLA breaches (1h)".
-  ["awap_sla_breaches_total", { tenant: "acme" }, 0.01],
+  ["awap_sla_breaches_total", { tenant: "acme", source: "TASK", severity: "HIGH" }, 0.01],
   // Panel "Notification deliveries and failures".
   ["awap_notification_deliveries_total", { channel: "email", result: "success" }, 1],
   ["awap_notification_deliveries_total", { channel: "webhook", result: "failure" }, 0.1],

@@ -108,3 +108,19 @@ test("the dashboard file provider is provisioned and points at the mounted JSON"
   assert.match(provider, /type: file/);
   assert.match(provider, /path: \/etc\/grafana\/provisioning\/dashboards/);
 });
+
+test("the SLA breach panel queries the detector counter with the scrape job and tenant filter", async () => {
+  const dashboard = await loadJson(DASHBOARD);
+  const panel = dashboard.panels.find((entry) => entry.title === "SLA breaches (1h)");
+  assert.ok(panel, "missing SLA breaches panel");
+  const expressions = panel.targets.map((target) => String(target.expr));
+  assert.ok(
+    expressions.some(
+      (expr) =>
+        expr.includes("awap_sla_breaches_total") &&
+        expr.includes('job="awap-backend"') &&
+        expr.includes('tenant=~"$tenant"'),
+    ),
+    `SLA breach panel must filter the detector counter by scrape job and tenant: ${expressions.join(" | ")}`,
+  );
+});
