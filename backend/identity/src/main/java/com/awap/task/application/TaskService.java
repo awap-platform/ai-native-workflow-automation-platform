@@ -8,6 +8,7 @@ import com.awap.engine.application.OutboxEventPublisher;
 import com.awap.task.domain.Task;
 import com.awap.task.domain.TaskAccessDeniedException;
 import com.awap.task.domain.TaskAccessPolicy;
+import com.awap.task.domain.TaskSla;
 import com.awap.task.domain.TaskType;
 import com.awap.task.infrastructure.TaskRepository;
 import com.awap.task.interfaces.dto.TaskAssignRequest;
@@ -104,6 +105,12 @@ public class TaskService {
 
   @Transactional
   public TaskResponse create(UUID tenantId, TaskRequest request) {
+    String slaError = TaskSla.validate(request.taskSlaMinutes());
+    if (slaError != null) {
+      throw new AwapException(
+          ErrorCode.VALIDATION_FAILED, HttpStatus.BAD_REQUEST, "taskSlaMinutes " + slaError + ".");
+    }
+    TaskSla.Resolution sla = TaskSla.resolve(request.taskSlaMinutes(), null, null, Instant.now());
     Task task =
         new Task(
             tenantId,
@@ -111,7 +118,11 @@ public class TaskService {
             request.nodeExecutionId(),
             request.title(),
             request.description(),
-            request.assigneeId());
+            request.assigneeId(),
+            TaskType.GENERIC,
+            sla.escalateAt(),
+            sla.source(),
+            sla.targetMinutes());
     taskRepository.save(task);
     if (task.getAssigneeId() != null) {
       publishLifecycle(task, "TASK_ASSIGNED", null);
@@ -142,6 +153,17 @@ public class TaskService {
         return taskMapper.toResponse(existing.get());
       }
     }
+    String slaError = TaskSla.validate(request.slaTargetMinutes());
+    if (slaError != null) {
+      throw new AwapException(
+          ErrorCode.VALIDATION_FAILED,
+          HttpStatus.BAD_REQUEST,
+          "slaTargetMinutes " + slaError + ".");
+    }
+    // Precedence (issue 625): an APPROVAL task always keeps its approval SLA deadline and source,
+    // even when a task SLA is configured alongside it; TaskSla.resolve encodes the same rule.
+    TaskSla.Resolution sla =
+        TaskSla.resolve(null, request.escalateAt(), request.slaTargetMinutes(), Instant.now());
     Task task =
         new Task(
             tenantId,
@@ -151,7 +173,9 @@ public class TaskService {
             request.description(),
             request.assigneeId(),
             TaskType.APPROVAL,
-            request.escalateAt());
+            sla.escalateAt(),
+            sla.source(),
+            sla.targetMinutes());
     taskRepository.save(task);
     if (task.getAssigneeId() != null) {
       publishLifecycle(task, "TASK_ASSIGNED", null);
@@ -295,7 +319,11 @@ public class TaskService {
       UUID tenantId, UUID id, TaskAssignRequest request, UUID actorId, String actorRole) {
     Task task = find(tenantId, id);
     enforceAccess(() -> accessPolicy.assertCanEscalate(task, actorId, actorRole));
-    runGuarded(() -> task.escalate(request.assigneeId(), Instant.now().plusSeconds(3600)));
+    runGuarded(
+        () ->
+            task.escalate(
+                request.assigneeId(),
+                TaskSla.deadlineFrom(Instant.now(), TaskSla.MANUAL_WINDOW_MINUTES)));
     publishLifecycle(task, "TASK_ESCALATED", actorId);
     return taskMapper.toResponse(task);
   }
@@ -318,7 +346,8 @@ public class TaskService {
             task.getAssigneeId(),
             task.getCreatedBy(),
             actorId,
-            task.getWorkflowInstanceId()));
+            task.getWorkflowInstanceId(),
+            task.getSlaSource() == null ? null : task.getSlaSource().name()));
   }
 
   private void recordDecision(String decision) {

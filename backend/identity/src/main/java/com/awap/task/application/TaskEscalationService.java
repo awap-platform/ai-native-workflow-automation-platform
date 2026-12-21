@@ -130,7 +130,8 @@ public class TaskEscalationService {
             target,
             task.getCreatedBy(),
             null,
-            task.getWorkflowInstanceId()));
+            task.getWorkflowInstanceId(),
+            task.getSlaSource() == null ? null : task.getSlaSource().name()));
 
     counter(HANDLED_METRIC).increment();
     log.info(

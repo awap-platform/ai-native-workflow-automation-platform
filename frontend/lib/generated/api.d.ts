@@ -1163,7 +1163,7 @@ export interface paths {
         put?: never;
         /**
          * Create a task
-         * @description Creates a task, optionally linked to a workflow node execution.
+         * @description Creates a task, optionally linked to a workflow node execution and optionally carrying a task-level SLA. `taskSlaMinutes` (1 to 10080) sets the deadline in UTC from creation time with source `TASK`; a client cannot pass an arbitrary deadline instant.
          */
         post: operations["createTask"];
         delete?: never;
@@ -3643,6 +3643,13 @@ export interface components {
             updatedAt?: string | null;
             /** Format: date-time */
             completedAt?: string | null;
+            /**
+             * @description Origin of the deadline (issue 625). Null for legacy tasks created before the source was recorded. APPROVAL wins when both an approval SLA and a task SLA apply.
+             * @enum {string|null}
+             */
+            slaSource?: "APPROVAL" | "TASK" | "MANUAL" | null;
+            /** @description Configured SLA target in minutes (1 to 10080); null when unknown or no SLA. */
+            slaTargetMinutes?: number | null;
         };
         FormSchemaVersionResponse: {
             /** Format: uuid */
@@ -6128,6 +6135,8 @@ export interface operations {
                     nodeExecutionId?: string | null;
                     /** Format: uuid */
                     assigneeId?: string | null;
+                    /** @description Optional task SLA target in minutes (issue 625). */
+                    taskSlaMinutes?: number | null;
                 };
             };
         };

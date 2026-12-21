@@ -67,6 +67,15 @@ final class WorkflowDefinitionValidator {
                 "Node '" + nodeId + "' has an invalid retryPolicy: " + retryPolicyError);
           }
         }
+        if ("TASK".equals(type)) {
+          String taskSlaError = com.awap.task.domain.TaskSla.validateConfig(node.path("config"));
+          if (taskSlaError != null) {
+            throw new AwapException(
+                ErrorCode.VALIDATION_FAILED,
+                HttpStatus.BAD_REQUEST,
+                "Node '" + nodeId + "' has an invalid taskSlaMinutes: " + taskSlaError);
+          }
+        }
         validateExtractionSchema(node, nodeId);
         if ("APPROVAL".equals(type) || "AI".equals(type) || "AI_TASK".equals(type)) {
           JsonNode approvers = node.path("config").path("approvers");

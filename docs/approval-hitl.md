@@ -8,7 +8,7 @@ task. It creates a real APPROVAL task with the APPROVAL node semantics:
 | Task type | `Task.taskType = APPROVAL` (migration V58; existing rows default to `GENERIC`). |
 | Linkage | `tasks.node_execution_id` stores the AI node execution that produced the low-confidence decision. |
 | Approvers | `config.approvers` is required for `APPROVAL`, `AI` and `AI_TASK` nodes; publishing without one fails with `400`. The first resolvable `role:` approver becomes the assignee. |
-| SLA | `config.approvalSlaMinutes` (default 60, bounded to one week) becomes `tasks.escalate_at`. The existing escalation scheduler consumes it. |
+| SLA | `config.approvalSlaMinutes` (default 60, bounded to one week) becomes `tasks.escalate_at` with `sla_source = APPROVAL` and `sla_target_minutes` = the configured target. The existing escalation scheduler consumes it. See "Task-level SLA" below for TASK nodes and precedence. |
 | Idempotency | The task is reused when the same node execution is evaluated again; no duplicate task rows. |
 | Decision | `approve` publishes `TASK_COMPLETED` with a `NodeCompletedEvent`, which completes the linked node and advances the workflow. `reject` publishes `NODE_REJECTED`; the engine fails the node and instance deterministically and never resumes the node. Wrong approvers are rejected by the decision-rights check. |
 | Duplicate decision | A second decision is rejected deterministically with `409` by the Task state machine and publishes no second completion. |
@@ -75,3 +75,43 @@ sending a flag-only request (issue #536). Each confirmed execution records `prop
 `V58__task_type_and_approval_linkage.sql` adds `tasks.task_type` with a `GENERIC` default and a
 `(tenant_id, task_type, status)` index. No existing task changes meaning; only new APPROVAL tasks
 carry the explicit type.
+
+## Task-level SLA (issue 625)
+
+Every task can carry its own SLA deadline independent of approval nodes:
+
+- **TASK nodes**: `config.taskSlaMinutes` (optional integer, 1 to 10080 minutes). The definition
+  validator rejects zero, negative, non-integer and over-limit values at save time with `400`
+  (400 `AWAP-COMMON-0002`; the node is named in the message). The task handler forwards the value into
+  task creation and the task stores `escalate_at = created_at + minutes` in UTC, with
+  `sla_source = TASK` and `sla_target_minutes` set to the target.
+- **Manual task creation**: `POST /api/v1/tasks` accepts the same optional `taskSlaMinutes` and
+  applies the same bounds and semantics. A client cannot pass a deadline instant; `escalate_at`
+  is always derived on the server from the minutes value and `sla_source` is `TASK`.
+- **APPROVAL / AI HITL tasks**: the approval SLA (`approvalSlaMinutes`) sets `escalate_at` with
+  `sla_source = APPROVAL` and `sla_target_minutes` = the configured approval target.
+- **Manual escalation**: `POST /api/v1/tasks/{id}/escalate` restarts a one-hour window with
+  `sla_source = MANUAL` and `sla_target_minutes = 60`.
+
+### Precedence
+
+When both an approval SLA and a task SLA apply to the same task, the **approval SLA wins**: a task
+created by an APPROVAL/AI node keeps its approval deadline, source `APPROVAL` and approval target.
+A task SLA applies only when no approval deadline is present. `TaskSla.resolve` implements this
+rule in one place and both orders are covered by `TaskSlaTest`. The `sla_source` column (migration
+V73) plus the `slaSource`/`slaTargetMinutes` fields on `TaskResponse` and the lifecycle/escalation
+event metadata let reporting and the inbox tell approval, task and manual SLAs apart; legacy rows
+and payloads without a source keep a `null` source and escalate unchanged.
+
+### Reassignment
+
+Reassigning or escalating a task never resets the deadline or the source unless the caller uses
+the manual escalate endpoint: `reassign` preserves `escalate_at`, `sla_source` and
+`sla_target_minutes` before and after the deadline. Clearing a finished task's deadline is the
+reminder work in issue 626.
+
+UI: the task inbox SLA countdown already renders from the server-provided deadline; with the new
+fields it shows the same countdown and overdue state without a negative countdown, driven by the
+shared server clock (`TaskInbox.sla.test.tsx`). Tests: `TaskSlaTest`, `TaskServiceSlaTest`,
+`TaskNodeSlaHandlerTest`, `TaskControllerWebMvcTest` (SLA fields, 400 on invalid target, client
+deadline ignored), `TaskSlaIT` (V73 columns, constraints, indexes), `TaskInbox.sla.test.tsx`.
