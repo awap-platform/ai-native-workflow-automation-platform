@@ -43,8 +43,9 @@ These tiers mirror the SLA and support model in `docs/intent.md`.
   `TENANT_ADMIN`, and emits `TASK_ESCALATED` so the notification producer informs the assignee.
 - SLA breach notifications use the notification retry/DLQ pipeline; a delivery failure stays in
   the inbox with attempts and dead-letter visibility.
-- Automated reporting: analytics records `SLA_BREACHED` events and exposes the daily breach rate
-  on the dashboard; monthly SLA reports are produced from that data.
+- Automated reporting: `SlaBreachDetector` records one `sla_breaches` row and one `SLA_BREACHED`
+  analytics event per missed deadline, increments `awap.sla.breaches`, feeds the dashboard breach
+  rate, and exposes `GET /api/v1/analytics/sla-breaches` (JSON or streamed CSV) for report exports.
 
 ## Security incidents
 

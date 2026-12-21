@@ -31,7 +31,7 @@
     },
     {
       "name": "awap_sla_breaches_total",
-      "source": "AnalyticsService (awap.sla.breaches counter)"
+      "source": "SlaBreachDetector (awap.sla.breaches counter, bounded source/severity tags)"
     },
     {
       "name": "awap_dlq_messages_total",
