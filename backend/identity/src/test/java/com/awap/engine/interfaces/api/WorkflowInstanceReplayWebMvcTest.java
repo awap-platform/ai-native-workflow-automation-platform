@@ -75,6 +75,10 @@ class WorkflowInstanceReplayWebMvcTest {
         null,
         Instant.parse("2026-01-01T00:00:00Z"),
         Instant.parse("2026-01-01T00:00:00Z"),
+        null,
+        null,
+        null,
+        null,
         null);
   }
 
@@ -177,6 +181,10 @@ class WorkflowInstanceReplayWebMvcTest {
             null,
             Instant.parse("2026-01-01T00:00:00Z"),
             Instant.parse("2026-01-01T00:00:00Z"),
+            null,
+            null,
+            null,
+            null,
             null);
     when(replayService.replay(any(UUID.class), eq(INSTANCE), any())).thenReturn(response);
 

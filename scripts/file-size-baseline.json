@@ -9,7 +9,7 @@
   "entries": [
     {
       "path": "frontend/app/(app)/workflows/designer/page.tsx",
-      "lines": 1026,
+      "lines": 1024,
       "issue": "WP-13"
     },
     {
@@ -88,11 +88,6 @@
       "issue": "WP-13"
     },
     {
-      "path": "backend/identity/src/main/java/com/awap/workflow/application/WorkflowDefinitionService.java",
-      "lines": 542,
-      "issue": "WP-11"
-    },
-    {
       "path": "backend/identity/src/main/java/com/awap/ai/interfaces/api/InternalAiToolController.java",
       "lines": 526,
       "issue": "WP-11"
@@ -105,11 +100,6 @@
     {
       "path": "backend/identity/src/main/java/com/awap/notification/application/NotificationService.java",
       "lines": 509,
-      "issue": "WP-11"
-    },
-    {
-      "path": "backend/identity/src/test/java/com/awap/ai/interfaces/api/InternalAiToolControllerTest.java",
-      "lines": 505,
       "issue": "WP-11"
     },
     {

@@ -276,3 +276,31 @@ describe("withConditionIndicators", () => {
     expect(plain?.type).toBe("default");
   });
 });
+
+describe("processSla preservation", () => {
+  it("emits the raw processSla node when one is provided and omits it otherwise", () => {
+    const processSla = { targetSeconds: 3600, warningOffsetsSeconds: [600] };
+    const withSla = JSON.parse(toDefinitionJson([node()], [edge()], processSla)) as {
+      processSla?: unknown;
+    };
+    const withoutSla = JSON.parse(toDefinitionJson([node()], [edge()])) as {
+      processSla?: unknown;
+    };
+
+    expect(withSla.processSla).toEqual(processSla);
+    expect(withoutSla.processSla).toBeUndefined();
+  });
+
+  it("keeps the processSla node through a parse and serialize round trip", () => {
+    const processSla = { targetMinutes: 90, warningOffsetsMinutes: [15, 30] };
+    const parsed = parseDefinitionJson(
+      JSON.stringify({ nodes: [{ id: "start", type: "START" }], transitions: [], processSla }),
+    );
+
+    expect(parsed.processSla).toEqual(processSla);
+    const roundTripped = JSON.parse(toDefinitionJson(parsed.nodes, parsed.edges, parsed.processSla)) as {
+      processSla?: unknown;
+    };
+    expect(roundTripped.processSla).toEqual(processSla);
+  });
+});

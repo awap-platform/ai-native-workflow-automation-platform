@@ -90,6 +90,7 @@ import DesignerLegend from "../../../../components/workflows/DesignerLegend";
 import EdgeConditionEditor from "../../../../components/workflows/EdgeConditionEditor";
 import NodePalette from "../../../../components/workflows/NodePalette";
 import NodePropertiesPanel from "../../../../components/workflows/NodePropertiesPanel";
+import ProcessSlaSummary from "../../../../components/workflows/ProcessSlaSummary";
 import ProcessNavigator, {
   CanvasZoomControls,
 } from "../../../../components/workflows/ProcessNavigator";
@@ -144,6 +145,7 @@ function DesignerCanvas() {
   const [nodes, setNodes, onNodesChange] = useNodesState<WorkflowNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<WorkflowEdge>([]);
   const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
+  const [processSla, setProcessSla] = useState<unknown>(undefined);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [clipboard, setClipboard] = useState<GraphClipboard | null>(null);
   const [createdDefinitionId, setCreatedDefinitionId] = useState<string | null>(null);
@@ -262,6 +264,7 @@ function DesignerCanvas() {
         const loadedName = definitionQuery.data?.name ?? "";
         setNodes(parsed.nodes);
         setEdges(parsed.edges);
+        setProcessSla(parsed.processSla);
         setName(loadedName);
         setDefinitionRevision(definitionQuery.data?.updatedAt ?? null);
         setSavedSignature(signatureOf(loadedName, parsed.nodes, parsed.edges));
@@ -627,7 +630,7 @@ function DesignerCanvas() {
         setError(invalid.errors[0]?.message ?? "A condition is invalid.");
         return null;
       }
-      const definitionJson = toDefinitionJson(nodes, edges);
+      const definitionJson = toDefinitionJson(nodes, edges, processSla);
       const revision = definitionRevision ?? definitionQuery.data?.updatedAt ?? null;
       if (definitionId && !forceNew && revision === null) {
         setError("This draft has not loaded yet. Reload the page and try again.");
@@ -683,6 +686,7 @@ function DesignerCanvas() {
         const loadedName = definitionResult.data?.name ?? name;
         setNodes(parsed.nodes);
         setEdges(parsed.edges);
+        setProcessSla(parsed.processSla);
         setName(loadedName);
         setSavedSignature(signatureOf(loadedName, parsed.nodes, parsed.edges));
       } catch {
@@ -733,6 +737,7 @@ function DesignerCanvas() {
         const parsed = parseDefinitionJson(target.definitionJson);
         setNodes(parsed.nodes);
         setEdges(parsed.edges);
+        setProcessSla(parsed.processSla);
         setSavedSignature(signatureOf(name, parsed.nodes, parsed.edges));
         setSelectedNodeIds([]);
         setSelectedEdgeId(null);
@@ -907,17 +912,9 @@ function DesignerCanvas() {
       <div className="awap-designer__messages" aria-live="polite">
         {error ? <p role="alert">{error}</p> : null}
         {notice ? <p role="status">{notice}</p> : null}
-        {invalidEdges.length > 0 ? (
-          <p role="status" className="awap-designer__hint">
-            Fix invalid edge conditions to enable saving.
-          </p>
-        ) : null}
+        {invalidEdges.length > 0 ? <p role="status" className="awap-designer__hint">Fix invalid edge conditions to enable saving.</p> : null}
         {dirty ? <p className="awap-designer__hint">Unsaved changes</p> : null}
-        {autosavedAt ? (
-          <p role="status" className="awap-designer__hint">
-            Draft autosaved at {new Date(autosavedAt).toLocaleTimeString()}.
-          </p>
-        ) : null}
+        {autosavedAt ? <p role="status" className="awap-designer__hint">Draft autosaved at {new Date(autosavedAt).toLocaleTimeString()}.</p> : null}
       </div>
 
       {publishedVersion !== null ? (
@@ -1041,6 +1038,7 @@ function DesignerCanvas() {
               onClose={() => setSelectedNodeIds([])}
             />
           ) : null}
+          <ProcessSlaSummary definitionJson={toDefinitionJson(nodes, edges, processSla)} />
           <ValidationPanel
             report={report}
             onFocusIssue={focusIssue}
@@ -1092,7 +1090,7 @@ function DesignerCanvas() {
         </div>
         <div className="awap-designer__side">
           <BpmnPanel
-            definitionJson={toDefinitionJson(nodes, edges)}
+            definitionJson={toDefinitionJson(nodes, edges, processSla)}
             onImported={importDefinition}
           />
         </div>

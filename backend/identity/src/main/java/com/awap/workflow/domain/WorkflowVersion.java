@@ -50,6 +50,12 @@ public class WorkflowVersion {
   @Column(nullable = false)
   private boolean deleted;
 
+  @Column(name = "process_sla_target_seconds")
+  private Long processSlaTargetSeconds;
+
+  @Column(name = "process_sla_warning_offsets", columnDefinition = "TEXT")
+  private String processSlaWarningOffsets;
+
   protected WorkflowVersion() {}
 
   public WorkflowVersion(
@@ -75,6 +81,12 @@ public class WorkflowVersion {
 
   public void archive() {
     this.deleted = true;
+  }
+
+  /** Snapshots the definition's process SLA policy; {@code null} clears it on the draft. */
+  public void updateProcessSla(ProcessSlaPolicy policy) {
+    this.processSlaTargetSeconds = policy == null ? null : policy.targetSeconds();
+    this.processSlaWarningOffsets = policy == null ? null : policy.offsetsCsv();
   }
 
   public UUID getId() {
@@ -107,5 +119,13 @@ public class WorkflowVersion {
 
   public boolean isDeleted() {
     return deleted;
+  }
+
+  public Long getProcessSlaTargetSeconds() {
+    return processSlaTargetSeconds;
+  }
+
+  public String getProcessSlaWarningOffsets() {
+    return processSlaWarningOffsets;
   }
 }

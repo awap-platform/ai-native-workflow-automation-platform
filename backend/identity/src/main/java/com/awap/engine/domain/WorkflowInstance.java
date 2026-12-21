@@ -1,5 +1,6 @@
 package com.awap.engine.domain;
 
+import com.awap.workflow.domain.ProcessSlaPolicy;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -7,7 +8,9 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.hibernate.annotations.Filter;
 
@@ -58,6 +61,18 @@ public class WorkflowInstance {
 
   @Column(nullable = false)
   private boolean deleted;
+
+  @Column(name = "sla_deadline_at")
+  private Instant slaDeadlineAt;
+
+  @Column(name = "sla_target_seconds")
+  private Long slaTargetSeconds;
+
+  @Column(name = "sla_warning_offsets", columnDefinition = "TEXT")
+  private String slaWarningOffsets;
+
+  @Column(name = "sla_paused_at")
+  private Instant slaPausedAt;
 
   protected WorkflowInstance() {}
 
@@ -113,19 +128,61 @@ public class WorkflowInstance {
     this.updatedAt = Instant.now();
   }
 
+  /**
+   * Snapshots the definition's process SLA policy at start (issue 624). The deadline is computed in
+   * UTC from {@code startUtc}; {@code null} leaves the instance without an SLA.
+   */
+  public void applyProcessSla(ProcessSlaPolicy policy, Instant startUtc) {
+    if (policy == null) {
+      this.slaTargetSeconds = null;
+      this.slaWarningOffsets = null;
+      this.slaDeadlineAt = null;
+      this.slaPausedAt = null;
+      return;
+    }
+    this.slaTargetSeconds = policy.targetSeconds();
+    this.slaWarningOffsets = policy.offsetsCsv();
+    this.slaDeadlineAt = policy.deadlineFrom(startUtc);
+    this.slaPausedAt = null;
+  }
+
   public void pause() {
+    pause(Instant.now());
+  }
+
+  /**
+   * Pauses the instance and freezes the SLA clock: the pause instant is stored so the resume can
+   * extend the deadline by exactly the paused duration.
+   */
+  public void pause(Instant now) {
     if (state != WorkflowState.RUNNING && state != WorkflowState.WAITING) {
       throw new IllegalStateException("Only RUNNING or WAITING workflows can be paused.");
     }
     this.state = WorkflowState.PAUSED;
+    if (slaDeadlineAt != null && slaPausedAt == null) {
+      this.slaPausedAt = now;
+    }
     this.updatedAt = Instant.now();
   }
 
   public void resume() {
+    resume(Instant.now());
+  }
+
+  /**
+   * Resumes the instance and moves the SLA deadline forward by the paused duration, so a paused
+   * instance never advances its timers while it is paused.
+   */
+  public void resume(Instant now) {
     if (state != WorkflowState.PAUSED) {
       throw new IllegalStateException("Only PAUSED workflows can be resumed.");
     }
     this.state = WorkflowState.RUNNING;
+    if (slaDeadlineAt != null && slaPausedAt != null) {
+      long pausedSeconds = Math.max(0L, Duration.between(slaPausedAt, now).getSeconds());
+      this.slaDeadlineAt = this.slaDeadlineAt.plusSeconds(pausedSeconds);
+      this.slaPausedAt = null;
+    }
     this.updatedAt = Instant.now();
   }
 
@@ -185,5 +242,22 @@ public class WorkflowInstance {
 
   public boolean isDeleted() {
     return deleted;
+  }
+
+  public Instant getSlaDeadlineAt() {
+    return slaDeadlineAt;
+  }
+
+  public Long getSlaTargetSeconds() {
+    return slaTargetSeconds;
+  }
+
+  /** Warning offsets in canonical ascending seconds order; empty when no SLA is snapshotted. */
+  public List<Long> getSlaWarningOffsetsSeconds() {
+    return ProcessSlaPolicy.parseOffsetsCsv(slaWarningOffsets);
+  }
+
+  public Instant getSlaPausedAt() {
+    return slaPausedAt;
   }
 }

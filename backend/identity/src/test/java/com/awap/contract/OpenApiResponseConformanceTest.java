@@ -238,7 +238,8 @@ class OpenApiResponseConformanceTest {
             1,
             Instant.now(),
             Instant.now(),
-            UUID.randomUUID());
+            UUID.randomUUID(),
+            null);
     when(workflowDefinitionService.list(any(UUID.class))).thenReturn(List.of(definition));
 
     MvcResult result =

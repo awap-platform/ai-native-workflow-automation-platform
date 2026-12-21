@@ -246,6 +246,10 @@ class ReplayServiceTest {
             null,
             Instant.now(),
             Instant.now(),
+            null,
+            null,
+            null,
+            null,
             null);
     when(engineService.replay(TENANT, INSTANCE)).thenReturn(response);
 

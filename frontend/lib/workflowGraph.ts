@@ -49,6 +49,8 @@ export interface SerializedTransition {
 export interface ParsedWorkflowGraph {
   nodes: WorkflowNode[];
   edges: WorkflowEdge[];
+  /** Raw optional `processSla` node (issue 624), preserved so a designer save keeps it. */
+  processSla?: unknown;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -149,7 +151,11 @@ export function withCondition(edge: WorkflowEdge, condition: string): WorkflowEd
  * The condition text is emitted verbatim and omitted when blank, so an unconditional transition
  * never grows a `condition` key and a conditional transition keeps its exact spelling.
  */
-export function toDefinitionJson(nodes: WorkflowNode[], edges: WorkflowEdge[]): string {
+export function toDefinitionJson(
+  nodes: WorkflowNode[],
+  edges: WorkflowEdge[],
+  processSla?: unknown,
+): string {
   return JSON.stringify({
     nodes: nodes.map((node) => {
       const config = node.data.config;
@@ -185,6 +191,7 @@ export function toDefinitionJson(nodes: WorkflowNode[], edges: WorkflowEdge[]): 
       };
       return transition;
     }),
+    ...(processSla === undefined ? {} : { processSla }),
   });
 }
 
@@ -270,7 +277,11 @@ export function parseDefinitionJson(json: string): ParsedWorkflowGraph {
     return [edge];
   });
 
-  return { nodes, edges };
+  return {
+    nodes,
+    edges,
+    ...(parsed.processSla === undefined ? {} : { processSla: parsed.processSla }),
+  };
 }
 
 /** Duplicates an edge, deep-copying its data so the exact condition text survives copy/paste. */

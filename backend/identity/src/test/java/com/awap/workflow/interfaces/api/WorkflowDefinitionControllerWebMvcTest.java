@@ -81,7 +81,8 @@ class WorkflowDefinitionControllerWebMvcTest {
                     "PUBLISHED",
                     false,
                     true,
-                    Instant.parse("2026-01-01T00:00:00Z"))));
+                    Instant.parse("2026-01-01T00:00:00Z"),
+                    null)));
 
     mockMvc
         .perform(
@@ -187,7 +188,16 @@ class WorkflowDefinitionControllerWebMvcTest {
   void createReturnsTheCreatedDraft() throws Exception {
     WorkflowDefinitionResponse response =
         new WorkflowDefinitionResponse(
-            UUID.randomUUID(), UUID.randomUUID(), "Approval", null, "DRAFT", 1, null, null, null);
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            "Approval",
+            null,
+            "DRAFT",
+            1,
+            null,
+            null,
+            null,
+            null);
     when(service.create(any(UUID.class), any())).thenReturn(response);
 
     mockMvc
@@ -203,6 +213,56 @@ class WorkflowDefinitionControllerWebMvcTest {
   }
 
   @Test
+  void createExposesTheConfiguredProcessSla() throws Exception {
+    WorkflowDefinitionResponse response =
+        new WorkflowDefinitionResponse(
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            "Approval",
+            null,
+            "DRAFT",
+            1,
+            null,
+            null,
+            null,
+            new com.awap.workflow.interfaces.dto.ProcessSlaDto(5400L, List.of(900L, 1800L)));
+    when(service.create(any(UUID.class), any())).thenReturn(response);
+
+    mockMvc
+        .perform(
+            post("/api/v1/workflow-definitions")
+                .with(csrf())
+                .contentType(APPLICATION_JSON)
+                .content("{\"name\":\"Approval\",\"definitionJson\":\"{}\"}")
+                .with(user("u").authorities(new SimpleGrantedAuthority("WORKFLOW_CREATE"))))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.processSla.targetSeconds").value(5400))
+        .andExpect(jsonPath("$.processSla.warningOffsetsSeconds[0]").value(900))
+        .andExpect(jsonPath("$.processSla.warningOffsetsSeconds[1]").value(1800));
+  }
+
+  @Test
+  void anInvalidProcessSlaIsRejectedWithA400Problem() throws Exception {
+    when(service.create(any(UUID.class), any()))
+        .thenThrow(
+            new AwapException(
+                ErrorCode.VALIDATION_FAILED,
+                HttpStatus.BAD_REQUEST,
+                "The definition has an invalid processSla: the target duration must be between 60 and 604800 seconds."));
+
+    mockMvc
+        .perform(
+            post("/api/v1/workflow-definitions")
+                .with(csrf())
+                .contentType(APPLICATION_JSON)
+                .content(
+                    "{\"name\":\"Approval\",\"definitionJson\":\"{\\\"processSla\\\":{\\\"targetSeconds\\\":0}}\"}")
+                .with(user("u").authorities(new SimpleGrantedAuthority("WORKFLOW_CREATE"))))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("AWAP-COMMON-0002"));
+  }
+
+  @Test
   void getReturnsTheDefinitionForTheCurrentTenant() throws Exception {
     WorkflowDefinitionResponse response =
         new WorkflowDefinitionResponse(
@@ -212,6 +272,7 @@ class WorkflowDefinitionControllerWebMvcTest {
             null,
             "PUBLISHED",
             2,
+            null,
             null,
             null,
             null);
@@ -238,6 +299,7 @@ class WorkflowDefinitionControllerWebMvcTest {
             1,
             null,
             null,
+            null,
             null);
     when(service.publish(any(UUID.class), eq(response.id()))).thenReturn(response);
 
@@ -260,6 +322,7 @@ class WorkflowDefinitionControllerWebMvcTest {
             null,
             "PUBLISHED",
             1,
+            null,
             null,
             null,
             null);
@@ -301,6 +364,7 @@ class WorkflowDefinitionControllerWebMvcTest {
             1,
             null,
             Instant.parse("2026-11-24T10:00:00Z"),
+            null,
             null);
     when(service.updateDraft(any(UUID.class), eq(definitionId), any())).thenReturn(response);
 

@@ -7565,6 +7565,29 @@ components:
           format: uuid
           nullable: true
 
+    ProcessSla:
+      type: object
+      description: >-
+        Optional process-level SLA target declared on a workflow definition (issue 624). Durations
+        are canonical seconds; the definition may write targetMinutes or warningOffsetsMinutes
+        instead, and validation converts them. Warning offsets are ascending seconds before the
+        deadline.
+      required: [targetSeconds]
+      properties:
+        targetSeconds:
+          type: integer
+          minimum: 60
+          maximum: 604800
+        warningOffsetsSeconds:
+          type: array
+          maxItems: 10
+          items:
+            type: integer
+            minimum: 1
+      example:
+        targetSeconds: 3600
+        warningOffsetsSeconds: [600, 1800]
+
     WorkflowDefinitionResponse:
       type: object
       properties:
@@ -7593,6 +7616,11 @@ components:
           type: string
           format: uuid
           nullable: true
+        processSla:
+          allOf:
+            - $ref: '#/components/schemas/ProcessSla'
+          nullable: true
+          description: Process SLA policy of the latest version; null when none is configured.
 
     WorkflowVersionResponse:
       type: object
@@ -7619,6 +7647,11 @@ components:
         createdAt:
           type: string
           format: date-time
+        processSla:
+          allOf:
+            - $ref: '#/components/schemas/ProcessSla'
+          nullable: true
+          description: Process SLA policy snapshotted on this version; null when none is configured.
 
     ExpressionValidationRequest:
       type: object
@@ -7812,6 +7845,28 @@ components:
           type: string
           format: uuid
           nullable: true
+        slaDeadlineAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Process SLA deadline snapshotted at start in UTC; null when no SLA is set.
+        slaTargetSeconds:
+          type: integer
+          nullable: true
+          description: Target duration snapshot of the process SLA.
+        slaWarningOffsetsSeconds:
+          type: array
+          nullable: true
+          description: Warning offsets snapshot of the process SLA, ascending seconds.
+          items:
+            type: integer
+        slaPausedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: >-
+            Instant the instance was paused. While set the SLA clock is frozen; resume moves the
+            deadline forward by the paused duration and clears this field.
 
     ExecutionLogResponse:
       type: object
