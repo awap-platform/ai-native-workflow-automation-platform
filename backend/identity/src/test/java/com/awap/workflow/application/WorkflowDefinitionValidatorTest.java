@@ -85,4 +85,38 @@ class WorkflowDefinitionValidatorTest {
     assertThatThrownBy(() -> validator.validate("{\"nodes\":[{\"type\":\"START\"}]}"))
         .isInstanceOf(AwapException.class);
   }
+
+  @Test
+  void validatesReminderOffsetsOnTaskAndApprovalNodes() {
+    assertThat(
+            validator.validate(
+                "{\"nodes\":[{\"id\":\"t\",\"type\":\"TASK\",\"config\":"
+                    + "{\"taskSlaMinutes\":60,\"reminderOffsetsMinutes\":[5,15]}}]}"))
+        .isNull();
+    assertThat(
+            validator.validate(
+                "{\"nodes\":[{\"id\":\"a\",\"type\":\"APPROVAL\",\"config\":"
+                    + "{\"approvers\":[\"role:MANAGER\"],\"reminderOffsetsMinutes\":[10]}}]}"))
+        .isNull();
+
+    for (String config :
+        java.util.List.of(
+            "{\"taskSlaMinutes\":60,\"reminderOffsetsMinutes\":[0]}",
+            "{\"taskSlaMinutes\":60,\"reminderOffsetsMinutes\":[60]}",
+            "{\"taskSlaMinutes\":60,\"reminderOffsetsMinutes\":[15,5]}",
+            "{\"taskSlaMinutes\":60,\"reminderOffsetsMinutes\":[5,5]}",
+            "{\"taskSlaMinutes\":60,\"reminderOffsetsMinutes\":\"5\"}",
+            "{\"reminderOffsetsMinutes\":[5]}")) {
+      assertThatThrownBy(
+              () ->
+                  validator.validate(
+                      "{\"nodes\":[{\"id\":\"t\",\"type\":\"TASK\",\"config\":" + config + "}]}"))
+          .isInstanceOfSatisfying(
+              AwapException.class,
+              ex -> {
+                assertThat(ex.errorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED);
+                assertThat(ex.getMessage()).contains("reminderOffsetsMinutes");
+              });
+    }
+  }
 }

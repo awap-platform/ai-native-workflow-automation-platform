@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.hibernate.annotations.Filter;
 import org.hibernate.annotations.FilterDef;
@@ -64,6 +65,16 @@ public class Task {
 
   @Column(name = "sla_target_minutes")
   private Integer slaTargetMinutes;
+
+  /**
+   * Reminder offsets in ascending minutes, CSV (issue 626); null when no reminder is configured.
+   */
+  @Column(name = "sla_reminder_offsets_minutes", columnDefinition = "TEXT")
+  private String slaReminderOffsetsMinutes;
+
+  /** Next unsent reminder instant in UTC; null when nothing is pending. */
+  @Column(name = "sla_reminder_due_at")
+  private Instant slaReminderDueAt;
 
   /** Set by the escalation consumer once the reassignment and its notification are committed. */
   @Column(name = "escalation_applied_at")
@@ -208,6 +219,7 @@ public class Task {
     this.status = TaskStatus.APPROVED;
     this.decisionComment = comment;
     this.completedAt = Instant.now();
+    clearPendingReminders();
     this.updatedAt = Instant.now();
   }
 
@@ -220,6 +232,7 @@ public class Task {
     this.status = TaskStatus.REJECTED;
     this.decisionComment = comment;
     this.completedAt = Instant.now();
+    clearPendingReminders();
     this.updatedAt = Instant.now();
   }
 
@@ -229,12 +242,14 @@ public class Task {
     }
     this.status = TaskStatus.COMPLETED;
     this.completedAt = Instant.now();
+    clearPendingReminders();
     this.updatedAt = Instant.now();
   }
 
   public void cancel() {
     this.status = TaskStatus.CANCELLED;
     this.completedAt = Instant.now();
+    clearPendingReminders();
     this.updatedAt = Instant.now();
   }
 
@@ -252,6 +267,9 @@ public class Task {
     this.escalateAt = deadline;
     this.slaSource = source;
     this.slaTargetMinutes = targetMinutes;
+    // A manual restart starts a fresh window with no configured offsets (issue 626).
+    this.slaReminderOffsetsMinutes = null;
+    this.slaReminderDueAt = null;
     this.assigneeId = assignee;
     this.status = TaskStatus.ASSIGNED;
     this.updatedAt = Instant.now();
@@ -356,6 +374,40 @@ public class Task {
 
   public boolean isDeleted() {
     return deleted;
+  }
+
+  /**
+   * Schedules reminders for the current deadline (issue 626). Offsets are minutes before the
+   * deadline and must already be validated; an empty list or a missing deadline clears them.
+   */
+  public void scheduleReminders(List<Integer> offsetsMinutes) {
+    if (escalateAt == null || offsetsMinutes == null || offsetsMinutes.isEmpty()) {
+      this.slaReminderOffsetsMinutes = null;
+      this.slaReminderDueAt = null;
+      return;
+    }
+    this.slaReminderOffsetsMinutes = TaskSla.offsetsCsv(offsetsMinutes);
+    this.slaReminderDueAt =
+        TaskSla.nextReminderInstant(escalateAt, offsetsMinutes, java.util.Set.of());
+  }
+
+  /** Clears pending reminders when the task reaches a terminal state. */
+  public void clearPendingReminders() {
+    this.slaReminderDueAt = null;
+  }
+
+  /** Advances the next reminder instant after a reminder fired; {@code null} means none left. */
+  public void rescheduleReminder(Instant nextDueAt) {
+    this.slaReminderDueAt = nextDueAt;
+    this.updatedAt = Instant.now();
+  }
+
+  public List<Integer> getReminderOffsetsMinutes() {
+    return TaskSla.parseOffsetsCsv(slaReminderOffsetsMinutes);
+  }
+
+  public Instant getSlaReminderDueAt() {
+    return slaReminderDueAt;
   }
 
   public TaskSlaSource getSlaSource() {

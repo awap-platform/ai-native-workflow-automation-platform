@@ -71,7 +71,8 @@ class AiNodeHandler implements NodeHandler {
               assigneeId,
               context.configReader().readApprovers(context.node()),
               NodeHandlerSupport.approvalDeadline(context),
-              (int) context.configReader().readApprovalSlaMinutes(context.node())));
+              (int) context.configReader().readApprovalSlaMinutes(context.node()),
+              context.configReader().readReminderOffsetsMinutes(context.node())));
       NodeHandlerSupport.waitForExternal(context, "AI_HITL_REQUIRED");
       return NodeExecutionResult.waiting();
     }

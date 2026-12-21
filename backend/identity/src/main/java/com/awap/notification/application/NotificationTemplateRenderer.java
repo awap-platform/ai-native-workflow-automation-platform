@@ -77,6 +77,14 @@ public class NotificationTemplateRenderer {
                   "en", "Task escalated: {{title}}.",
                   "tr", "Görev üst birime iletildi: {{title}}.")),
           Map.entry(
+              "task-reminder",
+              Map.of(
+                  "en",
+                  "Reminder: task {{title}} is due at {{deadlineAt}}. Open: {{link}}",
+                  "tr",
+                  "Hatırlatma: {{title}} görevinin süresi {{deadlineAt}} tarihinde doluyor."
+                      + " Aç: {{link}}")),
+          Map.entry(
               "approval-requested",
               Map.of(
                   "en", "Approval requested for {{title}}.",

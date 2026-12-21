@@ -1627,6 +1627,34 @@ revoked, the user must log in again, and the event is counted.
    still-valid access tokens, so a logged-out session cannot be replayed from another device with
    either token.
 
+## O40 — Task SLA reminders (issue 626)
+
+`TaskReminderScheduler` publishes a `TASK_REMINDER` notification request for every configured
+reminder offset before a task SLA deadline. Each tick claims due rows with `FOR UPDATE SKIP LOCKED`,
+increments the next tick interval from `awap.task.reminder-interval-ms` (default 30000 ms), and
+writes the durable `task_reminder_sends` marker and the outbox row in one transaction. The
+notification request then takes the standard outbox, dedupe, retry and DLQ pipeline.
+
+- **Metrics**: `awap.task.reminder.sent` (`source` = APPROVAL, TASK, MANUAL, UNKNOWN),
+  `awap.task.reminder.skipped` (`reason` = terminal, paused, not_due, duplicate) and
+  `awap.task.reminder.failed` (`source`). Template fallbacks surface on
+  `awap.notification.producer.template-fallback` with `eventType=TASK_REMINDER`.
+- **Nothing sent for an open task**: confirm the task still has `sla_reminder_due_at` due, its
+  status is OPEN, ASSIGNED or IN_PROGRESS, and its workflow instance is not PAUSED. A paused
+  workflow resumes on the next tick once resumed; a terminal task never sends again.
+- **Duplicate or missing reminder**: inspect `task_reminder_sends` for `(task_id, offset_minutes)`.
+  One row per sent offset is expected; a replay attempt hits the unique constraint and adds no
+  second outbox row. A failed tick rolls back both the marker and the outbox row, so the next tick
+  retries cleanly.
+- **Delivery failures**: the reminder is a normal notification request; follow
+  `docs/notification-providers.md` for provider errors. Retryable failures are retried by
+  `NotificationRetryScheduler`; permanent failures land in the notification DLQ and can be replayed
+  from the admin DLQ view once the provider is fixed.
+- **Replay steps**: to re-send a specific offset after a provider outage, resolve the notification
+  request through the DLQ replay path rather than deleting the `task_reminder_sends` row; deleting
+  the marker only makes sense when the task is still open and the reminder was never accepted by
+  the outbox (verify the outbox row is absent first).
+
 ## O15 — On-call, incident response and DR
 
 - Severity tiers (Sev1/Sev2/Sev3), paging and escalation are defined in

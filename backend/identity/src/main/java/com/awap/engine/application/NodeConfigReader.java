@@ -221,6 +221,14 @@ final class NodeConfigReader {
     return com.awap.task.domain.TaskSla.fromConfig(readConfig(node));
   }
 
+  /**
+   * Optional reminder offsets of a node config (issue 626); empty when absent or tampered. The
+   * definition validator rejects invalid offsets at save time.
+   */
+  java.util.List<Integer> readReminderOffsetsMinutes(NodeDefinition node) {
+    return com.awap.task.domain.TaskSla.reminderOffsetsFromConfig(readConfig(node));
+  }
+
   String readContextJson(NodeDefinition node) {
     JsonNode context = readConfig(node).get("context");
     return context == null || context.isNull() ? "{}" : context.toString();

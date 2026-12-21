@@ -81,13 +81,18 @@ public class NotificationEventProducer {
     variables.put(
         "workflowInstanceId",
         event.workflowInstanceId() == null ? "" : event.workflowInstanceId().toString());
+    if ("TASK_REMINDER".equalsIgnoreCase(event.eventType())) {
+      variables.put("deadlineAt", event.deadlineAt() == null ? "" : event.deadlineAt().toString());
+      variables.put("link", "/tasks?task=" + event.taskId());
+    }
     produce(
         event.tenantId(),
         event.taskId(),
         event.eventType(),
         variables,
         event.assigneeId(),
-        event.ownerId());
+        event.ownerId(),
+        event.businessKeySuffix());
   }
 
   @EventListener
@@ -104,7 +109,7 @@ public class NotificationEventProducer {
         event.workflowDefinitionId() == null ? "" : event.workflowDefinitionId().toString());
     variables.put("state", event.state() == null ? "" : event.state());
     variables.put("eventType", event.eventType());
-    produce(event.tenantId(), event.instanceId(), event.eventType(), variables, null, null);
+    produce(event.tenantId(), event.instanceId(), event.eventType(), variables, null, null, null);
   }
 
   private void produce(
@@ -113,7 +118,8 @@ public class NotificationEventProducer {
       String eventType,
       Map<String, String> variables,
       UUID primaryRecipient,
-      UUID secondaryRecipient) {
+      UUID secondaryRecipient,
+      String businessKeySuffix) {
     String recipient = resolveRecipient(tenantId, primaryRecipient, secondaryRecipient);
     if (recipient == null) {
       meterRegistry.counter(MISSING_RECIPIENT_METRIC, "eventType", safeType(eventType)).increment();
@@ -137,9 +143,14 @@ public class NotificationEventProducer {
     payload.put("templateKey", matrix.templateKeyFor(eventType));
     payload.put("locale", locale);
     payload.put("variablesJson", toJson(variables));
-    // Stable business identity: one delivery per event type per aggregate. Combined with the
-    // event type inside the notification dedupe key, repeated records collapse onto one row.
-    payload.put("businessKey", safeType(eventType) + ":" + aggregateId);
+    // Stable business identity: one delivery per event type per aggregate, plus an optional
+    // suffix so reminders per SLA offset stay distinct (issue 626). Combined with the event type
+    // inside the notification dedupe key, repeated records collapse onto one row.
+    String businessKey = safeType(eventType) + ":" + aggregateId;
+    if (businessKeySuffix != null && !businessKeySuffix.isBlank()) {
+      businessKey = businessKey + ":" + businessKeySuffix;
+    }
+    payload.put("businessKey", businessKey);
     payload.put("eventType", eventType);
     outboxEventPublisher.publish(
         tenantId, "NOTIFICATION", aggregateId, "NOTIFICATION_REQUESTED", payload);

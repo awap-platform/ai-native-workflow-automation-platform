@@ -2249,6 +2249,8 @@ paths:
         Creates a task, optionally linked to a workflow node execution and optionally carrying a
         task-level SLA. `taskSlaMinutes` (1 to 10080) sets the deadline in UTC from creation time
         with source `TASK`; a client cannot pass an arbitrary deadline instant.
+        `reminderOffsetsMinutes` (ascending, at most five) schedules durable reminders before the
+        deadline and requires `taskSlaMinutes`.
       tags: [Tasks]
       requestBody:
         required: true
@@ -2281,6 +2283,17 @@ paths:
                   maximum: 10080
                   nullable: true
                   description: Optional task SLA target in minutes (issue 625).
+                reminderOffsetsMinutes:
+                  type: array
+                  maxItems: 5
+                  nullable: true
+                  description: >-
+                    Optional reminder offsets in minutes before the SLA deadline (issue 626).
+                    Ascending, positive and each shorter than the SLA target; requires
+                    taskSlaMinutes. At most five offsets.
+                  items:
+                    type: integer
+                    minimum: 1
       responses:
         "201":
           description: Task created.

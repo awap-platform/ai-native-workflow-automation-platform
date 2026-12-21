@@ -21,7 +21,8 @@ class NotificationEventMatrixTest {
     assertThat(matrix.templateKeyFor("WORKFLOW_FAILED")).isEqualTo("workflow-failed");
     assertThat(matrix.templateKeyFor("WORKFLOW_PAUSED")).isEqualTo("workflow-paused");
     assertThat(matrix.templateKeyFor("WORKFLOW_RESUMED")).isEqualTo("workflow-resumed");
-    assertThat(matrix.mappedEventTypes()).hasSize(10);
+    assertThat(matrix.templateKeyFor("TASK_REMINDER")).isEqualTo("task-reminder");
+    assertThat(matrix.mappedEventTypes()).hasSize(11);
   }
 
   @Test
@@ -32,9 +33,9 @@ class NotificationEventMatrixTest {
 
   @Test
   void fallsBackToTheGenericTemplateForAnUnmappedEvent() {
-    assertThat(matrix.templateKeyFor("TASK_REMINDER"))
+    assertThat(matrix.templateKeyFor("UNKNOWN_EVENT"))
         .isEqualTo(NotificationEventMatrix.FALLBACK_TEMPLATE);
-    assertThat(matrix.isMapped("TASK_REMINDER")).isFalse();
+    assertThat(matrix.isMapped("UNKNOWN_EVENT")).isFalse();
     assertThat(matrix.templateKeyFor(null)).isEqualTo("notification");
     assertThat(matrix.isMapped("")).isFalse();
   }

@@ -215,4 +215,151 @@ class TaskServiceSlaTest {
     verify(outbox).publish(eq(tenantId), eq("TASK"), any(), eq("TASK_ASSIGNED"), captor.capture());
     assertThat(captor.getValue().slaSource()).isEqualTo("TASK");
   }
+
+  @Test
+  void createSchedulesRemindersFromTheOffsets() {
+    Instant before = Instant.now();
+    service.create(tenantId, new TaskRequest("Review", null, null, null, null, 60, List.of(5, 15)));
+
+    Task saved = captureSaved();
+    assertThat(saved.getReminderOffsetsMinutes()).containsExactly(5, 15);
+    assertThat(saved.getSlaReminderDueAt())
+        .isBetween(before.plusSeconds(2700), Instant.now().plusSeconds(2700));
+    assertThat(saved.getSlaReminderDueAt()).isEqualTo(saved.getEscalateAt().minusSeconds(15 * 60L));
+  }
+
+  @Test
+  void createWithoutReminderOffsetsLeavesNoPendingReminder() {
+    service.create(tenantId, new TaskRequest("Review", null, null, null, null, 60));
+
+    Task saved = captureSaved();
+    assertThat(saved.getReminderOffsetsMinutes()).isEmpty();
+    assertThat(saved.getSlaReminderDueAt()).isNull();
+  }
+
+  @Test
+  void createRejectsInvalidReminderOffsets() {
+    for (List<Integer> offsets :
+        List.of(List.of(0), List.of(60), List.of(15, 5), List.of(1, 2, 3, 4, 5, 6))) {
+      assertThatThrownBy(
+              () ->
+                  service.create(
+                      tenantId, new TaskRequest("Bad", null, null, null, null, 60, offsets)))
+          .isInstanceOfSatisfying(
+              AwapException.class,
+              ex -> {
+                assertThat(ex.errorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED);
+                assertThat(ex.status()).isEqualTo(HttpStatus.BAD_REQUEST);
+                assertThat(ex.getMessage()).contains("reminderOffsetsMinutes");
+              });
+    }
+  }
+
+  @Test
+  void reminderOffsetsWithoutATaskSlaAreRejected() {
+    assertThatThrownBy(
+            () ->
+                service.create(
+                    tenantId, new TaskRequest("Bad", null, null, null, null, null, List.of(5))))
+        .isInstanceOfSatisfying(
+            AwapException.class,
+            ex -> assertThat(ex.getMessage()).contains("require an SLA target"));
+  }
+
+  @Test
+  void approvalTasksScheduleConfiguredReminders() {
+    Instant deadline = Instant.parse("2026-06-01T09:00:00Z");
+    service.createApprovalForNode(
+        tenantId,
+        new ApprovalTaskRequest(
+            "Approve",
+            null,
+            UUID.randomUUID(),
+            null,
+            null,
+            List.of("role:TENANT_ADMIN"),
+            deadline,
+            60,
+            List.of(10, 20)));
+
+    Task saved = captureSaved();
+    assertThat(saved.getReminderOffsetsMinutes()).containsExactly(10, 20);
+    assertThat(saved.getSlaReminderDueAt()).isEqualTo(deadline.minusSeconds(20 * 60L));
+  }
+
+  @Test
+  void approvalTaskRejectsReminderOffsetsWithoutAnApprovalTarget() {
+    assertThatThrownBy(
+            () ->
+                service.createApprovalForNode(
+                    tenantId,
+                    new ApprovalTaskRequest(
+                        "Approve",
+                        null,
+                        UUID.randomUUID(),
+                        null,
+                        null,
+                        List.of("approver"),
+                        Instant.parse("2026-06-01T09:00:00Z"),
+                        null,
+                        List.of(10))))
+        .isInstanceOfSatisfying(
+            AwapException.class,
+            ex -> assertThat(ex.getMessage()).contains("require an SLA target"));
+  }
+
+  @Test
+  void completingCancellingApprovingOrRejectingClearsPendingReminders() {
+    UUID completedAssignee = UUID.randomUUID();
+    Task completed =
+        new Task(
+            tenantId,
+            null,
+            null,
+            "T",
+            null,
+            completedAssignee,
+            com.awap.task.domain.TaskType.GENERIC,
+            Instant.parse("2026-06-01T09:00:00Z"),
+            TaskSlaSource.TASK,
+            60);
+    completed.scheduleReminders(List.of(5, 15));
+    completed.claim(completedAssignee);
+    completed.complete();
+    assertThat(completed.getSlaReminderDueAt()).isNull();
+
+    Task cancelled =
+        new Task(
+            tenantId,
+            null,
+            null,
+            "T",
+            null,
+            UUID.randomUUID(),
+            com.awap.task.domain.TaskType.GENERIC,
+            Instant.parse("2026-06-01T09:00:00Z"),
+            TaskSlaSource.TASK,
+            60);
+    cancelled.scheduleReminders(List.of(5));
+    cancelled.cancel();
+    assertThat(cancelled.getSlaReminderDueAt()).isNull();
+
+    UUID approvedAssignee = UUID.randomUUID();
+    Task approved =
+        new Task(
+            tenantId,
+            null,
+            null,
+            "T",
+            null,
+            approvedAssignee,
+            com.awap.task.domain.TaskType.GENERIC,
+            Instant.parse("2026-06-01T09:00:00Z"),
+            TaskSlaSource.TASK,
+            60);
+    approved.scheduleReminders(List.of(5));
+    approved.claim(approvedAssignee);
+    approved.approve("ok");
+    assertThat(approved.getSlaReminderDueAt()).isNull();
+  }
 }

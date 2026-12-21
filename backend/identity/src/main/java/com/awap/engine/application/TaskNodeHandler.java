@@ -28,7 +28,8 @@ class TaskNodeHandler implements NodeHandler {
             context.instance().getId(),
             context.execution().getId(),
             assigneeId,
-            context.configReader().readTaskSlaMinutes(context.node())));
+            context.configReader().readTaskSlaMinutes(context.node()),
+            context.configReader().readReminderOffsetsMinutes(context.node())));
     NodeHandlerSupport.waitForExternal(context, "NODE_WAITING");
     return NodeExecutionResult.waiting();
   }

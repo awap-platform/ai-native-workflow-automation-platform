@@ -12,6 +12,7 @@ the notification service is fed by production traffic instead of only by manual/
 | `TASK_REJECTED` | `task-rejected` | transactional |
 | `TASK_COMPLETED` | `task-completed` | transactional |
 | `TASK_ESCALATED` | `task-escalated` | periodic (time-boxed) |
+| `TASK_REMINDER` | `task-reminder` | durable per-(task, offset) marker |
 | `WORKFLOW_STARTED` | `workflow-started` | transactional |
 | `WORKFLOW_COMPLETED` | `workflow-completed` | transactional |
 | `WORKFLOW_FAILED` | `workflow-failed` | transactional |

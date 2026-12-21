@@ -75,8 +75,14 @@ class NotificationTemplateITest {
         rows.add(rs.getString(1) + "/" + rs.getString(2));
       }
       assertThat(rows)
-          .contains("approval-requested/en", "task-assigned/tr", "welcome/en", "welcome/tr")
-          .hasSize(10);
+          .contains(
+              "approval-requested/en",
+              "task-assigned/tr",
+              "task-reminder/en",
+              "task-reminder/tr",
+              "welcome/en",
+              "welcome/tr")
+          .hasSize(12);
     }
   }
 
