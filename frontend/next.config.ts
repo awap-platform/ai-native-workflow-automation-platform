@@ -30,6 +30,19 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // Issue 623: the backend builds its OIDC callback, SAML ACS and post-login URLs from
+  // `awap.public-base-url`, which is the browser origin. Proxying the SSO auth paths keeps that
+  // origin the same as the app in the E2E Compose stack, where the API runs on its own port.
+  // API_PROXY_TARGET is set to http://backend:8080 when the frontend image is built.
+  async rewrites() {
+    const target = process.env.API_PROXY_TARGET ?? "http://localhost:8080";
+    return [
+      {
+        source: "/api/v1/auth/sso/:path*",
+        destination: `${target}/api/v1/auth/sso/:path*`,
+      },
+    ];
+  },
 };
 
 export default nextConfig;

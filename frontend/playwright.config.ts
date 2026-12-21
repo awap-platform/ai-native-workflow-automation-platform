@@ -26,6 +26,8 @@ const testIgnore = [
         "**/copilot-live-provider.spec.ts",
         // Issue 540: the cross-tenant journeys need the real stack and the seeded identities.
         "**/authorization-live.spec.ts",
+        // Issue 623: the SSO live journey needs the Compose backend and the stub IdP.
+        "**/sso-live.spec.ts",
       ]),
   ...(liveProvider ? [] : ["**/copilot-live-provider.spec.ts"]),
 ];

@@ -14,6 +14,9 @@ FROM base AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY frontend/ ./
+# Issue 623: rewrites are serialized at build time; the SSO auth proxy must target the Compose
+# backend service from inside the frontend container.
+ENV API_PROXY_TARGET=http://backend:8080
 RUN pnpm build
 
 # Runtime stage. Issue #407: non-root UID 10001; telemetry off; the cache directory is writable in
@@ -21,7 +24,8 @@ RUN pnpm build
 FROM node:26-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production \
-    NEXT_TELEMETRY_DISABLED=1
+    NEXT_TELEMETRY_DISABLED=1 \
+    API_PROXY_TARGET=http://backend:8080
 RUN addgroup -S -g 10001 app && adduser -S -u 10001 -G app app
 COPY --from=builder --chown=app:app /app/.next ./.next
 # `next start` serves public assets from ./public at runtime. The AWAP brand logo lives here.
