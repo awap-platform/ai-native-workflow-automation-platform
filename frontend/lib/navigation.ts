@@ -154,6 +154,13 @@ export const NAV_GROUPS: NavGroup[] = [
         requiredRoles: ADMIN_ROLES,
       },
       {
+        href: "/admin/sso",
+        labelKey: "nav.ssoProviders",
+        icon: "shield",
+        keywords: ["sso", "oidc", "saml", "identity provider", "single sign-on"],
+        requiredRoles: [...ADMIN_ROLES, "SYSTEM_ADMIN"],
+      },
+      {
         href: "/design-system",
         labelKey: "nav.designSystem",
         icon: "palette",
