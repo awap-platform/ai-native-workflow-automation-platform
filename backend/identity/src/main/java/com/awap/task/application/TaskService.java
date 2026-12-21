@@ -110,6 +110,14 @@ public class TaskService {
       throw new AwapException(
           ErrorCode.VALIDATION_FAILED, HttpStatus.BAD_REQUEST, "taskSlaMinutes " + slaError + ".");
     }
+    String reminderError =
+        TaskSla.validateReminderOffsets(request.taskSlaMinutes(), request.reminderOffsetsMinutes());
+    if (reminderError != null) {
+      throw new AwapException(
+          ErrorCode.VALIDATION_FAILED,
+          HttpStatus.BAD_REQUEST,
+          "reminderOffsetsMinutes " + reminderError + ".");
+    }
     TaskSla.Resolution sla = TaskSla.resolve(request.taskSlaMinutes(), null, null, Instant.now());
     Task task =
         new Task(
@@ -123,6 +131,7 @@ public class TaskService {
             sla.escalateAt(),
             sla.source(),
             sla.targetMinutes());
+    task.scheduleReminders(request.reminderOffsetsMinutes());
     taskRepository.save(task);
     if (task.getAssigneeId() != null) {
       publishLifecycle(task, "TASK_ASSIGNED", null);
@@ -160,6 +169,15 @@ public class TaskService {
           HttpStatus.BAD_REQUEST,
           "slaTargetMinutes " + slaError + ".");
     }
+    String reminderError =
+        TaskSla.validateReminderOffsets(
+            request.slaTargetMinutes(), request.reminderOffsetsMinutes());
+    if (reminderError != null) {
+      throw new AwapException(
+          ErrorCode.VALIDATION_FAILED,
+          HttpStatus.BAD_REQUEST,
+          "reminderOffsetsMinutes " + reminderError + ".");
+    }
     // Precedence (issue 625): an APPROVAL task always keeps its approval SLA deadline and source,
     // even when a task SLA is configured alongside it; TaskSla.resolve encodes the same rule.
     TaskSla.Resolution sla =
@@ -176,6 +194,7 @@ public class TaskService {
             sla.escalateAt(),
             sla.source(),
             sla.targetMinutes());
+    task.scheduleReminders(request.reminderOffsetsMinutes());
     taskRepository.save(task);
     if (task.getAssigneeId() != null) {
       publishLifecycle(task, "TASK_ASSIGNED", null);

@@ -1163,7 +1163,7 @@ export interface paths {
         put?: never;
         /**
          * Create a task
-         * @description Creates a task, optionally linked to a workflow node execution and optionally carrying a task-level SLA. `taskSlaMinutes` (1 to 10080) sets the deadline in UTC from creation time with source `TASK`; a client cannot pass an arbitrary deadline instant.
+         * @description Creates a task, optionally linked to a workflow node execution and optionally carrying a task-level SLA. `taskSlaMinutes` (1 to 10080) sets the deadline in UTC from creation time with source `TASK`; a client cannot pass an arbitrary deadline instant. `reminderOffsetsMinutes` (ascending, at most five) schedules durable reminders before the deadline and requires `taskSlaMinutes`.
          */
         post: operations["createTask"];
         delete?: never;
@@ -6137,6 +6137,8 @@ export interface operations {
                     assigneeId?: string | null;
                     /** @description Optional task SLA target in minutes (issue 625). */
                     taskSlaMinutes?: number | null;
+                    /** @description Optional reminder offsets in minutes before the SLA deadline (issue 626). Ascending, positive and each shorter than the SLA target; requires taskSlaMinutes. At most five offsets. */
+                    reminderOffsetsMinutes?: number[] | null;
                 };
             };
         };

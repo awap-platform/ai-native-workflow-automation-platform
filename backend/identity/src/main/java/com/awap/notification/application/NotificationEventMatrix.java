@@ -27,6 +27,7 @@ public final class NotificationEventMatrix {
           Map.entry("TASK_REJECTED", "task-rejected"),
           Map.entry("TASK_COMPLETED", "task-completed"),
           Map.entry("TASK_ESCALATED", "task-escalated"),
+          Map.entry("TASK_REMINDER", "task-reminder"),
           Map.entry("WORKFLOW_STARTED", "workflow-started"),
           Map.entry("WORKFLOW_COMPLETED", "workflow-completed"),
           Map.entry("WORKFLOW_FAILED", "workflow-failed"),

@@ -115,3 +115,34 @@ fields it shows the same countdown and overdue state without a negative countdow
 shared server clock (`TaskInbox.sla.test.tsx`). Tests: `TaskSlaTest`, `TaskServiceSlaTest`,
 `TaskNodeSlaHandlerTest`, `TaskControllerWebMvcTest` (SLA fields, 400 on invalid target, client
 deadline ignored), `TaskSlaIT` (V73 columns, constraints, indexes), `TaskInbox.sla.test.tsx`.
+
+## Task reminders (issue 626)
+
+A task with an SLA can also carry reminder offsets so assignees are reminded before the deadline:
+
+- **Configuration**: `reminderOffsetsMinutes` on `POST /api/v1/tasks` (requires `taskSlaMinutes`)
+  and on the `config` of `TASK`, `APPROVAL`, `AI` and `AI_TASK` nodes. Offsets are positive,
+  strictly ascending, each shorter than the SLA target and at most five per task; invalid values
+  are rejected with `400` at definition save or task creation time.
+- **Scheduling**: `TaskService` stores the offsets as CSV on `tasks.sla_reminder_offsets_minutes`
+  and the earliest reminder instant (deadline minus the largest offset) as
+  `tasks.sla_reminder_due_at`. Terminal transitions (complete, approve, reject, cancel) clear the
+  pending instant so no reminder fires for a closed task.
+- **Scheduler**: `TaskReminderScheduler` ticks every `awap.task.reminder-interval-ms` (default
+  30000 ms), claims due rows with `FOR UPDATE SKIP LOCKED`, skips terminal tasks and tasks whose
+  workflow instance is `PAUSED`, claims the durable `(task_id, offset_minutes)` marker in
+  `task_reminder_sends` and writes one `TASK_REMINDER` outbox event per offset in the same
+  transaction. Reminder instants already in the past at creation fire on the next tick only if
+  their instant has arrived; future instants wait. Reminders whose instant is in the future are
+  never published early.
+- **Notifications**: `TASK_REMINDER` maps to the `task-reminder` template with `title`,
+  `deadlineAt` and `link` (`/tasks?task=<id>`) variables. The notification business key carries an
+  `offset:<minutes>` suffix so each offset deduplicates separately; a missing template falls back
+  to the generic template and increments `awap.notification.producer.template-fallback`.
+- **Failure behaviour**: the marker insert and the outbox write share one transaction, so a
+  provider or publish failure rolls both back and is retried on the next tick without a lost or
+  duplicated reminder. Metrics: `awap.task.reminder.sent` (`source`), `awap.task.reminder.skipped`
+  (`reason`: terminal, paused, not_due, duplicate) and `awap.task.reminder.failed` (`source`).
+- **Migration**: V74 adds the two `tasks` columns, the partial index
+  `idx_tasks_reminder_due`, the `task_reminder_sends` table with RLS and seeds the `task-reminder`
+  template for existing tenants (`NotificationTemplateRenderer` keeps the code fallback).

@@ -76,6 +76,19 @@ final class WorkflowDefinitionValidator {
                 "Node '" + nodeId + "' has an invalid taskSlaMinutes: " + taskSlaError);
           }
         }
+        if ("TASK".equals(type)
+            || "APPROVAL".equals(type)
+            || "AI".equals(type)
+            || "AI_TASK".equals(type)) {
+          String reminderError =
+              com.awap.task.domain.TaskSla.validateReminderOffsetsConfig(type, node.path("config"));
+          if (reminderError != null) {
+            throw new AwapException(
+                ErrorCode.VALIDATION_FAILED,
+                HttpStatus.BAD_REQUEST,
+                "Node '" + nodeId + "' has an invalid reminderOffsetsMinutes: " + reminderError);
+          }
+        }
         validateExtractionSchema(node, nodeId);
         if ("APPROVAL".equals(type) || "AI".equals(type) || "AI_TASK".equals(type)) {
           JsonNode approvers = node.path("config").path("approvers");

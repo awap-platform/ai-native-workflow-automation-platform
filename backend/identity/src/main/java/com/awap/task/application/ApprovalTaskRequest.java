@@ -21,9 +21,10 @@ public record ApprovalTaskRequest(
     UUID assigneeId,
     List<String> approvers,
     Instant escalateAt,
-    Integer slaTargetMinutes) {
+    Integer slaTargetMinutes,
+    List<Integer> reminderOffsetsMinutes) {
 
-  /** Convenience constructor for callers without an explicit SLA target. */
+  /** Convenience constructor for callers without an explicit SLA target or reminders. */
   public ApprovalTaskRequest(
       String title,
       String description,
@@ -40,6 +41,29 @@ public record ApprovalTaskRequest(
         assigneeId,
         approvers,
         escalateAt,
+        null,
+        null);
+  }
+
+  /** Convenience constructor for callers without reminder offsets. */
+  public ApprovalTaskRequest(
+      String title,
+      String description,
+      UUID workflowInstanceId,
+      UUID nodeExecutionId,
+      UUID assigneeId,
+      List<String> approvers,
+      Instant escalateAt,
+      Integer slaTargetMinutes) {
+    this(
+        title,
+        description,
+        workflowInstanceId,
+        nodeExecutionId,
+        assigneeId,
+        approvers,
+        escalateAt,
+        slaTargetMinutes,
         null);
   }
 

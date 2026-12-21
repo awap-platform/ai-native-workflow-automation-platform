@@ -178,7 +178,7 @@ class NotificationEventProducerTest {
             new TaskLifecycleEvent(
                 tenantId,
                 taskId,
-                "TASK_REMINDER",
+                "UNKNOWN_EVENT",
                 "Approve invoice",
                 assigneeId,
                 ownerId,
@@ -191,7 +191,7 @@ class NotificationEventProducerTest {
                 .counter(
                     NotificationEventProducer.TEMPLATE_FALLBACK_METRIC,
                     "eventType",
-                    "TASK_REMINDER")
+                    "UNKNOWN_EVENT")
                 .count())
         .isEqualTo(1.0);
   }

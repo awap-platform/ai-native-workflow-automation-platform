@@ -52,4 +52,27 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
       """)
   List<Task> findDueForEscalation(
       @Param("now") Instant now, @Param("openStatuses") List<TaskStatus> openStatuses);
+
+  /**
+   * Claims tasks whose next reminder instant is due (issue 626). {@code FOR UPDATE SKIP LOCKED}
+   * lets two scheduler instances run concurrently without waiting on each other's rows; the durable
+   * reminder marker still guards duplicates if both ever see the same row.
+   */
+  @Query(
+      value =
+          """
+          SELECT * FROM tasks
+          WHERE sla_reminder_due_at IS NOT NULL
+            AND sla_reminder_due_at <= :now
+            AND status IN (:statuses)
+            AND deleted = FALSE
+          ORDER BY sla_reminder_due_at
+          LIMIT :batchSize
+          FOR UPDATE SKIP LOCKED
+          """,
+      nativeQuery = true)
+  List<Task> claimDueReminders(
+      @Param("now") Instant now,
+      @Param("statuses") List<String> statuses,
+      @Param("batchSize") int batchSize);
 }
