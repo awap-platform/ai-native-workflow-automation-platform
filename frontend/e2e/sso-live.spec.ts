@@ -22,7 +22,10 @@ import {
  * tenant seeded by the global setup. Only the stack job (E2E_LIVE_STACK=1) runs this spec.
  */
 test.describe.configure({ mode: "serial", timeout: 120_000 });
-test.use({ launchOptions: { args: ["--host-resolver-rules=MAP stub-idp 127.0.0.1"] } });
+test.use({
+  ignoreHTTPSErrors: true,
+  launchOptions: { args: ["--host-resolver-rules=MAP stub-idp 127.0.0.1"] },
+});
 
 let fixture: SsoFixture;
 
@@ -61,7 +64,7 @@ test("OIDC login maps an IdP role claim to MANAGER and signs out to the IdP end-
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
 
   await page.getByRole("button", { name: "Log out" }).click();
-  await expect(page).toHaveURL(/stub-idp:9095\/oidc\/logout\?/);
+  await expect(page).toHaveURL(/localhost:9096\/oidc\/logout\?/);
   await expect(
     page.getByRole("heading", { name: "Signed out at the stub identity provider" }),
   ).toBeVisible();

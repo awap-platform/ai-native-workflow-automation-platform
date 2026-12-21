@@ -19,8 +19,8 @@ The suite lives in [`frontend/e2e`](../frontend/e2e) and runs in two modes:
   budget. `AI_NODE_ENABLED=true` lets the Copilot journey start a real AI_TASK workflow and observe
   the low-confidence HITL handover. Buckets are created by the `minio-init` provisioner (re-run in
   the foreground before the suite), so the backend keeps `FILE_MANAGE_BUCKETS=false`. Issue 623 adds
-  the `stub-idp` service (full profile): a local OIDC/SAML identity provider on port 9095 that
-  generates a throwaway key and certificate at startup. The browser resolves `stub-idp` to the
+  the `stub-idp` service (full profile): a local OIDC/SAML identity provider on port 9095 with a
+  TLS end-session page on port 9096 that generates a throwaway key and certificate at startup. The browser resolves `stub-idp` to the
   published port and the backend reaches it through `extra_hosts`, so both sides share one issuer
   URL; the frontend image proxies `/api/v1/auth/sso/*` to the backend
   (`API_PROXY_TARGET=http://backend:8080`) so the public base URL stays the browser origin.

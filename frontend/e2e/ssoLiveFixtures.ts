@@ -18,6 +18,7 @@ export const OIDC_PROVIDER = "E2E OIDC";
 export const SAML_PROVIDER = "E2E SAML";
 export const DISABLED_PROVIDER = "E2E Disabled";
 export const ISSUER_URL = "http://stub-idp:9095/oidc";
+const LOGOUT_URL = "https://localhost:9096/oidc/logout";
 export const SAML_ENTITY = "http://stub-idp:9095/saml";
 
 export interface SsoFixture {
@@ -113,7 +114,7 @@ export async function provisionSsoProviders(): Promise<SsoFixture> {
 
   insertProvider(
     `${common}, protocol, display_name, issuer, authorization_endpoint, token_endpoint, jwks_uri, end_session_endpoint, client_id, client_secret_ref`,
-    `${sqlQuote(oidcId)}, ${commonValues.replace("{enabled}", "true")}, 'OIDC', ${sqlQuote(OIDC_PROVIDER)}, ${sqlQuote(ISSUER_URL)}, ${sqlQuote(`${ISSUER_URL}/authorize`)}, ${sqlQuote(`${ISSUER_URL}/token`)}, ${sqlQuote(`${ISSUER_URL}/jwks`)}, ${sqlQuote(`${ISSUER_URL}/logout`)}, 'awap-e2e-client', 'IDP_CLIENT_SECRET'`,
+    `${sqlQuote(oidcId)}, ${commonValues.replace("{enabled}", "true")}, 'OIDC', ${sqlQuote(OIDC_PROVIDER)}, ${sqlQuote(ISSUER_URL)}, ${sqlQuote(`${ISSUER_URL}/authorize`)}, ${sqlQuote(`${ISSUER_URL}/token`)}, ${sqlQuote(`${ISSUER_URL}/jwks`)}, ${sqlQuote(LOGOUT_URL)}, 'awap-e2e-client', 'IDP_CLIENT_SECRET'`,
   );
   insertProvider(
     `${common}, protocol, display_name, saml_sso_url, saml_entity_id, saml_certificate_pem`,

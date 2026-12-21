@@ -205,12 +205,14 @@ services:
     profiles: ["full"]
     environment:
       STUB_IDP_PORT: "9095"
+      STUB_IDP_HTTPS_PORT: "9096"
       STUB_IDP_PUBLIC_URL: http://stub-idp:9095
       IDP_CLIENT_ID: awap-e2e-client
       IDP_CLIENT_SECRET: ${IDP_CLIENT_SECRET:-e2e-idp-client-secret}
       SSO_SP_ENTITY_ID: ${SSO_SP_ENTITY_ID:-awap-platform}
     ports:
       - "9095:9095"
+      - "9096:9096"
     healthcheck:
       test:
         [

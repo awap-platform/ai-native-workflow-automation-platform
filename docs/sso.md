@@ -156,9 +156,12 @@ account required:
   self-signed certificate with `openssl` at startup; no key material is committed. Unauthenticated
   `/control/reset`, `/control/claims` and `/control/flags` endpoints let the spec configure claims
   and negative cases (`tokenStatus: 503`, expired assertion, invalid signature, replayed id).
-- `stub-idp` is published on the host and aliased on the backend container through Compose
-  `extra_hosts: stub-idp:host-gateway`; the spec launches Chromium with
+- `stub-idp` is published on the host (http on 9095) and aliased on the backend container through
+  Compose `extra_hosts: stub-idp:host-gateway`; the spec launches Chromium with
   `--host-resolver-rules=MAP stub-idp 127.0.0.1`, so browser and backend share one issuer URL.
+  The browser-facing end-session page is also served over TLS on port 9096 with the startup
+  certificate (the spec runs with `ignoreHTTPSErrors`), because the frontend follows a federated
+  logout only to an absolute https URL and otherwise lands on `/`.
 - The spec provisions OIDC, SAML and disabled providers for the seeded tenant. Because the admin
   API requires https endpoints and the stub speaks http on the Compose network, the rows are
   inserted directly into the Compose PostgreSQL with `docker compose exec postgres psql` (the same

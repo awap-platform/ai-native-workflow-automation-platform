@@ -10,12 +10,14 @@ import { execFileSync } from "node:child_process";
 import { createHash, createPrivateKey, createPublicKey, randomBytes, sign } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { inflateRawSync } from "node:zlib";
 
 const PORT = Number(process.env.STUB_IDP_PORT ?? 9095);
+const HTTPS_PORT = Number(process.env.STUB_IDP_HTTPS_PORT ?? 9096);
 const PUBLIC_URL = (process.env.STUB_IDP_PUBLIC_URL ?? "http://stub-idp:9095").replace(/\/+$/, "");
 const CLIENT_ID = process.env.IDP_CLIENT_ID ?? "awap-e2e-client";
 const CLIENT_SECRET = process.env.IDP_CLIENT_SECRET ?? "e2e-idp-client-secret";
@@ -71,7 +73,14 @@ function ensureKeyMaterial() {
   const privateKey = createPrivateKey(privateKeyPem);
   const publicKey = createPublicKey(privateKey);
   const publicJwk = publicKey.export({ format: "jwk" });
-  return { privateKey, certificatePem, certificateBase64, publicJwk, kid: "stub-idp-1" };
+  return {
+    privateKey,
+    privateKeyPem,
+    certificatePem,
+    certificateBase64,
+    publicJwk,
+    kid: "stub-idp-1",
+  };
 }
 
 const keys = ensureKeyMaterial();
@@ -416,7 +425,7 @@ async function handleControl(path, request, res) {
   send(res, 200, "application/json", JSON.stringify({ ok: true }));
 }
 
-const server = createServer(async (request, res) => {
+const handler = async (request, res) => {
   try {
     const url = new URL(request.url ?? "/", `http://localhost:${PORT}`);
     const path = url.pathname;
@@ -462,10 +471,19 @@ const server = createServer(async (request, res) => {
     log(`request failed: ${error instanceof Error ? error.stack : String(error)}`);
     send(res, 500, "application/json", JSON.stringify({ error: "stub_failure" }));
   }
-});
+};
+
+const server = createServer(handler);
+// The frontend follows a federated logout only to an https end-session URL, so the browser-facing
+// logout page is also served over TLS with the startup certificate (ignoreHTTPSErrors in the spec).
+const secureServer = createHttpsServer(
+  { key: keys.privateKeyPem, cert: keys.certificatePem },
+  handler,
+);
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   server.listen(PORT, () => log(`listening on ${PORT} as ${PUBLIC_URL}`));
+  secureServer.listen(HTTPS_PORT, () => log(`listening on https ${HTTPS_PORT} for logout`));
 }
 
-export { OIDC_ISSUER, SAML_ENTITY_ID, buildSamlResponseXml, jwks, signJwt };
+export { HTTPS_PORT, OIDC_ISSUER, SAML_ENTITY_ID, buildSamlResponseXml, handler, jwks, signJwt };
