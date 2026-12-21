@@ -22,7 +22,9 @@ class NotificationEventMatrixTest {
     assertThat(matrix.templateKeyFor("WORKFLOW_PAUSED")).isEqualTo("workflow-paused");
     assertThat(matrix.templateKeyFor("WORKFLOW_RESUMED")).isEqualTo("workflow-resumed");
     assertThat(matrix.templateKeyFor("TASK_REMINDER")).isEqualTo("task-reminder");
-    assertThat(matrix.mappedEventTypes()).hasSize(11);
+    assertThat(matrix.templateKeyFor("SLA_WARNING")).isEqualTo("sla-warning");
+    assertThat(matrix.templateKeyFor("SLA_BREACH")).isEqualTo("sla-breach");
+    assertThat(matrix.mappedEventTypes()).hasSize(13);
   }
 
   @Test

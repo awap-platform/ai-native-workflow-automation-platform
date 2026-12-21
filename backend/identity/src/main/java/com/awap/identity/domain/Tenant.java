@@ -65,6 +65,11 @@ public class Tenant {
 
   protected Tenant() {}
 
+  /** The user that created the tenant; used as the SLA notification owner fallback. */
+  public UUID getCreatedBy() {
+    return createdBy;
+  }
+
   public Tenant(
       String slug,
       String name,

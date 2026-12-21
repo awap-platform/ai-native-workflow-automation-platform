@@ -1654,6 +1654,16 @@ notification request then takes the standard outbox, dedupe, retry and DLQ pipel
   request through the DLQ replay path rather than deleting the `task_reminder_sends` row; deleting
   the marker only makes sense when the task is still open and the reminder was never accepted by
   the outbox (verify the outbox row is absent first).
+- **Customer SLA notifications (issue 628)**: `SLA_WARNING` and `SLA_BREACH` requests are emitted
+  by `SlaNotificationProducer` for the contacts in `sla_contact_policies` (tenant admins by
+  default, then the tenant owner). Metrics: `awap.sla.notifications{eventType,result}` for scheduled
+  requests, `awap.sla.notification.skipped{eventType,reason}` for `suppressed` or `no_recipient`,
+  and `awap.sla.notifications.fallback{reason=owner}` when the admin list is empty. Dedupe markers
+  live in `sla_notification_dedupes` (`SLA_WARNING:<deadlineId>` / `SLA_BREACH:<deadlineId>`);
+  audit rows use entity type `SLA_NOTIFICATION` with actions `SLA_NOTIFICATION_SCHEDULED` and
+  `SLA_NOTIFICATION_SKIPPED` (the skip reason is in the new value). Delivery failures follow the
+  standard notification retry and DLQ replay path, and a suppressed recipient stays skipped until
+  removed from `notification_suppressions`.
 
 ## O15 — On-call, incident response and DR
 

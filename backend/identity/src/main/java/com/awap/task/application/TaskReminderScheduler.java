@@ -1,6 +1,7 @@
 package com.awap.task.application;
 
 import com.awap.engine.application.OutboxEventPublisher;
+import com.awap.engine.application.SlaNotificationEvent;
 import com.awap.engine.domain.WorkflowState;
 import com.awap.engine.infrastructure.WorkflowInstanceRepository;
 import com.awap.task.domain.Task;
@@ -18,6 +19,7 @@ import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,6 +51,7 @@ public class TaskReminderScheduler {
   private final OutboxEventPublisher outboxEventPublisher;
   private final WorkflowInstanceRepository workflowInstanceRepository;
   private final MeterRegistry meterRegistry;
+  private final ApplicationEventPublisher applicationEventPublisher;
   private final Clock clock;
 
   @Autowired
@@ -57,13 +60,15 @@ public class TaskReminderScheduler {
       TaskReminderMarkerStore markerStore,
       OutboxEventPublisher outboxEventPublisher,
       WorkflowInstanceRepository workflowInstanceRepository,
-      MeterRegistry meterRegistry) {
+      MeterRegistry meterRegistry,
+      ApplicationEventPublisher applicationEventPublisher) {
     this(
         taskRepository,
         markerStore,
         outboxEventPublisher,
         workflowInstanceRepository,
         meterRegistry,
+        applicationEventPublisher,
         Clock.systemUTC());
   }
 
@@ -73,12 +78,14 @@ public class TaskReminderScheduler {
       OutboxEventPublisher outboxEventPublisher,
       WorkflowInstanceRepository workflowInstanceRepository,
       MeterRegistry meterRegistry,
+      ApplicationEventPublisher applicationEventPublisher,
       Clock clock) {
     this.taskRepository = taskRepository;
     this.markerStore = markerStore;
     this.outboxEventPublisher = outboxEventPublisher;
     this.workflowInstanceRepository = workflowInstanceRepository;
     this.meterRegistry = meterRegistry;
+    this.applicationEventPublisher = applicationEventPublisher;
     this.clock = clock;
   }
 
@@ -121,10 +128,34 @@ public class TaskReminderScheduler {
       return;
     }
     publishReminder(task, offset);
+    publishCustomerWarning(task, offset);
     Set<Integer> sentAfter = new HashSet<>(sent);
     sentAfter.add(offset);
     task.rescheduleReminder(TaskSla.nextReminderInstant(task.getEscalateAt(), offsets, sentAfter));
     counter(SENT_METRIC, sourceTag(task)).increment();
+  }
+
+  /**
+   * Emits the customer SLA warning trigger (issue 628). The notification producer deduplicates it
+   * per deadline and event type, so several reminder offsets still produce one warning.
+   */
+  private void publishCustomerWarning(Task task, int offsetMinutes) {
+    Instant deadline = task.getEscalateAt();
+    String source = task.getSlaSource() == null ? "UNKNOWN" : task.getSlaSource().name();
+    applicationEventPublisher.publishEvent(
+        new SlaNotificationEvent(
+            task.getTenantId(),
+            SlaNotificationEvent.WARNING,
+            "TASK",
+            task.getId(),
+            task.getId(),
+            task.getWorkflowInstanceId(),
+            source,
+            null,
+            deadline,
+            task.getTitle(),
+            "TASK:" + task.getId() + ":" + deadline.toEpochMilli(),
+            offsetMinutes * 60L));
   }
 
   private void publishReminder(Task task, int offsetMinutes) {

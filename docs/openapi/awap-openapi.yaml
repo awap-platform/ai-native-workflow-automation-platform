@@ -6591,6 +6591,66 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
 
+  /api/v1/admin/sla-contact-policy:
+    get:
+      operationId: getSlaContactPolicy
+      summary: Read the tenant SLA contact policy
+      description: >-
+        Returns the tenant-scoped SLA notification contact policy (configured recipient user ids
+        and optional channel preference). Requires USER_MANAGE and a tenant or system admin role.
+      tags: [Admin]
+      responses:
+        "200":
+          description: Current policy, or the empty default when none is stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SlaContactPolicyResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The caller lacks USER_MANAGE or a tenant admin role.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+    put:
+      operationId: updateSlaContactPolicy
+      summary: Replace the tenant SLA contact policy
+      description: >-
+        Stores the configured recipient user ids and optional channel preference for SLA warning
+        and breach notifications. An empty recipient list falls back to tenant admins at
+        notification time. Unknown or deleted users are rejected with 400; a tenant admin cannot
+        target another tenant (403).
+      tags: [Admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SlaContactPolicyRequest"
+      responses:
+        "200":
+          description: Stored policy.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SlaContactPolicyResponse"
+        "400":
+          description: Unknown or deleted user, or an unsupported channel.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Non-admin caller or a foreign tenant id.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -6793,6 +6853,43 @@ components:
             $ref: "#/components/schemas/ProblemDetails"
 
   schemas:
+    SlaContactPolicyRequest:
+      type: object
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Target tenant; defaults to the caller tenant and must match unless SYSTEM_ADMIN.
+        recipientUserIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Configured contact user ids; empty falls back to tenant admins.
+        channel:
+          type: string
+          nullable: true
+          description: Optional channel preference (EMAIL, SMS, PUSH, WEB, ...); null uses the default.
+    SlaContactPolicyResponse:
+      type: object
+      required: [tenantId, recipientUserIds]
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        recipientUserIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        channel:
+          type: string
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
     SlaBreachReport:
       type: object
       required: [from, to, total, rows]

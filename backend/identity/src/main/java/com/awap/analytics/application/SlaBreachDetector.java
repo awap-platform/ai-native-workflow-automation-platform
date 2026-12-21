@@ -3,6 +3,7 @@ package com.awap.analytics.application;
 import com.awap.analytics.domain.SlaBreachRecord;
 import com.awap.analytics.infrastructure.SlaBreachRepository;
 import com.awap.engine.application.OutboxEventPublisher;
+import com.awap.engine.application.SlaNotificationEvent;
 import com.awap.engine.domain.WorkflowInstance;
 import com.awap.engine.domain.WorkflowState;
 import com.awap.engine.infrastructure.WorkflowInstanceRepository;
@@ -21,6 +22,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,6 +45,7 @@ public class SlaBreachDetector {
   static final String PROCESS_SOURCE = "PROCESS";
 
   static final int BATCH_SIZE = 50;
+  static final long MAX_PROCESS_WARNING_SECONDS = 604_800L;
 
   private static final Set<String> KNOWN_SOURCES =
       Set.of("TASK", "APPROVAL", "MANUAL", PROCESS_SOURCE);
@@ -58,6 +61,7 @@ public class SlaBreachDetector {
   private final SlaBreachRepository breachRepository;
   private final OutboxEventPublisher outboxEventPublisher;
   private final MeterRegistry meterRegistry;
+  private final ApplicationEventPublisher applicationEventPublisher;
   private final Clock clock;
 
   @Autowired
@@ -66,13 +70,15 @@ public class SlaBreachDetector {
       WorkflowInstanceRepository workflowInstanceRepository,
       SlaBreachRepository breachRepository,
       OutboxEventPublisher outboxEventPublisher,
-      MeterRegistry meterRegistry) {
+      MeterRegistry meterRegistry,
+      ApplicationEventPublisher applicationEventPublisher) {
     this(
         taskRepository,
         workflowInstanceRepository,
         breachRepository,
         outboxEventPublisher,
         meterRegistry,
+        applicationEventPublisher,
         Clock.systemUTC());
   }
 
@@ -82,12 +88,14 @@ public class SlaBreachDetector {
       SlaBreachRepository breachRepository,
       OutboxEventPublisher outboxEventPublisher,
       MeterRegistry meterRegistry,
+      ApplicationEventPublisher applicationEventPublisher,
       Clock clock) {
     this.taskRepository = taskRepository;
     this.workflowInstanceRepository = workflowInstanceRepository;
     this.breachRepository = breachRepository;
     this.outboxEventPublisher = outboxEventPublisher;
     this.meterRegistry = meterRegistry;
+    this.applicationEventPublisher = applicationEventPublisher;
     this.clock = clock;
   }
 
@@ -117,6 +125,46 @@ public class SlaBreachDetector {
         throw ex;
       }
     }
+    List<WorkflowInstance> warnable =
+        workflowInstanceRepository.claimWarningInstances(
+            now, now.plusSeconds(MAX_PROCESS_WARNING_SECONDS), OPEN_INSTANCE_STATES, BATCH_SIZE);
+    for (WorkflowInstance instance : warnable) {
+      processWarning(instance, now);
+    }
+  }
+
+  /** Emits one SLA warning trigger per process deadline when a configured warning offset is due. */
+  private void processWarning(WorkflowInstance instance, Instant now) {
+    if (instance.getState() == WorkflowState.PAUSED || isTerminal(instance.getState())) {
+      return;
+    }
+    Instant deadline = instance.getSlaDeadlineAt();
+    if (deadline == null || !deadline.isAfter(now)) {
+      return;
+    }
+    long dueOffset = -1L;
+    for (Long offset : instance.getSlaWarningOffsetsSeconds()) {
+      if (offset != null && offset > 0 && !deadline.minusSeconds(offset).isAfter(now)) {
+        dueOffset = Math.max(dueOffset, offset);
+      }
+    }
+    if (dueOffset < 0) {
+      return;
+    }
+    applicationEventPublisher.publishEvent(
+        new SlaNotificationEvent(
+            instance.getTenantId(),
+            SlaNotificationEvent.WARNING,
+            "PROCESS",
+            instance.getId(),
+            null,
+            instance.getId(),
+            PROCESS_SOURCE,
+            null,
+            deadline,
+            "Workflow " + instance.getWorkflowDefinitionId(),
+            "PROCESS:" + instance.getId() + ":" + deadline.toEpochMilli(),
+            dueOffset));
   }
 
   private void processTask(Task task, Instant now) {
@@ -151,7 +199,8 @@ public class SlaBreachDetector {
             deadline,
             now,
             overdueMs);
-    recordAndPublish(breach, "TASK", task.getId(), task.getWorkflowInstanceId(), task.getId());
+    recordAndPublish(
+        breach, "TASK", task.getId(), task.getWorkflowInstanceId(), task.getId(), task.getTitle());
   }
 
   private void processInstance(WorkflowInstance instance, Instant now) {
@@ -178,7 +227,13 @@ public class SlaBreachDetector {
             deadline,
             now,
             overdueMs);
-    recordAndPublish(breach, "WORKFLOW", instance.getId(), instance.getId(), null);
+    recordAndPublish(
+        breach,
+        "WORKFLOW",
+        instance.getId(),
+        instance.getId(),
+        null,
+        "Workflow " + instance.getWorkflowDefinitionId());
   }
 
   private void recordAndPublish(
@@ -186,7 +241,8 @@ public class SlaBreachDetector {
       String aggregateType,
       UUID aggregateId,
       UUID workflowInstanceId,
-      UUID taskId) {
+      UUID taskId,
+      String title) {
     if (!breachRepository.record(breach)) {
       // Same deadline already recorded: no second row, event or metric.
       return;
@@ -205,6 +261,20 @@ public class SlaBreachDetector {
     outboxEventPublisher.publish(
         breach.tenantId(), aggregateType, aggregateId, "ANALYTICS_EVENT", payload);
     incrementBreachMetric(breach.tenantId(), breach.source(), breach.severity());
+    applicationEventPublisher.publishEvent(
+        new SlaNotificationEvent(
+            breach.tenantId(),
+            SlaNotificationEvent.BREACH,
+            breach.scope(),
+            breach.subjectId(),
+            taskId,
+            workflowInstanceId,
+            breach.source(),
+            breach.severity(),
+            breach.deadlineAt(),
+            title,
+            breach.breachKey(),
+            null));
   }
 
   /** Increments the breach counter with bounded source and severity tags. */

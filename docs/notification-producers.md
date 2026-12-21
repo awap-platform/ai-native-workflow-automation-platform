@@ -13,6 +13,8 @@ the notification service is fed by production traffic instead of only by manual/
 | `TASK_COMPLETED` | `task-completed` | transactional |
 | `TASK_ESCALATED` | `task-escalated` | periodic (time-boxed) |
 | `TASK_REMINDER` | `task-reminder` | durable per-(task, offset) marker |
+| `SLA_WARNING` | `sla-warning` | durable per-deadline marker (`SLA_WARNING:<deadlineId>`) |
+| `SLA_BREACH` | `sla-breach` | durable per-deadline marker (`SLA_BREACH:<deadlineId>`) |
 | `WORKFLOW_STARTED` | `workflow-started` | transactional |
 | `WORKFLOW_COMPLETED` | `workflow-completed` | transactional |
 | `WORKFLOW_FAILED` | `workflow-failed` | transactional |
@@ -84,3 +86,36 @@ transitions, and partial failures are reported rather than rolled back. See
 2. Publish the lifecycle fact from the owning service (outbox + in-process).
 3. Extend `NotificationEventProducerTest` and the matrix test; the fallback counter makes a missed
    mapping visible in production.
+
+## Customer SLA notifications (issue 628)
+
+`SlaNotificationProducer` turns the `SLA_WARNING` trigger (emitted by the task reminder detector
+and the process warning pass of `SlaBreachDetector`) and the `SLA_BREACH` trigger (emitted by
+`SlaBreachDetector` per missed deadline) into customer notifications.
+
+- **Recipients**: the tenant-scoped `sla_contact_policies` row (migration V76) holds configured
+  recipient user ids and an optional channel preference. Empty or absent configuration falls back
+  to the tenant's `TENANT_ADMIN` users; when none exist the tenant owner (`tenants.created_by`) is
+  used and `awap.sla.notifications.fallback{reason=owner}` increments. No recipient at all records
+  `awap.sla.notification.skipped{reason=no_recipient}` and an audit skip row. Configured contacts
+  are validated against the owning tenant on save (`SlaContactPolicyService`); the admin API is
+  `GET/PUT /api/v1/admin/sla-contact-policy` (requires `USER_MANAGE` and a tenant or system admin
+  role, a tenant admin cannot target another tenant).
+- **Deduplication**: `sla_notification_dedupes` carries the unique `(tenant_id, dedupe_key)` marker
+  where `dedupe_key` is `SLA_WARNING:<deadlineId>` or `SLA_BREACH:<deadlineId>` and `deadlineId` is
+  `<TASK|PROCESS>:<subjectId>:<deadlineEpochMillis>`. A replayed or concurrent trigger claims
+  nothing, so each deadline produces at most one warning and one breach per recipient; the same
+  key is passed as the notification business key so the delivery dedupe window agrees.
+- **State checks**: terminal tasks, paused workflows and paused/terminal process instances emit
+  nothing. Suppressed recipients are skipped before any provider call with
+  `awap.sla.notification.skipped{reason=suppressed}` and an audit reason.
+- **Templates**: `sla-warning` and `sla-breach` are seeded for existing tenants in V76 and have
+  built-in en/tr fallbacks in `NotificationTemplateRenderer`. Both locales keep the placeholder
+  set `{{title}}`, `{{deadlineAt}}`, `{{link}}`; variables carry only the task or process reference,
+  the title string, the deadline instant and a relative link, never an email address or token.
+- **Pipeline and audit**: each scheduled notification writes one `NOTIFICATION_REQUESTED` outbox
+  row and one `SLA_NOTIFICATION_SCHEDULED` audit row (`OrganizationAuditEvent`, entity type
+  `SLA_NOTIFICATION`); skipped recipients record `SLA_NOTIFICATION_SKIPPED` with the reason.
+  Delivery uses the existing notification retry and DLQ pipeline: a retryable channel failure
+  schedules the next attempt, a permanent failure marks the delivery failed and emits
+  `NOTIFICATION_DLQ`. Scheduled notifications increment `awap.sla.notifications{eventType}`.

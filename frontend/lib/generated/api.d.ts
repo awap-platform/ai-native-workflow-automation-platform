@@ -3016,10 +3016,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/sla-contact-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the tenant SLA contact policy
+         * @description Returns the tenant-scoped SLA notification contact policy (configured recipient user ids and optional channel preference). Requires USER_MANAGE and a tenant or system admin role.
+         */
+        get: operations["getSlaContactPolicy"];
+        /**
+         * Replace the tenant SLA contact policy
+         * @description Stores the configured recipient user ids and optional channel preference for SLA warning and breach notifications. An empty recipient list falls back to tenant admins at notification time. Unknown or deleted users are rejected with 400; a tenant admin cannot target another tenant (403).
+         */
+        put: operations["updateSlaContactPolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        SlaContactPolicyRequest: {
+            /**
+             * Format: uuid
+             * @description Target tenant; defaults to the caller tenant and must match unless SYSTEM_ADMIN.
+             */
+            tenantId?: string | null;
+            /** @description Configured contact user ids; empty falls back to tenant admins. */
+            recipientUserIds?: string[];
+            /** @description Optional channel preference (EMAIL, SMS, PUSH, WEB, ...); null uses the default. */
+            channel?: string | null;
+        };
+        SlaContactPolicyResponse: {
+            /** Format: uuid */
+            tenantId: string;
+            recipientUserIds: string[];
+            channel?: string | null;
+            /** Format: date-time */
+            updatedAt?: string | null;
+        };
         SlaBreachReport: {
             /** Format: date-time */
             from: string;
@@ -9925,6 +9968,79 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             /** @description The caller lacks INSTANCE_READ. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getSlaContactPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current policy, or the empty default when none is stored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlaContactPolicyResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The caller lacks USER_MANAGE or a tenant admin role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    updateSlaContactPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SlaContactPolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description Stored policy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlaContactPolicyResponse"];
+                };
+            };
+            /** @description Unknown or deleted user, or an unsupported channel. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Non-admin caller or a foreign tenant id. */
             403: {
                 headers: {
                     [name: string]: unknown;
