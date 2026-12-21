@@ -56,8 +56,13 @@ public class SsoLoginService {
         .orElse(List.of());
   }
 
-  /** Starts the protocol-specific sign-in redirect for a tenant provider. */
-  @Transactional(readOnly = true)
+  /**
+   * Starts the protocol-specific sign-in redirect for a tenant provider. The transaction is
+   * writable: the protocol start persists the one-time state row that the callback consumes, and a
+   * read-only outer transaction would suppress that insert (live OIDC/SAML sign-in failed with
+   * AWAP-IDN-0021).
+   */
+  @Transactional
   public String start(String tenantSlug, UUID providerId) {
     Tenant tenant =
         tenantRepository
