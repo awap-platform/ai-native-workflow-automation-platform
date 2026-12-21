@@ -95,18 +95,18 @@ class TaskServiceSlaTest {
   @Test
   void createApprovalForNodeKeepsTheApprovalSlaPrecedenceAndTarget() {
     Instant approvalDeadline = Instant.parse("2026-06-01T09:00:00Z");
-    TaskResponse response =
-        service.createApprovalForNode(
-            tenantId,
-            new ApprovalTaskRequest(
-                "Approve",
-                null,
-                UUID.randomUUID(),
-                null,
-                null,
-                List.of("role:TENANT_ADMIN"),
-                approvalDeadline,
-                60));
+    ApprovalTaskRequest request =
+        new ApprovalTaskRequest(
+            "Approve",
+            null,
+            UUID.randomUUID(),
+            null,
+            null,
+            List.of("role:TENANT_ADMIN"),
+            approvalDeadline,
+            60);
+    assertThat(request.source()).isEqualTo(TaskSlaSource.APPROVAL);
+    TaskResponse response = service.createApprovalForNode(tenantId, request);
 
     Task saved = captureSaved();
     assertThat(saved.getEscalateAt()).isEqualTo(approvalDeadline);
