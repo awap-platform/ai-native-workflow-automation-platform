@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { E2E_API_URL } from "./identities";
 import {
   DISABLED_PROVIDER,
+  LOGOUT_URL,
   OIDC_PROVIDER,
   SAML_PROVIDER,
   hasSessionCookie,
@@ -47,6 +48,10 @@ function tenantKey(): string {
   return fixture.tenantId.slice(0, 8);
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 test("OIDC login maps an IdP role claim to MANAGER and signs out to the IdP end-session URL", async ({
   page,
 }) => {
@@ -64,7 +69,7 @@ test("OIDC login maps an IdP role claim to MANAGER and signs out to the IdP end-
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
 
   await page.getByRole("button", { name: "Log out" }).click();
-  await expect(page).toHaveURL(/localhost:9096\/oidc\/logout\?/);
+  await expect(page).toHaveURL(new RegExp(`${escapeRegExp(LOGOUT_URL)}\\?`));
   await expect(
     page.getByRole("heading", { name: "Signed out at the stub identity provider" }),
   ).toBeVisible();

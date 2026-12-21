@@ -17,9 +17,11 @@ const COMPOSE_FILE = process.env.E2E_COMPOSE_FILE ?? "../infra/docker-compose.ym
 export const OIDC_PROVIDER = "E2E OIDC";
 export const SAML_PROVIDER = "E2E SAML";
 export const DISABLED_PROVIDER = "E2E Disabled";
-export const ISSUER_URL = "http://stub-idp:9095/oidc";
-const LOGOUT_URL = "https://localhost:9096/oidc/logout";
-export const SAML_ENTITY = "http://stub-idp:9095/saml";
+// Both the browser (via --host-resolver-rules) and the backend (via Compose extra_hosts) reach
+// `stub-idp`; the overrides let a local run point at the host-published stub instead.
+export const ISSUER_URL = process.env.STUB_IDP_ISSUER_URL ?? "http://stub-idp:9095/oidc";
+export const LOGOUT_URL = process.env.STUB_LOGOUT_URL ?? "https://localhost:9096/oidc/logout";
+export const SAML_ENTITY = process.env.STUB_IDP_SAML_ENTITY ?? "http://stub-idp:9095/saml";
 
 export interface SsoFixture {
   plan: SeedPlan;
