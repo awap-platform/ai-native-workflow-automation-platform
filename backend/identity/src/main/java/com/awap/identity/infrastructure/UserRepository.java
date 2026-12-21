@@ -25,6 +25,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
   Optional<User> findFirstByTenantIdAndRole(UUID tenantId, Role role);
 
+  List<User> findByTenantIdAndRoleAndDeletedFalseOrderByCreatedAtAsc(UUID tenantId, Role role);
+
   /**
    * Tenant-scoped user resolution for the Copilot assign/notify actions (issue #297). The query is
    * deliberately tenant-scoped and never returns a user from another tenant. Callers must treat a

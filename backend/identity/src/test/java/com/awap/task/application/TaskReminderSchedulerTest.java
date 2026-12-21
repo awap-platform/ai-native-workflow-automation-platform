@@ -32,6 +32,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 
 /** Scheduler branches for durable task SLA reminders (issue 626). */
 class TaskReminderSchedulerTest {
@@ -45,6 +46,7 @@ class TaskReminderSchedulerTest {
   private final WorkflowInstanceRepository workflowInstances =
       mock(WorkflowInstanceRepository.class);
   private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+  private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
   private final UUID tenantId = UUID.randomUUID();
 
   private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
@@ -55,7 +57,7 @@ class TaskReminderSchedulerTest {
 
   private TaskReminderScheduler scheduler(Clock source) {
     return new TaskReminderScheduler(
-        taskRepository, markerStore, outbox, workflowInstances, registry, source);
+        taskRepository, markerStore, outbox, workflowInstances, registry, events, source);
   }
 
   private Task task() {
@@ -302,7 +304,8 @@ class TaskReminderSchedulerTest {
     when(taskRepository.claimDueReminders(any(Instant.class), any(), anyInt()))
         .thenReturn(List.of());
     TaskReminderScheduler spring =
-        new TaskReminderScheduler(taskRepository, markerStore, outbox, workflowInstances, registry);
+        new TaskReminderScheduler(
+            taskRepository, markerStore, outbox, workflowInstances, registry, events);
 
     spring.sendDueReminders();
 
@@ -329,5 +332,27 @@ class TaskReminderSchedulerTest {
         .isNotNull();
     assertThat(com.awap.task.domain.TaskSla.validateReminderOffsets(60, java.util.List.of(5, 5)))
         .isNotNull();
+  }
+
+  @Test
+  void emitsTheCustomerSlaWarningTriggerWithTheDeadlineId() {
+    Task task = task();
+    claimReturns(task);
+    when(markerStore.sentOffsets(task.getId())).thenReturn(Set.of());
+    when(markerStore.markSent(tenantId, task.getId(), 15, NOW)).thenReturn(true);
+
+    scheduler().sendDueReminders();
+
+    ArgumentCaptor<Object> published = ArgumentCaptor.forClass(Object.class);
+    verify(events).publishEvent(published.capture());
+    com.awap.engine.application.SlaNotificationEvent event =
+        (com.awap.engine.application.SlaNotificationEvent) published.getValue();
+    assertThat(event.eventType()).isEqualTo("SLA_WARNING");
+    assertThat(event.scope()).isEqualTo("TASK");
+    assertThat(event.taskId()).isEqualTo(task.getId());
+    assertThat(event.deadlineId())
+        .isEqualTo("TASK:" + task.getId() + ":" + task.getEscalateAt().toEpochMilli());
+    assertThat(event.offsetSeconds()).isEqualTo(15L * 60L);
+    assertThat(event.title()).isEqualTo("Review invoice");
   }
 }

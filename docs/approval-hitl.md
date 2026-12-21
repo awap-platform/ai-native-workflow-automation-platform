@@ -146,3 +146,14 @@ A task with an SLA can also carry reminder offsets so assignees are reminded bef
 - **Migration**: V74 adds the two `tasks` columns, the partial index
   `idx_tasks_reminder_due`, the `task_reminder_sends` table with RLS and seeds the `task-reminder`
   template for existing tenants (`NotificationTemplateRenderer` keeps the code fallback).
+
+## Customer SLA notifications (issue 628)
+
+Task SLA reminder offsets and process SLA warning offsets also trigger customer-facing
+`SLA_WARNING` notifications, and every recorded breach triggers one `SLA_BREACH` notification per
+recipient. The tenant admin endpoint `GET/PUT /api/v1/admin/sla-contact-policy` configures recipient
+user ids and an optional channel; empty configuration notifies the tenant admins and falls back to
+the tenant owner when none exist. One durable per-deadline marker per event type prevents duplicate
+warnings or breaches, suppressed recipients are skipped with an audit reason, and every scheduled or
+skipped notification leaves an audit record. See `docs/notification-producers.md` for the matrix
+and metrics.

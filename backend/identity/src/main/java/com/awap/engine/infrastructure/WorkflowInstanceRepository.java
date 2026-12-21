@@ -81,4 +81,31 @@ public interface WorkflowInstanceRepository extends JpaRepository<WorkflowInstan
       @Param("now") Instant now,
       @Param("states") List<String> states,
       @Param("batchSize") int batchSize);
+
+  /**
+   * Claims running process instances that carry warning offsets and whose deadline falls inside the
+   * warning horizon (issue 628). The notification producer deduplicates per deadline, so a repeated
+   * claim is harmless.
+   */
+  @Query(
+      value =
+          """
+          SELECT * FROM workflow_instances
+          WHERE sla_deadline_at IS NOT NULL
+            AND sla_deadline_at > :now
+            AND sla_deadline_at <= :horizon
+            AND sla_warning_offsets IS NOT NULL
+            AND sla_warning_offsets <> ''
+            AND state IN (:states)
+            AND deleted = FALSE
+          ORDER BY sla_deadline_at
+          LIMIT :batchSize
+          FOR UPDATE SKIP LOCKED
+          """,
+      nativeQuery = true)
+  List<WorkflowInstance> claimWarningInstances(
+      @Param("now") Instant now,
+      @Param("horizon") Instant horizon,
+      @Param("states") List<String> states,
+      @Param("batchSize") int batchSize);
 }

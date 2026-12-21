@@ -80,9 +80,13 @@ class NotificationTemplateITest {
               "task-assigned/tr",
               "task-reminder/en",
               "task-reminder/tr",
+              "sla-warning/en",
+              "sla-warning/tr",
+              "sla-breach/en",
+              "sla-breach/tr",
               "welcome/en",
               "welcome/tr")
-          .hasSize(12);
+          .hasSize(16);
     }
   }
 

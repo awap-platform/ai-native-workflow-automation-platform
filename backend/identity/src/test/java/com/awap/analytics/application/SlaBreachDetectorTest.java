@@ -32,6 +32,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 
 /** Breach detection branches, event payload and bounded metric tags (issue 627). */
 class SlaBreachDetectorTest {
@@ -44,12 +45,13 @@ class SlaBreachDetectorTest {
   private final SlaBreachRepository breachRepository = mock(SlaBreachRepository.class);
   private final OutboxEventPublisher outbox = mock(OutboxEventPublisher.class);
   private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+  private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
   private final UUID tenantId = UUID.randomUUID();
   private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
 
   private SlaBreachDetector detector() {
     return new SlaBreachDetector(
-        taskRepository, workflowInstances, breachRepository, outbox, registry, clock);
+        taskRepository, workflowInstances, breachRepository, outbox, registry, events, clock);
   }
 
   @BeforeEach
@@ -57,6 +59,8 @@ class SlaBreachDetectorTest {
     when(taskRepository.claimBreachedTasks(any(Instant.class), any(), anyInt()))
         .thenReturn(List.of());
     when(workflowInstances.claimBreachedInstances(any(Instant.class), any(), anyInt()))
+        .thenReturn(List.of());
+    when(workflowInstances.claimWarningInstances(any(Instant.class), any(), any(), anyInt()))
         .thenReturn(List.of());
     when(breachRepository.record(any())).thenReturn(true);
   }
@@ -328,7 +332,7 @@ class SlaBreachDetectorTest {
   void springConstructorUsesTheSystemClockAndEmptyClaimsAreANoOp() {
     SlaBreachDetector spring =
         new SlaBreachDetector(
-            taskRepository, workflowInstances, breachRepository, outbox, registry);
+            taskRepository, workflowInstances, breachRepository, outbox, registry, events);
 
     spring.detectBreaches();
 
@@ -366,5 +370,74 @@ class SlaBreachDetectorTest {
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("broker down");
     verify(breachRepository).record(any());
+  }
+
+  @Test
+  void emitsAnSlaWarningTriggerForADueProcessWarningOffset() {
+    WorkflowInstance instance =
+        new WorkflowInstance(tenantId, UUID.randomUUID(), 1, WorkflowState.RUNNING, null, "{}");
+    instance.applyProcessSla(new ProcessSlaPolicy(600L, List.of(120L)), NOW.minusSeconds(480));
+    when(workflowInstances.claimWarningInstances(any(Instant.class), any(), any(), anyInt()))
+        .thenReturn(List.of(instance));
+
+    detector().detectBreaches();
+
+    ArgumentCaptor<Object> published = ArgumentCaptor.forClass(Object.class);
+    verify(events).publishEvent(published.capture());
+    com.awap.engine.application.SlaNotificationEvent event =
+        (com.awap.engine.application.SlaNotificationEvent) published.getValue();
+    assertThat(event.eventType()).isEqualTo("SLA_WARNING");
+    assertThat(event.scope()).isEqualTo("PROCESS");
+    assertThat(event.subjectId()).isEqualTo(instance.getId());
+    assertThat(event.deadlineId())
+        .isEqualTo(
+            "PROCESS:" + instance.getId() + ":" + instance.getSlaDeadlineAt().toEpochMilli());
+    assertThat(event.offsetSeconds()).isEqualTo(120L);
+    assertThat(event.source()).isEqualTo("PROCESS");
+  }
+
+  @Test
+  void skipsProcessWarningsWhenNotDuePausedOrWithoutOffsets() {
+    WorkflowInstance notDue =
+        new WorkflowInstance(tenantId, UUID.randomUUID(), 1, WorkflowState.RUNNING, null, "{}");
+    notDue.applyProcessSla(new ProcessSlaPolicy(600L, List.of(120L)), NOW);
+    WorkflowInstance paused =
+        new WorkflowInstance(tenantId, UUID.randomUUID(), 1, WorkflowState.PAUSED, null, "{}");
+    paused.applyProcessSla(new ProcessSlaPolicy(600L, List.of(120L)), NOW.minusSeconds(480));
+    WorkflowInstance noOffsets =
+        new WorkflowInstance(tenantId, UUID.randomUUID(), 1, WorkflowState.RUNNING, null, "{}");
+    noOffsets.applyProcessSla(new ProcessSlaPolicy(600L, List.of()), NOW.minusSeconds(480));
+    WorkflowInstance noDeadline =
+        new WorkflowInstance(tenantId, UUID.randomUUID(), 1, WorkflowState.RUNNING, null, "{}");
+    WorkflowInstance pastDeadline =
+        new WorkflowInstance(tenantId, UUID.randomUUID(), 1, WorkflowState.RUNNING, null, "{}");
+    pastDeadline.applyProcessSla(new ProcessSlaPolicy(600L, List.of(120L)), NOW.minusSeconds(700));
+    when(workflowInstances.claimWarningInstances(any(Instant.class), any(), any(), anyInt()))
+        .thenReturn(List.of(notDue, paused, noOffsets, noDeadline, pastDeadline));
+
+    detector().detectBreaches();
+
+    verify(events, never()).publishEvent(any(Object.class));
+  }
+
+  @Test
+  void emitsAnSlaBreachTriggerAlongsideTheBreachEvent() {
+    Task task = task(NOW.minusSeconds(120), null);
+    claimTasks(task);
+
+    detector().detectBreaches();
+
+    ArgumentCaptor<Object> published = ArgumentCaptor.forClass(Object.class);
+    verify(events).publishEvent(published.capture());
+    com.awap.engine.application.SlaNotificationEvent event =
+        (com.awap.engine.application.SlaNotificationEvent) published.getValue();
+    assertThat(event.eventType()).isEqualTo("SLA_BREACH");
+    assertThat(event.scope()).isEqualTo("TASK");
+    assertThat(event.taskId()).isEqualTo(task.getId());
+    assertThat(event.source()).isEqualTo("TASK");
+    assertThat(event.severity()).isEqualTo("MEDIUM");
+    assertThat(event.deadlineId())
+        .isEqualTo("TASK:" + task.getId() + ":" + task.getEscalateAt().toEpochMilli());
+    assertThat(event.title()).isEqualTo("Overdue approval");
   }
 }

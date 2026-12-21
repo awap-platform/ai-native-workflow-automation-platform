@@ -85,6 +85,22 @@ public class NotificationTemplateRenderer {
                   "Hatırlatma: {{title}} görevinin süresi {{deadlineAt}} tarihinde doluyor."
                       + " Aç: {{link}}")),
           Map.entry(
+              "sla-warning",
+              Map.of(
+                  "en",
+                  "SLA warning: {{title}} is due at {{deadlineAt}}. Open: {{link}}",
+                  "tr",
+                  "SLA uyarısı: {{title}} görevinin süresi {{deadlineAt}} tarihinde doluyor."
+                      + " Aç: {{link}}")),
+          Map.entry(
+              "sla-breach",
+              Map.of(
+                  "en",
+                  "SLA breach: {{title}} passed its deadline {{deadlineAt}}. Open: {{link}}",
+                  "tr",
+                  "SLA ihlali: {{title}} görevinin süresi {{deadlineAt}} tarihinde geçti."
+                      + " Aç: {{link}}")),
+          Map.entry(
               "approval-requested",
               Map.of(
                   "en", "Approval requested for {{title}}.",
