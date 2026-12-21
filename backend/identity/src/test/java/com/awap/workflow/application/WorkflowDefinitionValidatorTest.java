@@ -39,6 +39,45 @@ class WorkflowDefinitionValidatorTest {
   }
 
   @Test
+  void validatesTheOptionalTaskSlaMinutesOnTaskNodes() {
+    assertThat(
+            validator.validate(
+                "{\"nodes\":[{\"id\":\"t\",\"type\":\"TASK\","
+                    + "\"config\":{\"taskSlaMinutes\":30}}]}"))
+        .isNull();
+    assertThat(validator.validate("{\"nodes\":[{\"id\":\"t\",\"type\":\"TASK\",\"config\":{}}]}"))
+        .isNull();
+
+    for (String bad :
+        java.util.List.of(
+            "{\"taskSlaMinutes\":0}",
+            "{\"taskSlaMinutes\":-1}",
+            "{\"taskSlaMinutes\":10081}",
+            "{\"taskSlaMinutes\":\"30\"}",
+            "{\"taskSlaMinutes\":1.5}")) {
+      assertThatThrownBy(
+              () ->
+                  validator.validate(
+                      "{\"nodes\":[{\"id\":\"t\",\"type\":\"TASK\",\"config\":" + bad + "}]}"))
+          .isInstanceOfSatisfying(
+              AwapException.class,
+              ex -> {
+                assertThat(ex.errorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED);
+                assertThat(ex.getMessage()).contains("taskSlaMinutes");
+              });
+    }
+  }
+
+  @Test
+  void ignoresATaskSlaOnANonTaskNode() {
+    assertThat(
+            validator.validate(
+                "{\"nodes\":[{\"id\":\"s\",\"type\":\"START\","
+                    + "\"config\":{\"taskSlaMinutes\":0}}]}"))
+        .isNull();
+  }
+
+  @Test
   void rejectsUnknownNodeTypesAndBlankIds() {
     assertThatThrownBy(
             () -> validator.validate("{\"nodes\":[{\"id\":\"start\",\"type\":\"NOPE\"}]}"))

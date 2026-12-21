@@ -13,5 +13,13 @@ import java.util.UUID;
  * @param tenantId tenant that owns the task
  * @param taskId task whose escalation deadline elapsed
  * @param assigneeId configured escalation target (manager/backup), may be {@code null}
+ * @param slaSource APPROVAL, TASK or MANUAL for new records; {@code null} for legacy records that
+ *     predate issue 625 and must still escalate unchanged
  */
-public record TaskEscalationDue(UUID tenantId, UUID taskId, UUID assigneeId) {}
+public record TaskEscalationDue(UUID tenantId, UUID taskId, UUID assigneeId, String slaSource) {
+
+  /** Legacy three-field payload; the consumer accepts it without a source. */
+  public TaskEscalationDue(UUID tenantId, UUID taskId, UUID assigneeId) {
+    this(tenantId, taskId, assigneeId, null);
+  }
+}

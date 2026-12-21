@@ -29,7 +29,8 @@ class ApprovalNodeHandler implements NodeHandler {
             context.execution().getId(),
             assigneeId,
             context.configReader().readApprovers(context.node()),
-            NodeHandlerSupport.approvalDeadline(context)));
+            NodeHandlerSupport.approvalDeadline(context),
+            (int) context.configReader().readApprovalSlaMinutes(context.node())));
     NodeHandlerSupport.waitForExternal(context, "NODE_WAITING");
     return NodeExecutionResult.waiting();
   }

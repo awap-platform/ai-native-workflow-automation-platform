@@ -57,6 +57,14 @@ public class Task {
   @Column(name = "escalate_at")
   private Instant escalateAt;
 
+  /** Origin of the deadline (issue 625); null for legacy rows created before the column existed. */
+  @Enumerated(EnumType.STRING)
+  @Column(name = "sla_source")
+  private TaskSlaSource slaSource;
+
+  @Column(name = "sla_target_minutes")
+  private Integer slaTargetMinutes;
+
   /** Set by the escalation consumer once the reassignment and its notification are committed. */
   @Column(name = "escalation_applied_at")
   private Instant escalationAppliedAt;
@@ -117,6 +125,30 @@ public class Task {
       UUID assigneeId,
       TaskType taskType,
       Instant escalateAt) {
+    this(
+        tenantId,
+        workflowInstanceId,
+        nodeExecutionId,
+        title,
+        description,
+        assigneeId,
+        taskType,
+        escalateAt,
+        null,
+        null);
+  }
+
+  public Task(
+      UUID tenantId,
+      UUID workflowInstanceId,
+      UUID nodeExecutionId,
+      String title,
+      String description,
+      UUID assigneeId,
+      TaskType taskType,
+      Instant escalateAt,
+      TaskSlaSource slaSource,
+      Integer slaTargetMinutes) {
     this.id = UUID.randomUUID();
     this.tenantId = tenantId;
     this.workflowInstanceId = workflowInstanceId;
@@ -128,6 +160,8 @@ public class Task {
     this.status = assigneeId == null ? TaskStatus.OPEN : TaskStatus.ASSIGNED;
     this.escalated = false;
     this.escalateAt = escalateAt;
+    this.slaSource = slaSource;
+    this.slaTargetMinutes = slaTargetMinutes;
     this.createdAt = Instant.now();
     this.updatedAt = Instant.now();
     this.deleted = false;
@@ -205,11 +239,19 @@ public class Task {
   }
 
   public void escalate(UUID assignee, Instant deadline) {
+    escalate(assignee, deadline, TaskSlaSource.MANUAL, TaskSla.MANUAL_WINDOW_MINUTES);
+  }
+
+  /** Manual escalation restarts the window and records {@link TaskSlaSource#MANUAL}. */
+  public void escalate(
+      UUID assignee, Instant deadline, TaskSlaSource source, Integer targetMinutes) {
     if (status == TaskStatus.COMPLETED || status == TaskStatus.CANCELLED) {
       throw new IllegalStateException("Task cannot be escalated in status " + status);
     }
     this.escalated = true;
     this.escalateAt = deadline;
+    this.slaSource = source;
+    this.slaTargetMinutes = targetMinutes;
     this.assigneeId = assignee;
     this.status = TaskStatus.ASSIGNED;
     this.updatedAt = Instant.now();
@@ -314,5 +356,13 @@ public class Task {
 
   public boolean isDeleted() {
     return deleted;
+  }
+
+  public TaskSlaSource getSlaSource() {
+    return slaSource;
+  }
+
+  public Integer getSlaTargetMinutes() {
+    return slaTargetMinutes;
   }
 }

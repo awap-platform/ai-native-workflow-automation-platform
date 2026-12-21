@@ -213,6 +213,14 @@ final class NodeConfigReader {
     return Math.max(1, Math.min(configured, 10_080));
   }
 
+  /**
+   * Optional task-level SLA in minutes (issue 625). The definition validator rejects invalid values
+   * at save time; a tampered row is treated as "no task SLA" instead of failing the node.
+   */
+  Integer readTaskSlaMinutes(NodeDefinition node) {
+    return com.awap.task.domain.TaskSla.fromConfig(readConfig(node));
+  }
+
   String readContextJson(NodeDefinition node) {
     JsonNode context = readConfig(node).get("context");
     return context == null || context.isNull() ? "{}" : context.toString();

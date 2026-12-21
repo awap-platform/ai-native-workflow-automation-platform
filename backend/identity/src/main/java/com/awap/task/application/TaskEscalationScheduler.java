@@ -47,7 +47,11 @@ public class TaskEscalationScheduler {
           "TASK",
           task.getId(),
           "TASK_ESCALATION_DUE",
-          new TaskEscalationDue(task.getTenantId(), task.getId(), task.getAssigneeId()));
+          new TaskEscalationDue(
+              task.getTenantId(),
+              task.getId(),
+              task.getAssigneeId(),
+              task.getSlaSource() == null ? null : task.getSlaSource().name()));
     }
   }
 

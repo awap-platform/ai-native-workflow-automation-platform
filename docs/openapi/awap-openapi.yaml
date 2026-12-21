@@ -2245,7 +2245,10 @@ paths:
     post:
       operationId: createTask
       summary: Create a task
-      description: Creates a task, optionally linked to a workflow node execution.
+      description: >-
+        Creates a task, optionally linked to a workflow node execution and optionally carrying a
+        task-level SLA. `taskSlaMinutes` (1 to 10080) sets the deadline in UTC from creation time
+        with source `TASK`; a client cannot pass an arbitrary deadline instant.
       tags: [Tasks]
       requestBody:
         required: true
@@ -2272,6 +2275,12 @@ paths:
                   type: string
                   format: uuid
                   nullable: true
+                taskSlaMinutes:
+                  type: integer
+                  minimum: 1
+                  maximum: 10080
+                  nullable: true
+                  description: Optional task SLA target in minutes (issue 625).
       responses:
         "201":
           description: Task created.
@@ -8010,6 +8019,17 @@ components:
           type: string
           format: date-time
           nullable: true
+        slaSource:
+          type: string
+          enum: [APPROVAL, TASK, MANUAL]
+          nullable: true
+          description: >-
+            Origin of the deadline (issue 625). Null for legacy tasks created before the source was
+            recorded. APPROVAL wins when both an approval SLA and a task SLA apply.
+        slaTargetMinutes:
+          type: integer
+          nullable: true
+          description: Configured SLA target in minutes (1 to 10080); null when unknown or no SLA.
 
     FormSchemaVersionResponse:
       type: object
