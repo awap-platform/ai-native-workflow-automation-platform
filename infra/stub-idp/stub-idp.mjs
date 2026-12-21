@@ -60,6 +60,8 @@ function ensureKeyMaterial() {
         "3650",
         "-subj",
         "/CN=awap-stub-idp",
+        "-addext",
+        "subjectAltName=DNS:awap-stub-idp,DNS:localhost,IP:127.0.0.1",
       ],
       { stdio: "ignore" },
     );

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash, createPublicKey, verify } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { get as httpsGet } from "node:https";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -42,6 +42,7 @@ let child;
 let base;
 let certDir;
 let httpsUrl;
+let certificatePem;
 const verifier = "stub-test-code-verifier";
 
 before(async () => {
@@ -49,7 +50,7 @@ before(async () => {
   const httpPort = await freePort();
   const httpsPort = await freePort();
   base = `http://127.0.0.1:${httpPort}`;
-  httpsUrl = `https://127.0.0.1:${httpsPort}`;
+  httpsUrl = `https://localhost:${httpsPort}`;
   child = spawn(process.execPath, [STUB], {
     env: {
       ...process.env,
@@ -61,6 +62,7 @@ before(async () => {
     stdio: ["ignore", "pipe", "pipe"],
   });
   await waitForHealth(base);
+  certificatePem = await readFile(join(certDir, "cert.pem"));
 });
 
 after(async () => {
@@ -195,7 +197,8 @@ test("generates a signed SAML response carrying the configured claims", async ()
 
 test("serves the federated logout page over TLS", async () => {
   const body = await new Promise((resolve, reject) => {
-    const request = httpsGet(`${httpsUrl}/oidc/logout?client_id=awap-e2e-client`, { rejectUnauthorized: false }, (response) => {
+    // Trust the stub's own certificate as the CA instead of disabling TLS validation.
+    const request = httpsGet(`${httpsUrl}/oidc/logout?client_id=awap-e2e-client`, { ca: certificatePem }, (response) => {
       let text = "";
       response.setEncoding("utf8");
       response.on("data", (chunk) => (text += chunk));
