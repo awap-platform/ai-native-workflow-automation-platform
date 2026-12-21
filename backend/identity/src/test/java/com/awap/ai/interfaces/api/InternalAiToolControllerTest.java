@@ -20,10 +20,10 @@ import com.awap.engine.application.OutboxEventPublisher;
 import com.awap.engine.application.WorkflowEngineService;
 import com.awap.engine.application.WorkflowStartResult;
 import com.awap.engine.interfaces.dto.StartWorkflowRequest;
-import com.awap.engine.interfaces.dto.WorkflowInstanceResponse;
 import com.awap.identity.domain.Role;
 import com.awap.identity.domain.User;
 import com.awap.identity.infrastructure.UserRepository;
+import com.awap.support.InstanceResponses;
 import com.awap.task.application.TaskService;
 import com.awap.task.interfaces.dto.TaskAssignRequest;
 import com.awap.task.interfaces.dto.TaskRequest;
@@ -127,21 +127,8 @@ class InternalAiToolControllerTest {
     when(engine.start(eq(tenantId), any(StartWorkflowRequest.class)))
         .thenReturn(
             WorkflowStartResult.created(
-                new WorkflowInstanceResponse(
-                    instanceId,
-                    tenantId,
-                    workflowId,
-                    3,
-                    "RUNNING",
-                    "{}",
-                    "key-1",
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null)));
+                InstanceResponses.instance(
+                    instanceId, tenantId, workflowId, 3, "RUNNING", "key-1")));
 
     Map<String, Object> result =
         controller.createWorkflowInstance(
@@ -472,21 +459,8 @@ class InternalAiToolControllerTest {
     when(engine.start(eq(tenantId), any(StartWorkflowRequest.class)))
         .thenReturn(
             WorkflowStartResult.created(
-                new WorkflowInstanceResponse(
-                    instanceId,
-                    tenantId,
-                    UUID.randomUUID(),
-                    1,
-                    "RUNNING",
-                    "{}",
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null)));
+                InstanceResponses.instance(
+                    instanceId, tenantId, UUID.randomUUID(), 1, "RUNNING", null)));
     when(tasks.listMine(tenantId, userId)).thenReturn(List.of());
     when(tasks.complete(tenantId, taskId, userId, Role.TENANT_ADMIN.name())).thenReturn(task());
     when(tasks.assign(

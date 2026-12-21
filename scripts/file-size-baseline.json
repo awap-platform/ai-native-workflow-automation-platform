@@ -103,11 +103,6 @@
       "issue": "WP-11"
     },
     {
-      "path": "backend/identity/src/test/java/com/awap/ai/interfaces/api/InternalAiToolControllerTest.java",
-      "lines": 505,
-      "issue": "WP-11"
-    },
-    {
       "path": "frontend/app/(app)/analytics/page.tsx",
       "lines": 501,
       "issue": "WP-13"
