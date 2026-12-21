@@ -196,6 +196,32 @@ services:
       retries: 20
       start_period: 5s
 
+  # Issue 623: local OIDC/SAML identity provider for the browser SSO journeys. Test-only: it
+  # generates a throwaway key and certificate at startup and exposes unauthenticated /control
+  # endpoints so the stack-mode spec can configure claims and negative cases.
+  stub-idp:
+    build:
+      context: ./stub-idp
+    profiles: ["full"]
+    environment:
+      STUB_IDP_PORT: "9095"
+      STUB_IDP_PUBLIC_URL: http://stub-idp:9095
+      IDP_CLIENT_ID: awap-e2e-client
+      IDP_CLIENT_SECRET: ${IDP_CLIENT_SECRET:-e2e-idp-client-secret}
+      SSO_SP_ENTITY_ID: ${SSO_SP_ENTITY_ID:-awap-platform}
+    ports:
+      - "9095:9095"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1:9095/health >/dev/null || exit 1",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
   clamav:
     image: clamav/clamav:1.5.5
     profiles: ["full"]
@@ -457,6 +483,10 @@ services:
       otel-collector:
         condition: service_started
         required: false
+    # Issue 623: the stub IdP is published on the host and resolved by this name inside the
+    # container, so the browser and the backend share the same http://stub-idp:9095 issuer.
+    extra_hosts:
+      - "stub-idp:host-gateway"
     environment:
       SPRING_PROFILES_ACTIVE: dev
       # Issue #419: no signing key is committed. This local-only default is provided by Compose and
@@ -471,6 +501,8 @@ services:
       FLYWAY_USER: ${POSTGRES_USER:-awap}
       FLYWAY_PASSWORD: ${POSTGRES_PASSWORD:-awap}
       CORS_ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      # Issue 623: the E2E stub IdP client credential (compose-local value, never a real secret).
+      IDP_CLIENT_SECRET: ${IDP_CLIENT_SECRET:-e2e-idp-client-secret}
       SPRING_DATA_REDIS_HOST: redis
       # Containers must use the INTERNAL listener; the PLAINTEXT listener advertises
       # localhost:9092, which is unreachable from inside the backend container.
@@ -550,6 +582,10 @@ services:
     build:
       context: ..
       dockerfile: frontend/Dockerfile
+    environment:
+      # Issue 623: the Next server proxies the SSO callback/ACS paths to the backend so the
+      # backend public base URL stays the browser origin.
+      API_PROXY_TARGET: http://backend:8080
     depends_on:
       backend:
         condition: service_healthy

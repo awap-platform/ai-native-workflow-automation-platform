@@ -18,7 +18,13 @@ The suite lives in [`frontend/e2e`](../frontend/e2e) and runs in two modes:
   at the host-published port, and `FILE_SCAN_INTERVAL_MS=1000` so a scan completes within the test
   budget. `AI_NODE_ENABLED=true` lets the Copilot journey start a real AI_TASK workflow and observe
   the low-confidence HITL handover. Buckets are created by the `minio-init` provisioner (re-run in
-  the foreground before the suite), so the backend keeps `FILE_MANAGE_BUCKETS=false`. The in-network
+  the foreground before the suite), so the backend keeps `FILE_MANAGE_BUCKETS=false`. Issue 623 adds
+  the `stub-idp` service (full profile): a local OIDC/SAML identity provider on port 9095 that
+  generates a throwaway key and certificate at startup. The browser resolves `stub-idp` to the
+  published port and the backend reaches it through `extra_hosts`, so both sides share one issuer
+  URL; the frontend image proxies `/api/v1/auth/sso/*` to the backend
+  (`API_PROXY_TARGET=http://backend:8080`) so the public base URL stays the browser origin.
+  The in-network
   `fake-webhook` is the allowlisted and SSRF-trusted target for the combined scenario; its
   `/control`, `/reset` and `/requests` endpoints are published on port 9099 for assertions.
 
@@ -60,6 +66,9 @@ pnpm exec playwright test --grep @negative --list          # what the nightly jo
 | Configured SSO providers render as buttons and send the browser to the provider start URL; a failed discovery hides the buttons and keeps password login | [`sso.spec.ts`](../frontend/e2e/sso.spec.ts) — `sso discovery` | mocked |
 | A tenant administrator creates, edits, disables and deletes an SSO provider from `/admin/sso`; a non-admin session sees the forbidden state and no mutation controls | [`admin-sso.spec.ts`](../frontend/e2e/admin-sso.spec.ts) — `admin sso providers` | mocked |
 | Signing out of an SSO session reaches the configured IdP end-session URL; a password session with an empty redirect lands on `/` | [`sso-logout.spec.ts`](../frontend/e2e/sso-logout.spec.ts) — `sso logout` | mocked |
+| OIDC login maps a role claim to MANAGER and signs out to the IdP end-session URL | [`sso-live.spec.ts`](../frontend/e2e/sso-live.spec.ts) — `OIDC login maps` | stack |
+| SAML POST binding logs in with a mapped role; an unmapped OIDC claim falls back to EMPLOYEE | `sso-live.spec.ts` — `SAML POST binding`, `unmapped role claim` | stack |
+| Invalid SAML signature, replayed assertion id, expired assertion, tampered state, IdP token 503 and a disabled provider are rejected without a session | `sso-live.spec.ts` — negative journeys | stack |
 | Tenant isolation: the active tenant travels in `X-Tenant-Id` | [`tenant-isolation.spec.ts`](../frontend/e2e/tenant-isolation.spec.ts) | mocked |
 | A cross-tenant rejection renders no foreign rows | `tenant-isolation.spec.ts` | mocked |
 | No critical/serious axe violations on the shell | [`accessibility.spec.ts`](../frontend/e2e/accessibility.spec.ts) | mocked |

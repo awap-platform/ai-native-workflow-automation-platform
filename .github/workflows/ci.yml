@@ -476,24 +476,26 @@ jobs:
           done
           docker compose -f infra/docker-compose.yml logs --tail=200 backend
           exit 1
-      - name: Wait for MinIO, ClamAV, the AI layer and the fake webhook
+      - name: Wait for MinIO, ClamAV, the AI layer, the fake webhook and the stub IdP
         # Issue #209: a real scan must never run against a half-started service. ClamAV downloads
         # its signature database on first start, so allow a bounded but generous budget.
         # Issue #212: the combined scenario also needs the in-network fake webhook.
         # Issue #213: the backend health check requires the AI layer to be reachable.
+        # Issue 623: the SSO live journey needs the stub identity provider (and its generated cert).
         run: |
           for attempt in $(seq 1 120); do
             if curl -fsS http://localhost:9000/minio/health/live >/dev/null \
               && docker compose -f infra/docker-compose.yml exec -T ai-layer \
                  python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health', timeout=3)" >/dev/null 2>&1 \
               && curl -fsS http://localhost:9099/health >/dev/null \
+              && curl -fsS http://localhost:9095/health >/dev/null \
               && docker compose -f infra/docker-compose.yml exec -T clamav clamdcheck.sh >/dev/null 2>&1; then
-              echo "MinIO, ClamAV, AI layer and fake webhook ready after $attempt attempt(s)."
+              echo "MinIO, ClamAV, AI layer, fake webhook and stub IdP ready after $attempt attempt(s)."
               exit 0
             fi
             sleep 5
           done
-          docker compose -f infra/docker-compose.yml logs --tail=300 minio clamav ai-layer fake-webhook
+          docker compose -f infra/docker-compose.yml logs --tail=300 minio clamav ai-layer fake-webhook stub-idp
           exit 1
       - name: Provision MinIO buckets
         # Re-run the idempotent provisioner in the foreground: `up -d` does not fail when the

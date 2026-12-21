@@ -139,6 +139,55 @@ successful response.
 - `OidcTokenClientTest`, `OidcIdTokenVerifierTest`, `OidcSsoServiceTest`
 - `SamlAssertionValidatorTest`, `SamlSsoServiceTest`, `SsoLoginServiceTest`
 - `SsoAuthControllerTest`, `SsoProviderAdminControllerTest`, `SsoSessionIssuanceTest`
+- Frontend Jest: `LoginCard.sso.test.tsx`, `apiSso.test.ts`, `SsoProviderForm.test.tsx`,
+  `ssoProviderForm.test.ts`, `admin/__tests__/sso.test.tsx`, `logout.test.ts`
+- Mock-mode Playwright: `sso.spec.ts` (discovery, redirect, discovery failure), `admin-sso.spec.ts`
+  (create, edit, disable, delete, non-admin forbidden), `sso-logout.spec.ts` (federated sign-out)
+
+### Stack-mode browser journeys (`sso-live.spec.ts`)
+
+`frontend/e2e/sso-live.spec.ts` runs only when `E2E_LIVE_STACK=1` (the CI `End-to-End Tests`
+job). It drives a real browser against the Compose backend and a local stub IdP, with no external
+account required:
+
+- `infra/stub-idp/stub-idp.mjs` (Compose service `stub-idp`, profile `full`, port 9095) serves
+  OIDC discovery endpoints (authorization code + PKCE `S256`, RS256 ID token, JWKS) and a SAML 2.0
+  IdP (HTTP-Redirect AuthnRequest, signed HTTP-POST Response). It generates a throwaway RSA key and
+  self-signed certificate with `openssl` at startup; no key material is committed. Unauthenticated
+  `/control/reset`, `/control/claims` and `/control/flags` endpoints let the spec configure claims
+  and negative cases (`tokenStatus: 503`, expired assertion, invalid signature, replayed id).
+- `stub-idp` is published on the host and aliased on the backend container through Compose
+  `extra_hosts: stub-idp:host-gateway`; the spec launches Chromium with
+  `--host-resolver-rules=MAP stub-idp 127.0.0.1`, so browser and backend share one issuer URL.
+- The spec provisions OIDC, SAML and disabled providers for the seeded tenant. Because the admin
+  API requires https endpoints and the stub speaks http on the Compose network, the rows are
+  inserted directly into the Compose PostgreSQL with `docker compose exec postgres psql` (the same
+  channel the CI job's Compose stack uses).
+- The frontend Next server proxies `/api/v1/auth/sso/*` to the backend (`API_PROXY_TARGET`, baked as
+  `http://backend:8080` in the frontend image), so `awap.public-base-url` stays the browser origin
+  for the OIDC callback, SAML ACS and post-login redirect.
+- Covered journeys: OIDC login with a role claim mapped to `MANAGER`, SAML POST binding, unmapped
+  claim falling back to `EMPLOYEE`, federated logout reaching the IdP end-session URL, invalid
+  SAML signature (`401 AWAP-IDN-0023`), replayed assertion id (`401 AWAP-IDN-0024`), expired
+  assertion, token endpoint `503` (`502 AWAP-IDN-0025`, no session), disabled provider hidden from
+  discovery and `404` on direct start, and a tampered callback state (`400 AWAP-IDN-0021`).
+
+Commands and environment:
+
+```bash
+# from the repository root: start the full stack (the stub IdP is part of the full profile)
+docker compose -f infra/docker-compose.yml --profile full up -d --build
+# from frontend/
+E2E_LIVE_STACK=1 E2E_BASE_URL=http://localhost:3000 E2E_API_URL=http://localhost:8080 \
+  E2E_SEED_SUFFIX=local pnpm exec playwright test e2e/sso-live.spec.ts
+# mock-mode SSO specs need no backend
+pnpm exec playwright test e2e/sso.spec.ts e2e/admin-sso.spec.ts e2e/sso-logout.spec.ts
+```
+
+Required environment: `E2E_LIVE_STACK=1`, `E2E_BASE_URL`, `E2E_API_URL`, the Compose stack with
+the `full` profile (including `stub-idp`), Docker CLI access for the provider seeding step, and
+`E2E_SEED_SUFFIX` matching the global setup run (defaults to `local`). `STUB_IDP_URL` overrides the
+host-side stub URL (default `http://localhost:9095`).
 
 ## Configuration
 
