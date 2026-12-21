@@ -168,7 +168,9 @@ account required:
   channel the CI job's Compose stack uses).
 - The frontend Next server proxies `/api/v1/auth/sso/*` to the backend (`API_PROXY_TARGET`, baked as
   `http://backend:8080` in the frontend image), so `awap.public-base-url` stays the browser origin
-  for the OIDC callback, SAML ACS and post-login redirect.
+  for the OIDC callback, SAML ACS and post-login redirect. The OIDC callback and SAML ACS are
+  excluded from CORS validation because the IdP redirects or posts back from its own origin; the
+  one-time state and the assertion signature guard both endpoints.
 - Covered journeys: OIDC login with a role claim mapped to `MANAGER`, SAML POST binding, unmapped
   claim falling back to `EMPLOYEE`, federated logout reaching the IdP end-session URL, invalid
   SAML signature (`401 AWAP-IDN-0023`), replayed assertion id (`401 AWAP-IDN-0024`), expired

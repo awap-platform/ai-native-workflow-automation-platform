@@ -194,6 +194,18 @@ public class SecurityConfig {
     configuration.setAllowCredentials(true);
     UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
     source.registerCorsConfiguration("/**", configuration);
-    return source;
+    // The SAML ACS and OIDC callback are top-level browser navigations from the identity provider
+    // origin: a SAML POST binding form submits from the IdP page and OIDC redirects back from it.
+    // CORS does not govern those navigations, so the filter must not reject them as an invalid
+    // CORS request; the one-time state and the assertion signature guard both endpoints.
+    return request -> {
+      String path = request.getRequestURI();
+      if (path != null
+          && (path.endsWith("/api/v1/auth/sso/saml/acs")
+              || path.endsWith("/api/v1/auth/sso/oidc/callback"))) {
+        return null;
+      }
+      return source.getCorsConfiguration(request);
+    };
   }
 }
