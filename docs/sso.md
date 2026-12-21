@@ -50,6 +50,32 @@ returned by `ssoStartUrl`, so no token ever touches client code.
 - The backend start endpoint does not accept a `returnTo` parameter; the post-login landing
   path stays the backend configured `awap.public-base-url` home, as before.
 
+## Frontend administration
+
+Tenant administrators open `/admin/sso` (`frontend/app/(app)/admin/sso/page.tsx`, linked from the
+Admin navigation group as "Single sign-on") to list, create, edit, enable/disable and delete SSO
+providers without calling the REST API by hand. The screen is built from
+`components/admin/SsoProviderForm.tsx`, `components/admin/SsoProviderTable.tsx` and the typed
+helpers in `frontend/lib/api/ssoAdmin.ts`, which build on the generated OpenAPI types.
+
+- The route requires an admin role (`TENANT_ADMIN`, `SYSTEM_ADMIN`); any other role, or a session
+  without a role cookie, renders the forbidden state with no create, edit, toggle or delete
+  controls. The backend still enforces `USER_MANAGE` on every request.
+- The form renders protocol-specific fields: OIDC takes the issuer, authorization, token, JWKS
+  and optional end-session endpoints, client id and secret reference; SAML takes the SSO URL,
+  entity id and certificate PEM. Switching protocol clears the other protocol's fields and the
+  request body carries only the active protocol.
+- Only an uppercase environment variable name is accepted for `clientSecretRef` (for example
+  `IDP_CLIENT_SECRET`); the form never accepts or displays a raw client secret.
+- The certificate PEM is validated in the browser (envelope, base64 body length and alphabet) and
+  again by the backend, which parses the X.509 certificate.
+- Choosing a default role other than `EMPLOYEE` shows a warning that every mapped user receives
+  elevated permissions.
+- Validation failures and conflicts from RFC 7807 responses keep the form values and show the
+  server detail; the list refreshes after every mutation and a failed refresh keeps the last list
+  with an inline retry.
+- Deleting a provider requires confirmation in an `alertdialog` before the `DELETE` is sent.
+
 ## Security properties
 
 - **OIDC**: state, nonce and PKCE (`S256`) are bound to a single authorization request; state is

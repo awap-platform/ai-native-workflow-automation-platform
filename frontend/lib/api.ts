@@ -7,6 +7,7 @@ export * from "./api/types";
 export * from "./api/health";
 export * from "./api/auth";
 export * from "./api/sso";
+export * from "./api/ssoAdmin";
 export * from "./api/passwordPolicy";
 export * from "./api/tasks";
 export * from "./api/workflows";
