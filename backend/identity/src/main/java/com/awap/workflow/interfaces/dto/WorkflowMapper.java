@@ -1,5 +1,6 @@
 package com.awap.workflow.interfaces.dto;
 
+import com.awap.workflow.domain.ProcessSlaPolicy;
 import com.awap.workflow.domain.WorkflowDefinition;
 import com.awap.workflow.domain.WorkflowStatus;
 import com.awap.workflow.domain.WorkflowVersion;
@@ -12,6 +13,7 @@ import org.mapstruct.Named;
 public interface WorkflowMapper {
 
   @Mapping(target = "status", source = "status", qualifiedByName = "statusToString")
+  @Mapping(target = "processSla", ignore = true)
   WorkflowDefinitionResponse toResponse(WorkflowDefinition definition);
 
   /**
@@ -31,7 +33,10 @@ public interface WorkflowMapper {
         statusToString(version.getStatus()),
         archived,
         current,
-        version.getCreatedAt());
+        version.getCreatedAt(),
+        ProcessSlaDto.from(
+            ProcessSlaPolicy.of(
+                version.getProcessSlaTargetSeconds(), version.getProcessSlaWarningOffsets())));
   }
 
   @Named("statusToString")

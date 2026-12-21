@@ -3407,6 +3407,20 @@ export interface components {
             /** Format: uuid */
             positionId?: string | null;
         };
+        /**
+         * @description Optional process-level SLA target declared on a workflow definition (issue 624). Durations are canonical seconds; the definition may write targetMinutes or warningOffsetsMinutes instead, and validation converts them. Warning offsets are ascending seconds before the deadline.
+         * @example {
+         *       "targetSeconds": 3600,
+         *       "warningOffsetsSeconds": [
+         *         600,
+         *         1800
+         *       ]
+         *     }
+         */
+        ProcessSla: {
+            targetSeconds: number;
+            warningOffsetsSeconds?: number[];
+        };
         WorkflowDefinitionResponse: {
             /** Format: uuid */
             id?: string;
@@ -3422,6 +3436,8 @@ export interface components {
             updatedAt?: string;
             /** Format: uuid */
             createdBy?: string | null;
+            /** @description Process SLA policy of the latest version; null when none is configured. */
+            processSla?: components["schemas"]["ProcessSla"] | null;
         };
         /** @description A workflow version snapshot. `status` is the publish state (DRAFT or PUBLISHED), `archived` marks soft-deleted snapshots that cannot be selected by SUB_PROCESS, and `current` marks the version the definition currently resolves to. */
         WorkflowVersionResponse: {
@@ -3435,6 +3451,8 @@ export interface components {
             current?: boolean;
             /** Format: date-time */
             createdAt?: string;
+            /** @description Process SLA policy snapshotted on this version; null when none is configured. */
+            processSla?: components["schemas"]["ProcessSla"] | null;
         };
         /** @description Dry-run condition validation request. The expression may be blank, which means the transition is unconditional. */
         ExpressionValidationRequest: {
@@ -3531,6 +3549,20 @@ export interface components {
             updatedAt?: string;
             /** Format: uuid */
             parentInstanceId?: string | null;
+            /**
+             * Format: date-time
+             * @description Process SLA deadline snapshotted at start in UTC; null when no SLA is set.
+             */
+            slaDeadlineAt?: string | null;
+            /** @description Target duration snapshot of the process SLA. */
+            slaTargetSeconds?: number | null;
+            /** @description Warning offsets snapshot of the process SLA, ascending seconds. */
+            slaWarningOffsetsSeconds?: number[] | null;
+            /**
+             * Format: date-time
+             * @description Instant the instance was paused. While set the SLA clock is frozen; resume moves the deadline forward by the paused duration and clears this field.
+             */
+            slaPausedAt?: string | null;
         };
         ExecutionLogResponse: {
             /** Format: uuid */

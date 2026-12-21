@@ -15,11 +15,13 @@ import com.awap.usage.domain.UsageEventKeys;
 import com.awap.usage.domain.UsageMetric;
 import com.awap.workflow.application.WorkflowDefinitionService;
 import com.awap.workflow.domain.NodeDefinition;
+import com.awap.workflow.domain.ProcessSlaPolicy;
 import com.awap.workflow.domain.WorkflowDefinition;
 import com.awap.workflow.domain.WorkflowVersion;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -94,6 +96,10 @@ public class WorkflowStartService {
     // The managed row was inserted and re-fetched in this transaction, so a later failure rolls it
     // back with the rest of the start instead of leaving an orphan CREATED row.
     WorkflowInstance instance = attempt.instance();
+    // Issue 624: snapshot the process SLA deadline at start; the managed row is flushed on commit.
+    workflowDefinitionService
+        .processSlaOfVersion(tenantId, definition.getId(), definition.getCurrentVersion())
+        .ifPresent(policy -> instance.applyProcessSla(policy, Instant.now()));
     usageMeteringService.reserve(
         tenantId,
         UsageMetric.WORKFLOW_EXECUTION,
@@ -143,16 +149,20 @@ public class WorkflowStartService {
                 parent.getTenantId(), definitionUuid);
     String childContextJson = recordChildDefinitionVersion(parent, pinned.getVersion());
     WorkflowInstance child =
-        instanceRepository.save(
-            new WorkflowInstance(
-                parent.getTenantId(),
-                pinned.getWorkflowId(),
-                pinned.getVersion(),
-                WorkflowState.CREATED,
-                null,
-                childContextJson,
-                parent.getId(),
-                node.getNodeId()));
+        new WorkflowInstance(
+            parent.getTenantId(),
+            pinned.getWorkflowId(),
+            pinned.getVersion(),
+            WorkflowState.CREATED,
+            null,
+            childContextJson,
+            parent.getId(),
+            node.getNodeId());
+    child.applyProcessSla(
+        ProcessSlaPolicy.of(
+            pinned.getProcessSlaTargetSeconds(), pinned.getProcessSlaWarningOffsets()),
+        Instant.now());
+    instanceRepository.save(child);
     executionContextRepository.save(
         new ExecutionContext(parent.getTenantId(), child.getId(), childContextJson));
     child.transitionTo(WorkflowState.STARTED);

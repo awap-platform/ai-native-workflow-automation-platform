@@ -9,7 +9,7 @@
   "entries": [
     {
       "path": "frontend/app/(app)/workflows/designer/page.tsx",
-      "lines": 1026,
+      "lines": 1024,
       "issue": "WP-13"
     },
     {
@@ -86,11 +86,6 @@
       "path": "frontend/lib/workflowDesigner.ts",
       "lines": 546,
       "issue": "WP-13"
-    },
-    {
-      "path": "backend/identity/src/main/java/com/awap/workflow/application/WorkflowDefinitionService.java",
-      "lines": 542,
-      "issue": "WP-11"
     },
     {
       "path": "backend/identity/src/main/java/com/awap/ai/interfaces/api/InternalAiToolController.java",

@@ -137,6 +137,10 @@ class InternalAiToolControllerTest {
                     "key-1",
                     null,
                     null,
+                    null,
+                    null,
+                    null,
+                    null,
                     null)));
 
     Map<String, Object> result =
@@ -478,6 +482,10 @@ class InternalAiToolControllerTest {
                     null,
                     null,
                     null,
+                    null,
+                    null,
+                    null,
+                    null,
                     null)));
     when(tasks.listMine(tenantId, userId)).thenReturn(List.of());
     when(tasks.complete(tenantId, taskId, userId, Role.TENANT_ADMIN.name())).thenReturn(task());
@@ -554,7 +562,7 @@ class InternalAiToolControllerTest {
   private static WorkflowDefinitionResponse definition(
       String name, String description, String status) {
     return new WorkflowDefinitionResponse(
-        UUID.randomUUID(), UUID.randomUUID(), name, description, status, 1, null, null, null);
+        UUID.randomUUID(), UUID.randomUUID(), name, description, status, 1, null, null, null, null);
   }
 
   private static TaskResponse task() {

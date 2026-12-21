@@ -7,6 +7,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.awap.engine.application.WorkflowEngineService;
@@ -79,6 +80,10 @@ class WorkflowInstanceControllerWebMvcTest {
                     null,
                     null,
                     null,
+                    null,
+                    java.time.Instant.parse("2026-06-01T09:00:00Z"),
+                    3600L,
+                    java.util.List.of(300L),
                     null)));
     mockMvc
         .perform(
@@ -87,7 +92,11 @@ class WorkflowInstanceControllerWebMvcTest {
                 .with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"workflowDefinitionId\":\"" + definitionId + "\"}"))
-        .andExpect(status().isCreated());
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.slaDeadlineAt").value("2026-06-01T09:00:00Z"))
+        .andExpect(jsonPath("$.slaTargetSeconds").value(3600))
+        .andExpect(jsonPath("$.slaWarningOffsetsSeconds[0]").value(300))
+        .andExpect(jsonPath("$.slaPausedAt").doesNotExist());
   }
 
   @Test
@@ -104,6 +113,10 @@ class WorkflowInstanceControllerWebMvcTest {
                     "RUNNING",
                     "{}",
                     "key-1",
+                    null,
+                    null,
+                    null,
+                    null,
                     null,
                     null,
                     null)));

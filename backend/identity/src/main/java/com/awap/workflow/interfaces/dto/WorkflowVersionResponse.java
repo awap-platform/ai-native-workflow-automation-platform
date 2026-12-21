@@ -15,4 +15,5 @@ public record WorkflowVersionResponse(
     String status,
     boolean archived,
     boolean current,
-    Instant createdAt) {}
+    Instant createdAt,
+    ProcessSlaDto processSla) {}

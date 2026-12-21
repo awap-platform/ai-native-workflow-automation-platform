@@ -84,3 +84,44 @@ Timeout warnings carry `workflowInstanceId`, `nodeId`, `nodeType`, `enforcement`
 3. Keep it below the caller's own HTTP timeout so the engine reports the failure first.
 4. For long human waits (`APPROVAL`, `FORM`), the budget covers the *synchronous* engine step, not
    the waiting period — those nodes return `WAITING` immediately.
+
+## Process SLA (issue 624)
+
+A workflow definition may declare an optional process-level SLA next to its nodes and transitions:
+
+```json
+{
+  "nodes": [{ "id": "start", "type": "START" }, { "id": "end", "type": "END" }],
+  "transitions": [{ "from": "start", "to": "end" }],
+  "processSla": { "targetMinutes": 90, "warningOffsetsMinutes": [15, 30] }
+}
+```
+
+- Keys: `targetSeconds`/`targetMinutes` (one of the two) and, optionally,
+  `warningOffsetsSeconds`/`warningOffsetsMinutes` (one of the two). Unknown fields are rejected.
+  Durations are integers; responses and persistence always use the canonical second form
+  (`targetSeconds`, `warningOffsetsSeconds` ascending). The target must be between 60 and 604800
+  seconds; at most 10 warning offsets, each positive, shorter than the target and strictly
+  ascending. An invalid policy fails definition create/update with `400` and
+  `AWAP-COMMON-0002` ("The definition has an invalid processSla: ..."). A definition without the
+  field stays valid and simply has no SLA.
+- Validation lives in
+  [`ProcessSlaPolicy`](../backend/identity/src/main/java/com/awap/workflow/domain/ProcessSlaPolicy.java);
+  the JSON check is wired in
+  [`WorkflowDefinitionValidator`](../backend/identity/src/main/java/com/awap/workflow/application/WorkflowDefinitionValidator.java).
+- The policy is snapshotted per version on `workflow_versions.process_sla_target_seconds` and
+  `workflow_versions.process_sla_warning_offsets` and exposed as `processSla` on definition and
+  version responses. V72 (`V72__process_sla.sql`) adds the columns.
+- At instance start (and sub-process start, from the pinned version) the deadline is computed in
+  UTC from the start instant and stored on the instance: `workflow_instances.sla_deadline_at`,
+  `sla_target_seconds`, `sla_warning_offsets`. Instance responses expose `slaDeadlineAt`,
+  `slaTargetSeconds`, `slaWarningOffsetsSeconds` and `slaPausedAt`; an index on
+  `(tenant_id, sla_deadline_at)` supports deadline queries and a check constraint bounds the target
+  to the validated range. Consumers (reminders, breach tracking) live in later issues.
+- Pause/resume rule: pausing an instance freezes the SLA clock (`sla_paused_at` records the pause
+  instant and the deadline is unchanged). Resuming moves the deadline forward by the paused
+  duration and clears `sla_paused_at`, so paused time never counts against the target. Pausing or
+  resuming an instance without an SLA only changes state.
+- The designer renders a read-only `Process SLA` summary
+  ([`ProcessSlaSummary`](../frontend/components/workflows/ProcessSlaSummary.tsx)); saving from the
+  designer preserves the raw `processSla` node so the policy is never dropped by a visual edit.
