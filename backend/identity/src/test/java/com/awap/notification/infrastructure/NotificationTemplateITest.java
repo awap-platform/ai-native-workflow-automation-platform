@@ -86,9 +86,13 @@ class NotificationTemplateITest {
               "sla-breach/tr",
               "sla-monthly-report/en",
               "sla-monthly-report/tr",
+              "incident-warning/en",
+              "incident-warning/tr",
+              "incident-breach/en",
+              "incident-breach/tr",
               "welcome/en",
               "welcome/tr")
-          .hasSize(18);
+          .hasSize(22);
     }
   }
 

@@ -27,6 +27,7 @@ const HEADINGS: Record<string, string> = {
   "/admin/audit": "Audit log",
   "/admin/csp": "CSP reports",
   "/admin/sso": "Single sign-on providers",
+  "/admin/incidents": "Incidents",
   "/design-system": "Design system",
 };
 

@@ -42,6 +42,10 @@
       "source": "SlaMonthlyReportService (awap.sla.monthly.report.duration timer)"
     },
     {
+      "name": "awap_incident_breaches_total",
+      "source": "IncidentTimerService (awap.incident.breaches counter, scope/severity tags)"
+    },
+    {
       "name": "awap_dlq_messages_total",
       "source": "DlqConsumer (awap.dlq.messages counter)"
     },

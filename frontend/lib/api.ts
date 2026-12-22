@@ -15,6 +15,7 @@ export * from "./api/form";
 export * from "./api/organization";
 export * from "./api/documents";
 export * from "./api/notifications";
+export * from "./api/incidents";
 export * from "./api/analytics";
 export * from "./api/admin";
 export * from "./api/copilot";

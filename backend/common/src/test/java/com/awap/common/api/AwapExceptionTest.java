@@ -19,6 +19,17 @@ class AwapExceptionTest {
   }
 
   @Test
+  void buildsStandardValidationConflictAndNotFoundFailures() {
+    assertThat(AwapException.validation("bad").errorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED);
+    assertThat(AwapException.validation("bad").status()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(AwapException.conflict("race").errorCode()).isEqualTo(ErrorCode.RESOURCE_CONFLICT);
+    assertThat(AwapException.conflict("race").status()).isEqualTo(HttpStatus.CONFLICT);
+    assertThat(AwapException.notFound("missing").errorCode())
+        .isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+    assertThat(AwapException.notFound("missing").status()).isEqualTo(HttpStatus.NOT_FOUND);
+  }
+
+  @Test
   void keepsTheOriginalFailureAsTheCause() {
     IllegalStateException cause = new IllegalStateException("boom");
 
