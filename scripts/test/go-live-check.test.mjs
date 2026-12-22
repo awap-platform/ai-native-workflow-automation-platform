@@ -157,6 +157,21 @@ test("rehearsal evidence schema rejects self-attested sign-off, pending owners a
   assert.ok(badFields.some((e) => e.includes("rollbackEvidenceGate")));
 });
 
+test("release mode gates the DoD and rehearsal without requiring digest pins", () => {
+  const errors = [];
+  const code = main(
+    ["--mode", "check", "--env", "staging", "--release"],
+    ENV,
+    () => {},
+    (line) => errors.push(line),
+  );
+  assert.equal(code, 1);
+  const output = errors.join("\n");
+  assert.match(output, /unchecked DoD item at release time/);
+  assert.doesNotMatch(output, /must be pinned as/);
+  assert.doesNotMatch(output, /must pin digest sha256/);
+});
+
 test("CLI enforces mode validation, prereq, rehearsal guard, --out evidence writing, release DoD gate and exit-2", () => {
   const silent = () => {};
   assert.equal(main(["--mode", "check"], {}, silent, silent), 0);

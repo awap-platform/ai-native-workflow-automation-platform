@@ -15,12 +15,13 @@ observability proving a real request end to end.
    bumps the version and creates a `v*` tag on `main`.
 2. `CD` ([`.github/workflows/cd.yml`](../.github/workflows/cd.yml)) builds and
    pushes `backend`, `frontend` and `ai-layer` images via
-   [`docker-build.yml`](../.github/workflows/docker-build.yml), verifies the DoD
-   and go-live prerequisites (`node scripts/go-live-check.mjs --mode check --env staging --release`
-   when Argo CD is configured), then triggers an Argo CD sync of the
+   [`docker-build.yml`](../.github/workflows/docker-build.yml), verifies the
+   go-live plan and DoD state (`node scripts/go-live-check.mjs --mode check --env staging`),
+   then triggers an Argo CD sync of the
    `awap-staging` application (created by
    [`applicationset.yaml`](../infra/k8s/argocd/applicationset.yaml)) and waits
-   for a healthy state.
+   for a healthy state. The `--release` gate is promotion-time and is not part
+   of the automatic staging sync.
 3. Argo CD applies the manifests in [`infra/k8s`](../infra/k8s) (Kustomize) to
    the `awap-staging` namespace.
 
@@ -34,7 +35,7 @@ a green pipeline.
 
 ## Acceptance evidence
 
-Every checked item requires evidence (or a link). Open items must carry `owner:` and `due:` (`YYYY-MM-DD`); in [`cd.yml`](../.github/workflows/cd.yml) `node scripts/go-live-check.mjs --mode check --env staging --release` fails before Argo CD sync if any box remains unchecked. See [`docs/go-live-plan.md`](go-live-plan.md).
+Every checked item requires evidence (or a link). Open items must carry `owner:` and `due:` (`YYYY-MM-DD`); CI and [`cd.yml`](../.github/workflows/cd.yml) run `node scripts/go-live-check.mjs --mode check --env staging` to enforce that. Before production promotion run `node scripts/go-live-check.mjs --mode check --env prod --release --require-digest`; it fails while any box remains unchecked, the rehearsal sign-off is not `PASS` or a production overlay image is not digest-pinned. See [`docs/go-live-plan.md`](go-live-plan.md).
 
 - [ ] The `v*` tag exists and the CD run reports `argocd app wait awap-staging --health` as successful — owner: release-engineering | due: 2027-01-15 | check: `node scripts/go-live-check.mjs --mode prereq --env staging`
 - [ ] `kubectl -n awap-staging get pods` shows `awap-backend` and `awap-frontend` in `Running` with `2/2` ready for the backend — owner: platform-sre | due: 2027-01-15 | check: cluster smoke

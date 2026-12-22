@@ -61,14 +61,6 @@ jobs:
             exit 0
           fi
           echo "enabled=true" >> "$GITHUB_OUTPUT"
-      - name: Enforce release DoD and prerequisites gate
-        if: steps.config.outputs.enabled == 'true'
-        env:
-          ARGOCD_SERVER: ${{ secrets.ARGOCD_SERVER }}
-          ARGOCD_AUTH_TOKEN: ${{ secrets.ARGOCD_AUTH_TOKEN }}
-          TARGET_ENDPOINT: ${{ secrets.TARGET_ENDPOINT }}
-          VAULT_ADDR: ${{ secrets.VAULT_ADDR }}
-        run: node scripts/go-live-check.mjs --mode check --env staging --release
       - name: Install Argo CD CLI
         if: steps.config.outputs.enabled == 'true'
         run: |

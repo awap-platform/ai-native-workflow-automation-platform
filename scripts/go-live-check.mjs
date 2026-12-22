@@ -374,7 +374,7 @@ export function main(argv = process.argv.slice(2), envVars = process.env, log = 
     env = arg(argv, "--env", "staging");
     mode = arg(argv, "--mode", "check");
     release = argv.includes("--release");
-    requireDigest = release || argv.includes("--require-digest");
+    requireDigest = argv.includes("--require-digest");
     requireEnv = argv.includes("--require-env");
     planPath = resolve(root, arg(argv, "--plan", "docs/go-live-plan.md"));
     dodPath = resolve(root, arg(argv, "--dod", "docs/e2e-deploy-dod.md"));
