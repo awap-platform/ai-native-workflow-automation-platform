@@ -1405,6 +1405,10 @@ jobs:
         run: node --test "scripts/test/apply-repo-governance.test.mjs"
       - name: Repository governance dry run (changes nothing)
         run: scripts/apply-repo-governance.sh --dry-run --repo "$GITHUB_REPOSITORY"
+      # External fork pull requests are adopted into in-repository branches; the adoption tool runs
+      # beside the repository governance suite it belongs to.
+      - name: Fork pull request adoption tool is tested
+        run: node --test "scripts/test/adopt-fork-pr.test.mjs"
 
   release:
     name: Release Checks
