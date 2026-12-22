@@ -6,8 +6,8 @@ the "hello world" end-to-end deploy of the preparation phase complete.
 ## Goal
 
 A tagged release must build all three images, push them to GHCR, and deploy the
-full stack to the `dev` Kubernetes cluster via Argo CD, with observability
-proving a real request end to end.
+full stack to the staging Kubernetes cluster (`awap-staging`) via Argo CD, with
+observability proving a real request end to end.
 
 ## Pipeline flow
 
@@ -15,10 +15,15 @@ proving a real request end to end.
    bumps the version and creates a `v*` tag on `main`.
 2. `CD` ([`.github/workflows/cd.yml`](../.github/workflows/cd.yml)) builds and
    pushes `backend`, `frontend` and `ai-layer` images via
-   [`docker-build.yml`](../.github/workflows/docker-build.yml), then triggers an
-   Argo CD sync of the `awap` application and waits for a healthy state.
+   [`docker-build.yml`](../.github/workflows/docker-build.yml), verifies the
+   go-live plan and DoD state (`node scripts/go-live-check.mjs --mode check --env staging`),
+   then triggers an Argo CD sync of the
+   `awap-staging` application (created by
+   [`applicationset.yaml`](../infra/k8s/argocd/applicationset.yaml)) and waits
+   for a healthy state. The `--release` gate is promotion-time and is not part
+   of the automatic staging sync.
 3. Argo CD applies the manifests in [`infra/k8s`](../infra/k8s) (Kustomize) to
-   the `dev` cluster.
+   the `awap-staging` namespace.
 
 The Argo CD CLI is installed from the release named by `ARGOCD_VERSION` and its
 SHA-256 is checked against the release's `cli_checksums.txt` asset before use.
@@ -30,38 +35,29 @@ a green pipeline.
 
 ## Acceptance evidence
 
-- [ ] The `v*` tag exists and the CD run reports `argocd app wait awap --health`
-      as successful.
-- [ ] `kubectl -n awap get pods` shows `awap-backend` and `awap-frontend` in
-      `Running` with `2/2` ready for the backend.
-- [ ] The dependency layer is ready: `kubectl -n awap get statefulset/postgres`,
-      `deployment/redis`, `deployment/minio` and `deployment/otel-collector` are
-      Available, and every endpoint in `awap-dependency-endpoints` resolves to a Service
-      (`make k8s-smoke`).
-- [ ] No Deployment declares `spec.replicas`; `kubectl -n awap get hpa` owns scaling and all
-      three HPAs report a current replica count.
-- [ ] `curl -fsS https://dev.awap.dev/actuator/health` returns `{"status":"UP"}`.
-- [ ] A `TaskService` approve/reject increments `awap_task_decisions_total`
-      (visible at `/actuator/prometheus`).
-- [ ] Prometheus reports the backend target as `UP`
-      (see [`infra/prometheus/prometheus.yml`](../infra/prometheus/prometheus.yml)).
-- [ ] Grafana renders the `AWAP Overview` dashboard with non-empty series
-      (see [`infra/grafana/provisioning/dashboards/awap.json`](../infra/grafana/provisioning/dashboards/awap.json)).
-- [ ] A sample request produces a span in the OTel collector and the trace ID
-      appears in the structured JSON log line (see
-      [`docs/observability-dod.md`](observability-dod.md)).
+Every checked item requires evidence (or a link). Open items must carry `owner:` and `due:` (`YYYY-MM-DD`); CI and [`cd.yml`](../.github/workflows/cd.yml) run `node scripts/go-live-check.mjs --mode check --env staging` to enforce that. Before production promotion run `node scripts/go-live-check.mjs --mode check --env prod --release --require-digest`; it fails while any box remains unchecked, the rehearsal sign-off is not `PASS` or a production overlay image is not digest-pinned. See [`docs/go-live-plan.md`](go-live-plan.md).
+
+- [ ] The `v*` tag exists and the CD run reports `argocd app wait awap-staging --health` as successful — owner: release-engineering | due: 2027-01-15 | check: `node scripts/go-live-check.mjs --mode prereq --env staging`
+- [ ] `kubectl -n awap-staging get pods` shows `awap-backend` and `awap-frontend` in `Running` with `2/2` ready for the backend — owner: platform-sre | due: 2027-01-15 | check: cluster smoke
+- [ ] The dependency layer is ready: `kubectl -n awap-staging get statefulset/postgres`, `deployment/redis`, `deployment/minio` and `deployment/otel-collector` are Available, and every endpoint in `awap-dependency-endpoints` resolves to a Service (`make k8s-smoke`) — owner: platform-sre | due: 2027-01-15 | check: `make k8s-smoke`
+- [ ] No Deployment declares `spec.replicas`; `kubectl -n awap-staging get hpa` owns scaling and all three HPAs report a current replica count — owner: platform-sre | due: 2027-01-15 | check: `node infra/k8s/scripts/validate-overlays.mjs --require-digest`
+- [ ] `curl -fsS https://staging.awap.local/actuator/health` returns `{"status":"UP"}` — owner: platform-sre | due: 2027-01-15 | check: HTTP health probe
+- [ ] A `TaskService` approve/reject increments `awap_task_decisions_total` (visible at `/actuator/prometheus`) — owner: backend-lead | due: 2027-01-15 | check: manual smoke
+- [ ] Prometheus reports the backend target as `UP` (see [`infra/prometheus/prometheus.yml`](../infra/prometheus/prometheus.yml)) — owner: platform-sre | due: 2027-01-15 | check: Prometheus target query
+- [ ] Grafana renders the `AWAP Overview` dashboard with non-empty series (see [`infra/grafana/provisioning/dashboards/awap.json`](../infra/grafana/provisioning/dashboards/awap.json)) — owner: platform-sre | due: 2027-01-15 | check: Grafana dashboard check
+- [ ] A sample request produces a span in the OTel collector and the trace ID appears in the structured JSON log line (see [`docs/observability-dod.md`](observability-dod.md)) — owner: backend-lead | due: 2027-01-15 | check: `node infra/observability/prove-observability.mjs`
 
 ## Verification script
 
-Run against a reachable dev cluster:
+Run against a reachable staging cluster:
 
 ```bash
-kubectl -n awap get pods
-kubectl -n awap get hpa
-kubectl -n awap wait --for=condition=Available deployment/awap-backend --timeout=300s
-kubectl -n awap wait --for=condition=Ready statefulset/postgres --timeout=300s
+kubectl -n awap-staging get pods
+kubectl -n awap-staging get hpa
+kubectl -n awap-staging wait --for=condition=Available deployment/awap-backend --timeout=300s
+kubectl -n awap-staging wait --for=condition=Ready statefulset/postgres --timeout=300s
 make k8s-smoke
-curl -fsS https://dev.awap.dev/actuator/health
+curl -fsS https://staging.awap.local/actuator/health
 ```
 
 > Note: secret material is provisioned from Sealed Secrets/Vault and is never

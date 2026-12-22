@@ -139,7 +139,11 @@ test("CD skips the staging sync with an explicit warning when Argo CD is not con
   assert.match(workflow, /echo "enabled=false" >> "\$GITHUB_OUTPUT"/);
   assert.match(workflow, /steps\.config\.outputs\.enabled == 'true'/);
   assert.doesNotMatch(workflow, /ARGOCD_SERVER and ARGOCD_AUTH_TOKEN must be configured\./);
-  assert.match(workflow, /argocd app wait awap --health/);
+  assert.match(workflow, /argocd app wait awap-staging --health/);
+  // The release gate is a promotion-time check; gating the first staging sync on it deadlocks
+  // the DoD item that needs a successful sync.
+  assert.match(workflow, /node scripts\/go-live-check\.mjs --mode check --env staging\n/);
+  assert.doesNotMatch(workflow, /go-live-check\.mjs --mode check --env staging --release/);
 });
 
 test("the branch protection policy requires the release checks", async () => {
