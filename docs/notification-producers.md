@@ -15,6 +15,7 @@ the notification service is fed by production traffic instead of only by manual/
 | `TASK_REMINDER` | `task-reminder` | durable per-(task, offset) marker |
 | `SLA_WARNING` | `sla-warning` | durable per-deadline marker (`SLA_WARNING:<deadlineId>`) |
 | `SLA_BREACH` | `sla-breach` | durable per-deadline marker (`SLA_BREACH:<deadlineId>`) |
+| `SLA_MONTHLY_REPORT` | `sla-monthly-report` | transactional (`sla-monthly-report:<tenantId>:<month>`) |
 | `WORKFLOW_STARTED` | `workflow-started` | transactional |
 | `WORKFLOW_COMPLETED` | `workflow-completed` | transactional |
 | `WORKFLOW_FAILED` | `workflow-failed` | transactional |
