@@ -4,10 +4,10 @@ Defines entry/exit criteria, prerequisites, cutover, rollback and owners for pro
 
 ## Entry criteria
 - CI green on `main`, `v*` tag created, and signed SBOMs attached ([`release.yml`](../.github/workflows/release.yml)).
-- Overlays pass `validate-overlays.mjs --kubeconform --require-digest` with pinned digests in [`overlays/prod`](../infra/k8s/overlays/prod/kustomization.yaml).
+- During promotion, pin pushed image digests in [`overlays/prod`](../infra/k8s/overlays/prod/kustomization.yaml) per [`release-runbook.md`](release-runbook.md#image-digest-pinning-issue-406) so overlays pass `validate-overlays.mjs --kubeconform --require-digest`.
 - Rollback drill passes (`check-canary-evidence.mjs`): [`canary-drill.json`](release/evidence/canary-drill.json) / [`2026-11-24-canary-drill.md`](release/evidence/2026-11-24-canary-drill.md).
-- Staging rehearsal recorded: [`go-live-rehearsal.json`](release/evidence/go-live-rehearsal.json) / [`2026-12-22-go-live-rehearsal.md`](release/evidence/2026-12-22-go-live-rehearsal.md).
-- DoD in [`e2e-deploy-dod.md`](e2e-deploy-dod.md) has owned/dated open items (`--mode check`) and zero open items at release (`--release`).
+- Staging rehearsal recorded (currently `PENDING` human sign-off): [`go-live-rehearsal.json`](release/evidence/go-live-rehearsal.json) / [`2026-12-22-go-live-rehearsal.md`](release/evidence/2026-12-22-go-live-rehearsal.md).
+- DoD in [`e2e-deploy-dod.md`](e2e-deploy-dod.md) has owned/dated open items (`--mode check` in CI and [`cd.yml`](../.github/workflows/cd.yml)) and zero open items before live Argo CD sync (`--mode check --env staging --release` in [`cd.yml`](../.github/workflows/cd.yml)).
 
 ## Exit criteria
 - `argocd app wait awap-prod --health` succeeds for the promoted digest (no skipped sync in [`cd.yml`](../.github/workflows/cd.yml)).
@@ -28,9 +28,10 @@ Defines entry/exit criteria, prerequisites, cutover, rollback and owners for pro
 [`cd.yml`](../.github/workflows/cd.yml) skips sync with a warning when `ARGOCD_SERVER` or `ARGOCD_AUTH_TOKEN` is missing. Add both (plus `TARGET_ENDPOINT`, `VAULT_ADDR`) to GitHub Environments `staging` and `prod`, then run:
 ```bash
 node scripts/go-live-check.mjs --mode prereq --env staging
+node scripts/go-live-check.mjs --mode rehearsal --env staging --out docs/release/evidence/go-live-rehearsal.json
 node scripts/go-live-check.mjs --mode prereq --env prod --release
 ```
-`--mode rehearsal` refuses production targets (`prod`, `awap.example.com`, `*.prod.*`).
+`--mode rehearsal` refuses production targets (`prod`, `awap.example.com`, `*.prod.*`). [`cd.yml`](../.github/workflows/cd.yml) runs `--mode check --env staging` on every CD run and enforces `--mode check --env staging --release` before `argocd app sync awap-staging`.
 
 ## Migration, data cutover and rollback plan
 1. **Backup:** Confirm PostgreSQL dump and continuous WAL archiving meet RPO <= 15 min ([`dr-runbook.md`](dr-runbook.md)).

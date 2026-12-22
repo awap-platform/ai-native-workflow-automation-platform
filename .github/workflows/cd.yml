@@ -38,6 +38,16 @@ jobs:
     env:
       ARGOCD_VERSION: v2.14.10
     steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - name: Install root tooling
+        run: pnpm install --frozen-lockfile
+      - name: Verify go-live plan and DoD state
+        run: node scripts/go-live-check.mjs --mode check --env staging
       - name: Check Argo CD credentials
         id: config
         env:
@@ -51,6 +61,14 @@ jobs:
             exit 0
           fi
           echo "enabled=true" >> "$GITHUB_OUTPUT"
+      - name: Enforce release DoD and prerequisites gate
+        if: steps.config.outputs.enabled == 'true'
+        env:
+          ARGOCD_SERVER: ${{ secrets.ARGOCD_SERVER }}
+          ARGOCD_AUTH_TOKEN: ${{ secrets.ARGOCD_AUTH_TOKEN }}
+          TARGET_ENDPOINT: ${{ secrets.TARGET_ENDPOINT }}
+          VAULT_ADDR: ${{ secrets.VAULT_ADDR }}
+        run: node scripts/go-live-check.mjs --mode check --env staging --release
       - name: Install Argo CD CLI
         if: steps.config.outputs.enabled == 'true'
         run: |
@@ -77,5 +95,5 @@ jobs:
         run: |
           set -euo pipefail
           argocd login "$ARGOCD_SERVER" --auth-token "$ARGOCD_AUTH_TOKEN" --grpc-web
-          argocd app sync awap --async --grpc-web
-          argocd app wait awap --health --timeout 300 --grpc-web
+          argocd app sync awap-staging --async --grpc-web
+          argocd app wait awap-staging --health --timeout 300 --grpc-web

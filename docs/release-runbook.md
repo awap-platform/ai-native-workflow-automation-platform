@@ -162,7 +162,7 @@ Prefer a forward fix. A published tag must never be moved, and `main` must never
 2. Point the deployment back at the previous good image while the patch release is prepared:
 
    ```sh
-   argocd app rollback awap <previous-revision>
+   argocd app rollback awap-<env> <previous-revision>
    # or keep the previous image digest in the deployment manifest
    ```
 
@@ -240,7 +240,7 @@ to verified healthy traffic. The procedure is intentionally short:
    decision, the alert and the current traffic weight in the incident ticket.
 3. **Shift traffic back (3–10 min).** Point the service at the previous stable
    ReplicaSet/image digest (roll the deployment back to the last good tag). If
-   Argo CD manages the app, `argocd app rollback awap <previous-revision>`.
+   Argo CD manages the app, `argocd app rollback awap-<env> <previous-revision>`.
 4. **Verify (10–20 min).** Confirm `GET /actuator/health` is `UP`, the
    release-guard alerts resolve, error rate returns below 1%, and p95 latency
    returns below 1.5 s. Check `/api/rum` has no spike in error-shaped samples.
