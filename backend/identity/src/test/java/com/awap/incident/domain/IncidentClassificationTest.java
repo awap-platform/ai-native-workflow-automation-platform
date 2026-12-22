@@ -43,13 +43,21 @@ class IncidentClassificationTest {
 
   @Test
   void defaultsToTheHighestMatchingSeverity() {
-    IncidentClassification.Result result =
+    IncidentClassification.Result lowestFirst =
         IncidentClassification.classify(
-            Set.of(
+            List.of(
                 IncidentImpact.SINGLE_TENANT_INCONVENIENCE, IncidentImpact.DEGRADED_CORE_WORKFLOW),
             null,
             null);
-    assertThat(result.severity()).isEqualTo(IncidentSeverity.SEV2);
+    assertThat(lowestFirst.severity()).isEqualTo(IncidentSeverity.SEV2);
+
+    IncidentClassification.Result highestFirst =
+        IncidentClassification.classify(
+            List.of(
+                IncidentImpact.DEGRADED_CORE_WORKFLOW, IncidentImpact.SINGLE_TENANT_INCONVENIENCE),
+            null,
+            null);
+    assertThat(highestFirst.severity()).isEqualTo(IncidentSeverity.SEV2);
   }
 
   @Test

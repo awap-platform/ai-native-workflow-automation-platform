@@ -182,12 +182,12 @@ before merge:
 3. The original fork pull request is closed with a link to the adopted pull
    request and is never merged directly.
 
-The `Fork PR Notice` workflow
-([`fork-pr-notice.yml`](../.github/workflows/fork-pr-notice.yml)) posts the same
-policy as a comment when a fork pull request is opened or reopened. It runs on
-`pull_request_target` only to comment: it does not check out the pull request
-code and receives no repository secrets beyond the workflow token. The adoption
-tool's tests run in the `Branch Protection` job
+GitHub restricts `pull_request_target` on public repositories and the repository
+does not request the policy exception: a fork pull request receives only a
+read-only token, so no workflow can comment on it. The maintainer who adopts the
+pull request posts the adoption note and closes it with a link to the
+in-repository pull request; `scripts/adopt-fork-pr.mjs --close-original` does
+both. The adoption tool's tests run in the `Branch Protection` job
 (`scripts/test/adopt-fork-pr.test.mjs`).
 
 ### Monthly major window
