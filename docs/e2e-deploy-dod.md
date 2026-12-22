@@ -30,26 +30,17 @@ a green pipeline.
 
 ## Acceptance evidence
 
-- [ ] The `v*` tag exists and the CD run reports `argocd app wait awap --health`
-      as successful.
-- [ ] `kubectl -n awap get pods` shows `awap-backend` and `awap-frontend` in
-      `Running` with `2/2` ready for the backend.
-- [ ] The dependency layer is ready: `kubectl -n awap get statefulset/postgres`,
-      `deployment/redis`, `deployment/minio` and `deployment/otel-collector` are
-      Available, and every endpoint in `awap-dependency-endpoints` resolves to a Service
-      (`make k8s-smoke`).
-- [ ] No Deployment declares `spec.replicas`; `kubectl -n awap get hpa` owns scaling and all
-      three HPAs report a current replica count.
-- [ ] `curl -fsS https://dev.awap.dev/actuator/health` returns `{"status":"UP"}`.
-- [ ] A `TaskService` approve/reject increments `awap_task_decisions_total`
-      (visible at `/actuator/prometheus`).
-- [ ] Prometheus reports the backend target as `UP`
-      (see [`infra/prometheus/prometheus.yml`](../infra/prometheus/prometheus.yml)).
-- [ ] Grafana renders the `AWAP Overview` dashboard with non-empty series
-      (see [`infra/grafana/provisioning/dashboards/awap.json`](../infra/grafana/provisioning/dashboards/awap.json)).
-- [ ] A sample request produces a span in the OTel collector and the trace ID
-      appears in the structured JSON log line (see
-      [`docs/observability-dod.md`](observability-dod.md)).
+Every checked item requires evidence (or a link). Open items must carry `owner:` and `due:` (`YYYY-MM-DD`); at release time `node scripts/go-live-check.mjs --release` fails if any box remains unchecked. See [`docs/go-live-plan.md`](go-live-plan.md).
+
+- [ ] The `v*` tag exists and the CD run reports `argocd app wait awap --health` as successful — owner: release-engineering | due: 2027-01-15 | check: `node scripts/go-live-check.mjs --mode prereq --env staging`
+- [ ] `kubectl -n awap get pods` shows `awap-backend` and `awap-frontend` in `Running` with `2/2` ready for the backend — owner: platform-sre | due: 2027-01-15 | check: cluster smoke
+- [ ] The dependency layer is ready: `statefulset/postgres`, `deployment/redis`, `deployment/minio` and `deployment/otel-collector` are Available and `awap-dependency-endpoints` resolves (`make k8s-smoke`) — owner: platform-sre | due: 2027-01-15 | check: `make k8s-smoke`
+- [ ] No Deployment declares `spec.replicas`; `kubectl -n awap get hpa` owns scaling and all three HPAs report a current replica count — owner: platform-sre | due: 2027-01-15 | check: `node infra/k8s/scripts/validate-overlays.mjs --require-digest`
+- [ ] `curl -fsS https://dev.awap.dev/actuator/health` returns `{"status":"UP"}` — owner: platform-sre | due: 2027-01-15 | check: HTTP health probe
+- [ ] A `TaskService` approve/reject increments `awap_task_decisions_total` at `/actuator/prometheus` — owner: backend-lead | due: 2027-01-15 | check: manual smoke
+- [ ] Prometheus reports the backend target as `UP` ([`infra/prometheus/prometheus.yml`](../infra/prometheus/prometheus.yml)) — owner: platform-sre | due: 2027-01-15 | check: Prometheus target query
+- [ ] Grafana renders the `AWAP Overview` dashboard with non-empty series ([`infra/grafana/provisioning/dashboards/awap.json`](../infra/grafana/provisioning/dashboards/awap.json)) — owner: platform-sre | due: 2027-01-15 | check: Grafana dashboard check
+- [ ] A sample request produces a span in the OTel collector and the trace ID appears in the structured JSON log line ([`docs/observability-dod.md`](observability-dod.md)) — owner: backend-lead | due: 2027-01-15 | check: `node infra/observability/prove-observability.mjs`
 
 ## Verification script
 
