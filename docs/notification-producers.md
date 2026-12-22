@@ -120,3 +120,18 @@ and the process warning pass of `SlaBreachDetector`) and the `SLA_BREACH` trigge
   Delivery uses the existing notification retry and DLQ pipeline: a retryable channel failure
   schedules the next attempt, a permanent failure marks the delivery failed and emits
   `NOTIFICATION_DLQ`. Scheduled notifications increment `awap.sla.notifications{eventType}`.
+
+## Tenant channel preferences (issue #633)
+
+Tenant administrators manage `/api/v1/admin/notification-preferences` (`GET`/`PUT`, requires
+`USER_MANAGE` and a `TENANT_ADMIN` or `SYSTEM_ADMIN` role). Preferences are stored per event
+category (`SECURITY`, `SLA`, `TASK`, `WORKFLOW`, `SYSTEM`) and channel
+(`EMAIL`, `SMS`, `PUSH`, `WEB`, `WEBHOOK`, `SLACK`, `TEAMS`) in `notification_preferences` with
+tenant RLS and partial unique indexes for tenant defaults and optional per-user rows. Absent rows
+mean the documented default: `EMAIL` and `WEB` enabled for every category, every other channel
+disabled. `SECURITY` is mandatory: an attempt to disable it returns 400 and the resolver always
+keeps a dispatch channel (EMAIL fallback) even if all toggles were disabled. `NotificationService`
+invokes the resolver before dispatch, falling back deterministically `EMAIL` then `WEB` when the
+requested channel is disabled, and records
+`awap_notification_preferences_applied_total{category,requested,channel,reason}`. Updates invalidate
+the in-process tenant cache and write an audited `NOTIFICATION_PREFERENCES_UPDATED` event.

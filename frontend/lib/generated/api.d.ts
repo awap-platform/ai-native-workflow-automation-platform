@@ -1820,6 +1820,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/notification-preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get tenant notification channel preferences
+         * @description Returns the documented channel defaults and tenant overrides for each event category. Requires USER_MANAGE and a tenant or system administrator role.
+         */
+        get: operations["getNotificationPreferences"];
+        /**
+         * Update tenant notification channel preferences
+         * @description Replaces tenant default channel toggles per event category. Mandatory SECURITY notifications cannot be disabled. Audited. Requires USER_MANAGE and admin role.
+         */
+        put: operations["updateNotificationPreferences"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/device-tokens": {
         parameters: {
             query?: never;
@@ -4200,6 +4224,24 @@ export interface components {
             scanStatus?: "QUARANTINED" | "SCANNING" | "CLEAN" | "PROMOTED" | "INFECTED" | "SCAN_FAILED";
             /** @description Last scan failure detail, cleared when the retry was accepted. */
             detail?: string | null;
+        };
+        NotificationPreferenceEntry: {
+            /** @enum {string} */
+            category: "SECURITY" | "SLA" | "TASK" | "WORKFLOW" | "SYSTEM";
+            /** @enum {string} */
+            channel: "EMAIL" | "SMS" | "PUSH" | "WEB" | "WEBHOOK" | "SLACK" | "TEAMS";
+            enabled: boolean;
+        };
+        NotificationPreferencesRequest: {
+            /** Format: uuid */
+            tenantId?: string | null;
+            preferences: components["schemas"]["NotificationPreferenceEntry"][];
+        };
+        NotificationPreferencesResponse: {
+            /** Format: uuid */
+            tenantId?: string;
+            defaults?: components["schemas"]["NotificationPreferenceEntry"][];
+            preferences?: components["schemas"]["NotificationPreferenceEntry"][];
         };
         DeviceTokenRequest: {
             /** @enum {string} */
@@ -7816,6 +7858,55 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getNotificationPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notification channel preferences. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPreferencesResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    updateNotificationPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationPreferencesRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated notification channel preferences. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPreferencesResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     listDeviceTokens: {

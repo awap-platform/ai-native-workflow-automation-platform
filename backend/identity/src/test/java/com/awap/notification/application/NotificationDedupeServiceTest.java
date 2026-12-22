@@ -253,12 +253,17 @@ class NotificationDedupeServiceTest {
         renderer,
         outbox,
         repository,
-        new long[] {1_000L},
-        millis -> {},
+        new com.awap.notification.domain.NotificationRetryPolicy(
+            new long[] {1_000L},
+            com.awap.notification.domain.NotificationRetryPolicy.DEFAULT_MAX_ATTEMPTS),
+        262_144,
+        60_000L,
+        clock,
+        meterRegistry,
         new com.awap.notification.domain.NotificationDedupeKeyFactory(),
         new NotificationDedupeWindowResolver(properties, renderer),
-        meterRegistry,
-        clock);
+        null,
+        null);
   }
 
   private double suppressed(String reason) {

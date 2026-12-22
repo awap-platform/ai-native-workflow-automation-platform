@@ -98,11 +98,6 @@
       "issue": "WP-11"
     },
     {
-      "path": "backend/identity/src/main/java/com/awap/notification/application/NotificationService.java",
-      "lines": 509,
-      "issue": "WP-11"
-    },
-    {
       "path": "frontend/app/(app)/analytics/page.tsx",
       "lines": 501,
       "issue": "WP-13"

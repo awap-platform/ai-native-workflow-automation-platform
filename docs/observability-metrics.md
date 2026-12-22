@@ -201,3 +201,9 @@ or alert is claimed until the log pipeline exports the metric.
 | `awap_push_notifications_sent_total` | counter | none | Push delivery attempts expanded per active device token. |
 | `awap_push_notifications_skipped_total` | counter | `reason` | Push triggers skipped because the recipient has no active token. |
 | `awap_push_tokens_revoked_total` | counter | `reason` | Tokens revoked explicitly, by user deletion or by a permanent provider rejection. |
+
+## Notification channel preferences (issue #633)
+
+| Metric | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `awap_notification_preferences_applied_total` | counter | `category`, `requested`, `channel`, `reason` | Channel resolved for a notification before dispatch (`requested`, `fallback` or `mandatory`). |

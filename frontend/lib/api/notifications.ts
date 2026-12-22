@@ -108,3 +108,25 @@ export function markNotificationUnread(id: string): Promise<NotificationDelivery
     `/api/v1/notifications/${encodeURIComponent(id)}/unread`,
   );
 }
+
+export interface NotificationPreferenceEntryDto {
+  category: string;
+  channel: string;
+  enabled: boolean;
+}
+
+export interface NotificationPreferencesDto {
+  tenantId: string;
+  defaults: NotificationPreferenceEntryDto[];
+  preferences: NotificationPreferenceEntryDto[];
+}
+
+export function listNotificationPreferences(): Promise<NotificationPreferencesDto> {
+  return authFetch<NotificationPreferencesDto>("/api/v1/admin/notification-preferences");
+}
+
+export function updateNotificationPreferences(payload: {
+  preferences: NotificationPreferenceEntryDto[];
+}): Promise<NotificationPreferencesDto> {
+  return authPut<NotificationPreferencesDto>("/api/v1/admin/notification-preferences", payload);
+}
