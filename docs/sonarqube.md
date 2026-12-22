@@ -71,6 +71,14 @@ ones; see [PR comment hygiene](pr-comment-hygiene.md).
 > under *Administration → Analysis Method → Automatic Analysis* before the first
 > CI run, otherwise the gate can never pass.
 
+## Fork pull requests
+
+GitHub does not pass `SONAR_TOKEN` to workflows triggered by a pull request from a fork, so
+`Code Quality` fails closed there and a fork pull request cannot satisfy the required checks. The
+contribution is adopted into an in-repository branch with `scripts/adopt-fork-pr.mjs` before merge
+(see [repository governance](repository-governance.md#external-pull-requests-from-forks)). Do not
+set `SONAR_BOOTSTRAP` to work around this: the variable disables analysis for every pull request.
+
 ## Project identity after the organisation move
 
 The repository moved from a personal account to the `awap-platform` organisation,

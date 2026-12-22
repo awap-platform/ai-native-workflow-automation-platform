@@ -1,0 +1,41 @@
+name: Fork PR Notice
+
+# Fork pull requests cannot pass the secret-backed Code Quality and Dependency Scan checks because
+# GitHub withholds repository secrets from fork-triggered workflows. This workflow only explains the
+# adoption policy on the pull request. It runs on pull_request_target without checking out pull
+# request code and receives no repository secrets beyond the workflow token.
+
+on:
+  pull_request_target:
+    types: [opened, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: fork-pr-notice-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  notice:
+    name: Fork PR Notice
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event.pull_request.head.repo.full_name != github.repository
+    steps:
+      - name: Explain the adoption policy
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          body="Thanks for the contribution. This pull request comes from a fork, and GitHub does not pass repository secrets to fork-triggered workflows, so the required Code Quality and Dependency Scan checks fail closed here. A maintainer will adopt the commits into an in-repository branch with node scripts/adopt-fork-pr.mjs $PR_NUMBER and open a pull request that credits you, as described in docs/repository-governance.md (External pull requests from forks). Please leave this pull request open until then."
+          count="$(gh api "repos/$REPO/issues/$PR_NUMBER/comments" --paginate --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | contains("comes from a fork")))] | length')"
+          if [ "$count" != "0" ]; then
+            echo "The adoption notice is already present."
+            exit 0
+          fi
+          gh pr comment "$PR_NUMBER" --repo "$REPO" --body "$body"

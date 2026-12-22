@@ -157,6 +157,39 @@ branch, so those PRs can never satisfy branch protection. If a future run needs
 Dependabot PRs, add the secrets under *Settings -> Secrets and variables ->
 Dependabot* first.
 
+### External pull requests from forks
+
+GitHub never passes repository secrets to workflows triggered by a pull request
+from a fork. The required `Code Quality` and `Dependency Scan` checks fail closed
+when `SONAR_TOKEN`, `SONAR_HOST_URL` or `NVD_API_KEY` is missing, so a fork pull
+request cannot satisfy branch protection on its own. Running fork code with
+secrets (for example a `pull_request_target` workflow that checks out the pull
+request head) would hand those credentials to unreviewed code and is not used
+here.
+
+External contributions are therefore adopted into an in-repository branch
+before merge:
+
+1. A maintainer runs `node scripts/adopt-fork-pr.mjs <pr-number>`. The script
+   fetches `pull/<pr-number>/head`, pushes the commits unchanged to
+   `adopt/pr-<pr-number>-<slug>` (authorship is preserved), and opens a pull
+   request against `main` that credits the original author and carries the
+   original description. Add `--dry-run` to print the commands, `--branch` or
+   `--title` to override the generated values, and `--close-original` to close
+   the fork pull request with a link to the adopted one.
+2. The adopted pull request runs every required check with repository secrets
+   and follows the normal review and merge policy.
+3. The original fork pull request is closed with a link to the adopted pull
+   request and is never merged directly.
+
+The `Fork PR Notice` workflow
+([`fork-pr-notice.yml`](../.github/workflows/fork-pr-notice.yml)) posts the same
+policy as a comment when a fork pull request is opened or reopened. It runs on
+`pull_request_target` only to comment: it does not check out the pull request
+code and receives no repository secrets beyond the workflow token. The adoption
+tool's tests run in the `Branch Protection` job
+(`scripts/test/adopt-fork-pr.test.mjs`).
+
 ### Monthly major window
 
 Majors wait for a click on the Dependency Dashboard, and a dashboard nobody clicks becomes a graveyard:

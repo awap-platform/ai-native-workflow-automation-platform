@@ -92,6 +92,14 @@ The wrapper's contract is covered by `scripts/test/maven-retry.test.mjs` (fake `
 retryable and non-retryable failures, attempt cap, budget, `Retry-After`, mirror injection, stdout
 passthrough), which runs in the `Backend` job on every PR.
 
+## Fork pull requests
+
+GitHub does not pass repository secrets to fork-triggered workflows, so the required
+`Code Quality` and `Dependency Scan` checks fail closed on a pull request from a fork instead of
+silently skipping the scan. Fork contributions are adopted into an in-repository branch with
+`node scripts/adopt-fork-pr.mjs <pr-number>` before merge, which reruns every required check with
+the repository secrets; see [repository governance](repository-governance.md#external-pull-requests-from-forks).
+
 ## Tests
 
 `scripts/test/security-gates.test.mjs` covers T27-N01 … T27-N05 (missing, empty, no `Results`,
