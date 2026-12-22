@@ -3587,6 +3587,52 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /api/v1/admin/notification-preferences:
+    get:
+      operationId: getNotificationPreferences
+      summary: Get tenant notification channel preferences
+      description: >-
+        Returns the documented channel defaults and tenant overrides for each event category.
+        Requires USER_MANAGE and a tenant or system administrator role.
+      tags: [Notifications]
+      responses:
+        "200":
+          description: Notification channel preferences.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationPreferencesResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    put:
+      operationId: updateNotificationPreferences
+      summary: Update tenant notification channel preferences
+      description: >-
+        Replaces tenant default channel toggles per event category. Mandatory SECURITY
+        notifications cannot be disabled. Audited. Requires USER_MANAGE and admin role.
+      tags: [Notifications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotificationPreferencesRequest"
+      responses:
+        "200":
+          description: Updated notification channel preferences.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationPreferencesResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
   /api/v1/device-tokens:
     get:
       operationId: listDeviceTokens
@@ -9146,6 +9192,45 @@ components:
           type: string
           nullable: true
           description: Last scan failure detail, cleared when the retry was accepted.
+
+    NotificationPreferenceEntry:
+      type: object
+      required: [category, channel, enabled]
+      properties:
+        category:
+          type: string
+          enum: [SECURITY, SLA, TASK, WORKFLOW, SYSTEM]
+        channel:
+          type: string
+          enum: [EMAIL, SMS, PUSH, WEB, WEBHOOK, SLACK, TEAMS]
+        enabled:
+          type: boolean
+    NotificationPreferencesRequest:
+      type: object
+      required: [preferences]
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+          nullable: true
+        preferences:
+          type: array
+          items:
+            $ref: "#/components/schemas/NotificationPreferenceEntry"
+    NotificationPreferencesResponse:
+      type: object
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        defaults:
+          type: array
+          items:
+            $ref: "#/components/schemas/NotificationPreferenceEntry"
+        preferences:
+          type: array
+          items:
+            $ref: "#/components/schemas/NotificationPreferenceEntry"
 
     DeviceTokenRequest:
       type: object

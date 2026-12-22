@@ -107,6 +107,7 @@ export const queryKeys = {
     list: (unreadOnly = false) => ["notifications", unreadOnly] as const,
     unreadCount: () => ["notifications", "unread-count"] as const,
     suppressions: () => ["notifications", "suppressions"] as const,
+    preferences: () => ["notifications", "preferences"] as const,
   },
   notificationTemplates: {
     all: ["notification-templates"] as const,

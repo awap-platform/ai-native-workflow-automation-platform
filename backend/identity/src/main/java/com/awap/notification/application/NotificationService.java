@@ -69,6 +69,7 @@ public class NotificationService {
   private final NotificationDedupeWindowResolver dedupeWindowResolver;
   private final NotificationSuppressionStore suppressionStore;
   private final PushTokenRevoker pushTokenRevoker;
+  private final NotificationPreferenceResolver preferenceResolver;
 
   /** Test convenience: no persistence, default policy. */
   NotificationService(
@@ -101,7 +102,8 @@ public class NotificationService {
       @Value("${awap.notification.max-attempts:3}") int maxAttempts,
       @Value("${awap.notification.max-body-bytes:262144}") int maxBodyBytes,
       @Value("${awap.notification.first-attempt-grace-ms:60000}") long firstAttemptGraceMs,
-      PushTokenRevoker pushTokenRevoker) {
+      PushTokenRevoker pushTokenRevoker,
+      NotificationPreferenceResolver preferenceResolver) {
     this(
         channelAdapters,
         renderer,
@@ -115,7 +117,8 @@ public class NotificationService {
         dedupeKeyFactory,
         dedupeWindowResolver,
         suppressionStore,
-        pushTokenRevoker);
+        pushTokenRevoker,
+        preferenceResolver);
   }
 
   NotificationService(
@@ -150,53 +153,6 @@ public class NotificationService {
       NotificationTemplateRenderer renderer,
       OutboxEventPublisher outboxEventPublisher,
       NotificationDeliveryRepository deliveryRepository,
-      long[] retryDelaysMs,
-      Sleeper sleeper) {
-    this(
-        channelAdapters,
-        renderer,
-        outboxEventPublisher,
-        deliveryRepository,
-        retryDelaysMs,
-        sleeper,
-        new NotificationDedupeKeyFactory(),
-        new NotificationDedupeWindowResolver(new NotificationDedupeProperties(), renderer),
-        Metrics.globalRegistry,
-        Clock.systemUTC());
-  }
-
-  NotificationService(
-      List<NotificationChannelAdapter> channelAdapters,
-      NotificationTemplateRenderer renderer,
-      OutboxEventPublisher outboxEventPublisher,
-      NotificationDeliveryRepository deliveryRepository,
-      long[] retryDelaysMs,
-      Sleeper sleeper,
-      NotificationDedupeKeyFactory dedupeKeyFactory,
-      NotificationDedupeWindowResolver dedupeWindowResolver,
-      MeterRegistry meterRegistry,
-      Clock clock) {
-    this(
-        channelAdapters,
-        renderer,
-        outboxEventPublisher,
-        deliveryRepository,
-        new NotificationRetryPolicy(retryDelaysMs, NotificationRetryPolicy.DEFAULT_MAX_ATTEMPTS),
-        262_144,
-        60_000L,
-        clock,
-        meterRegistry,
-        dedupeKeyFactory,
-        dedupeWindowResolver,
-        null,
-        null);
-  }
-
-  NotificationService(
-      List<NotificationChannelAdapter> channelAdapters,
-      NotificationTemplateRenderer renderer,
-      OutboxEventPublisher outboxEventPublisher,
-      NotificationDeliveryRepository deliveryRepository,
       NotificationRetryPolicy retryPolicy,
       int maxBodyBytes,
       long firstAttemptGraceMs,
@@ -217,6 +173,7 @@ public class NotificationService {
         dedupeKeyFactory,
         dedupeWindowResolver,
         null,
+        null,
         null);
   }
 
@@ -234,6 +191,38 @@ public class NotificationService {
       NotificationDedupeWindowResolver dedupeWindowResolver,
       NotificationSuppressionStore suppressionStore,
       PushTokenRevoker pushTokenRevoker) {
+    this(
+        channelAdapters,
+        renderer,
+        outboxEventPublisher,
+        deliveryRepository,
+        retryPolicy,
+        maxBodyBytes,
+        firstAttemptGraceMs,
+        clock,
+        meterRegistry,
+        dedupeKeyFactory,
+        dedupeWindowResolver,
+        suppressionStore,
+        pushTokenRevoker,
+        null);
+  }
+
+  NotificationService(
+      List<NotificationChannelAdapter> channelAdapters,
+      NotificationTemplateRenderer renderer,
+      OutboxEventPublisher outboxEventPublisher,
+      NotificationDeliveryRepository deliveryRepository,
+      NotificationRetryPolicy retryPolicy,
+      int maxBodyBytes,
+      long firstAttemptGraceMs,
+      Clock clock,
+      MeterRegistry meterRegistry,
+      NotificationDedupeKeyFactory dedupeKeyFactory,
+      NotificationDedupeWindowResolver dedupeWindowResolver,
+      NotificationSuppressionStore suppressionStore,
+      PushTokenRevoker pushTokenRevoker,
+      NotificationPreferenceResolver preferenceResolver) {
     this.renderer = renderer;
     this.outboxEventPublisher = outboxEventPublisher;
     this.deliveryRepository = deliveryRepository;
@@ -246,6 +235,7 @@ public class NotificationService {
     this.dedupeWindowResolver = dedupeWindowResolver;
     this.suppressionStore = suppressionStore;
     this.pushTokenRevoker = pushTokenRevoker;
+    this.preferenceResolver = preferenceResolver;
     for (NotificationChannelAdapter adapter : channelAdapters) {
       adapters.put(adapter.channel(), adapter);
     }
@@ -289,6 +279,9 @@ public class NotificationService {
       String dedupeKey,
       String businessKey,
       String eventType) {
+    if (preferenceResolver != null) {
+      channel = preferenceResolver.resolve(tenantId, eventType, channel, templateKey).channel();
+    }
     NotificationChannelAdapter adapter = adapters.get(channel);
     if (adapter == null) {
       throw new AwapException(
@@ -571,13 +564,5 @@ public class NotificationService {
   private static String rootMessage(RuntimeException ex) {
     String message = ex.getMessage();
     return message == null || message.isBlank() ? ex.getClass().getSimpleName() : message;
-  }
-
-  /**
-   * Test seam kept for the legacy constructor; the retry scheduler never sleeps in the consumer.
-   */
-  @FunctionalInterface
-  interface Sleeper {
-    void sleep(long millis);
   }
 }
