@@ -1294,7 +1294,7 @@ that check or the changelog guard to unblock a pull request.
 1. Revert the offending commit with a Conventional Commit (`revert: ...`) so release-please
    produces the next patch release.
 2. Roll the deployment back to the previous revision/image digest while the patch is prepared
-   (`argocd app rollback awap <previous-revision>`).
+   (`argocd app rollback awap-<env> <previous-revision>`).
 3. If the tag points at the wrong commit, delete the GitHub release and tag
    (`gh release delete vX.Y.Z --yes --cleanup-tag`) and let release-please recreate it from the
    corrected history. Do not repair the changelog or manifest by hand.
@@ -1396,7 +1396,7 @@ back", not "investigate later".
 
 1. Freeze the canary; do not advance the traffic percentage.
 2. Roll the deployment back to the previous stable ReplicaSet/image digest
-   (`argocd app rollback awap <previous-revision>` or the previous digest in the
+   (`argocd app rollback awap-<env> <previous-revision>` or the previous digest in the
    manifest). Kubernetes keeps the previous ReplicaSet, so the shift is a
    rollout undo, not a rebuild.
 3. Verify health, error rate < 1%, p95 < 1.5 s, and that the release-guard

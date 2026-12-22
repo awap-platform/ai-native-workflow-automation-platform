@@ -1479,7 +1479,7 @@ jobs:
       - name: Go-live plan and DoD state check
         # Issue #664: validate plan links, rollback evidence gate, rehearsal record and DoD ownership.
         run: |
-          node --test "scripts/test/goLiveCheck.test.mjs"
+          node --test "scripts/test/go-live-check.test.mjs"
           node scripts/ci/run-gate.mjs --retries 1 -- node scripts/go-live-check.mjs --mode check
 
   cdc-deployment:

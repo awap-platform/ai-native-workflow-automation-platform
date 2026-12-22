@@ -1,15 +1,32 @@
 #!/usr/bin/env node
-/** Go-live prerequisite, DoD, link, rollback-gate and rehearsal validator (issue #664). */
-import { existsSync, readFileSync } from "node:fs";
+/** Go-live prerequisite, DoD, link, rollback-gate and rehearsal validator. */
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { assertCanarySchema, validateCanaryEvidence } from "./check-canary-evidence.mjs";
-import { extractLocalLinks, validateLink } from "./check-doc-links.mjs";
-import { EXIT, readInput, readJson, reportUndecidable, requireObject } from "./lib/gate-exit.mjs";
+import {
+  ENVIRONMENTS,
+  WORKLOAD_EXPECTATIONS,
+  isImmutableImage,
+  parseDocuments,
+  validateOverlay,
+} from "../infra/k8s/scripts/validate-overlays.mjs";
+import { runCheck as runCanaryCheck } from "./check-canary-evidence.mjs";
+import { checkLinks, extractLocalLinks } from "./check-doc-links.mjs";
+import {
+  EXIT,
+  GateInputError,
+  readInput,
+  readJson,
+  reportUndecidable,
+  requireObject,
+} from "./lib/gate-exit.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const VALID_ENVS = new Set(["dev", "staging", "prod"]);
-const DIGEST_RE = /^sha256:[a-f0-9]{64}$/;
+const VALID_ENVS = new Set(ENVIRONMENTS);
+const VALID_MODES = new Set(["check", "prereq", "rehearsal"]);
+const DIGEST_SUFFIX_RE = /@sha256:[a-f0-9]{64}$/;
+export const GENERATOR_ID = "scripts/go-live-check.mjs";
 export const REQUIRED_PLAN_LINKS = Object.freeze([
   "release-runbook.md",
   "dr-runbook.md",
@@ -22,13 +39,20 @@ export const REQUIRED_PLAN_LINKS = Object.freeze([
 
 function extractHost(value) {
   if (typeof value !== "string" || !value.trim()) return "";
-  try { return (value.includes("://") ? new URL(value) : new URL(`https://${value}`)).hostname.toLowerCase(); }
-  catch { return value.trim().toLowerCase(); }
+  try {
+    return (value.includes("://") ? new URL(value) : new URL(`https://${value}`)).hostname.toLowerCase();
+  } catch {
+    return value.trim().toLowerCase();
+  }
 }
 
 function validUrlOrHost(value) {
   if (!value.includes("://")) return !/\s/.test(value);
-  try { return ["http:", "https:"].includes(new URL(value).protocol); } catch { return false; }
+  try {
+    return ["http:", "https:"].includes(new URL(value).protocol);
+  } catch {
+    return false;
+  }
 }
 
 export function isProductionTarget(env, endpoint = "") {
@@ -38,66 +62,125 @@ export function isProductionTarget(env, endpoint = "") {
   return Boolean(host) && (host === "awap.example.com" || /(^|[.-])prod(uction)?([.-]|$)/i.test(host));
 }
 
-export function parseOverlayImages(text) {
-  const images = [];
-  let inImages = false;
-  let current = null;
-  for (const line of String(text ?? "").split(/\r?\n/)) {
-    if (/^images:\s*$/.test(line)) { inImages = true; continue; }
-    if (inImages && /^\S/.test(line)) break;
-    if (!inImages) continue;
-    const item = /^\s*-\s+name:\s*(\S+)/.exec(line);
-    if (item) { current = { name: item[1] }; images.push(current); continue; }
-    const field = current && /^\s+(newTag|digest):\s*(\S+)/.exec(line);
-    if (field) current[field[1]] = field[2].replace(/^['"]|['"]$/g, "");
-  }
-  return images;
-}
-
-export function validateOverlayFile({ env = "staging", root = ROOT, overlayText, overlayImages, requireDigest = false } = {}) {
+function checkKustomizationFallback(env, text, { root = ROOT, requireDigest = false } = {}) {
   const errors = [];
-  let text = overlayText;
-  if (text === undefined && !overlayImages) {
-    const p = join(root, `infra/k8s/overlays/${env}/kustomization.yaml`);
-    if (!existsSync(p)) return [`overlay missing for ${env}: infra/k8s/overlays/${env}/kustomization.yaml`];
-    text = readFileSync(p, "utf8");
+  const doc = parseDocuments(text)[0];
+  const images = Array.isArray(doc?.images) ? doc.images : [];
+  if (images.length === 0) {
+    errors.push(`${env} overlay declares no images`);
   }
-  if (text?.includes("managed.invalid")) errors.push(`${env} overlay still contains managed.invalid placeholder`);
-  const images = overlayImages ?? (text !== undefined ? parseOverlayImages(text) : []);
-  if ((text !== undefined || overlayImages) && images.length === 0) errors.push(`${env} overlay declares no images`);
+  const knownImages = new Set(Object.values(WORKLOAD_EXPECTATIONS).map((w) => w.image));
   for (const img of images) {
-    const tag = String(img.newTag ?? "");
-    const digest = String(img.digest ?? "");
-    if (tag === "latest" || /:latest$/i.test(`${img.name ?? ""}`) || /:latest$/i.test(tag)) {
-      errors.push(`${img.name} uses mutable :latest tag; pin an environment tag or sha256 digest`);
-    } else if (!tag && !digest) errors.push(`${img.name} is missing newTag or digest`);
-    else if (requireDigest && !DIGEST_RE.test(digest)) errors.push(`${img.name} must pin digest sha256:<64 hex> in release mode`);
+    const name = String(img?.name ?? "").trim();
+    const effectiveName = String(img?.newName ?? name).trim();
+    const tag = img?.newTag !== undefined ? String(img.newTag).trim() : "";
+    const digest = img?.digest !== undefined ? String(img.digest).trim() : "";
+    const expectedName = knownImages.has(name) ? name : effectiveName;
+    const ref = digest ? `${effectiveName}@${digest}` : (tag ? `${effectiveName}:${tag}` : effectiveName);
+    if (tag === "latest" || /:latest$/i.test(effectiveName) || /:latest$/i.test(tag)) {
+      errors.push(`${name || effectiveName} uses mutable :latest tag; pin an environment tag or sha256 digest`);
+    } else if (!isImmutableImage(ref, expectedName, env)) {
+      errors.push(`${name || effectiveName} image ${ref} must use ${expectedName}:${env} or @sha256:<64 hex>`);
+    } else if (requireDigest && !DIGEST_SUFFIX_RE.test(ref)) {
+      errors.push(`${name || effectiveName} must pin digest sha256:<64 hex> in release mode`);
+    }
+  }
+
+  const patches = Array.isArray(doc?.patches) ? doc.patches : [];
+  for (const p of patches) {
+    if (typeof p?.patch === "string" && p.patch.includes("managed.invalid")) {
+      errors.push(`${env} overlay references managed.invalid placeholder`);
+    }
+  }
+  const usesManaged = Array.isArray(doc?.resources) && doc.resources.some((r) => String(r).includes("platform/managed"));
+  const depsPath = join(root, "infra/k8s/platform/managed/dependencies.yaml");
+  if (env !== "dev" && usesManaged && existsSync(depsPath)) {
+    const managedDocs = parseDocuments(readFileSync(depsPath, "utf8"));
+    for (const svc of managedDocs.filter((d) => d.kind === "Service" && d.spec?.type === "ExternalName")) {
+      if (svc.spec?.externalName === "managed.invalid") {
+        const svcName = svc.metadata?.name;
+        const patched = patches.some(
+          (p) => p?.target?.kind === "Service" && p?.target?.name === svcName && typeof p.patch === "string" && p.patch.includes("/spec/externalName") && !p.patch.includes("managed.invalid"),
+        );
+        if (!patched) errors.push(`${env} overlay does not override managed.invalid for Service/${svcName}`);
+      }
+    }
   }
   return errors;
 }
 
-export function validatePrereqs({ env = "staging", mode = "prereq", envVars = {}, root = ROOT, overlayText, overlayImages, requireDigest = false } = {}) {
-  if (mode === "rehearsal") {
-    for (const [label, target] of [["env", ""], ["ARGOCD_SERVER", envVars.ARGOCD_SERVER], ["TARGET_ENDPOINT", envVars.TARGET_ENDPOINT]]) {
-      if (isProductionTarget(label === "env" ? env : "", target)) {
-        return [`refusing to run rehearsal against production ${label}${target ? ` (${target})` : ""}`];
-      }
+export function validateOverlayFile({
+  env = "staging",
+  root = ROOT,
+  overlayText,
+  renderedText,
+  requireDigest = false,
+  exec = spawnSync,
+} = {}) {
+  if (!VALID_ENVS.has(env)) {
+    return [`unknown environment "${env}" (expected ${ENVIRONMENTS.join(", ")})`];
+  }
+  if (renderedText !== undefined) {
+    return validateOverlay(env, renderedText, { requireDigest }).errors;
+  }
+  let text = overlayText;
+  if (text === undefined) {
+    const p = join(root, `infra/k8s/overlays/${env}/kustomization.yaml`);
+    if (!existsSync(p)) return [`overlay missing for ${env}: infra/k8s/overlays/${env}/kustomization.yaml`];
+    const rendered = exec("kubectl", ["kustomize", `infra/k8s/overlays/${env}`], { cwd: root, encoding: "utf8" });
+    if (rendered.status === 0 && rendered.stdout) {
+      return validateOverlay(env, rendered.stdout, { requireDigest }).errors;
+    }
+    if (rendered.error?.code !== "ENOENT") {
+      return [`kustomize build ${env} failed: ${rendered.stderr || rendered.stdout || rendered.error?.message}`];
+    }
+    text = readFileSync(p, "utf8");
+  }
+  return checkKustomizationFallback(env, text, { root, requireDigest });
+}
+
+export function checkRehearsalProdGuard(env, envVars = {}) {
+  for (const [label, target] of [
+    ["env", ""],
+    ["ARGOCD_SERVER", envVars.ARGOCD_SERVER],
+    ["TARGET_ENDPOINT", envVars.TARGET_ENDPOINT],
+    ["VAULT_ADDR", envVars.VAULT_ADDR],
+  ]) {
+    if (isProductionTarget(label === "env" ? env : "", target)) {
+      return [`refusing to run rehearsal against production ${label}${target ? ` (${target})` : ""}`];
     }
   }
-  if (!VALID_ENVS.has(env)) return [`unknown environment "${env}" (expected dev, staging or prod)`];
-  const errors = [];
+  return [];
+}
+
+function checkEnvVars(env, envVars = {}) {
+  const argoErrors = [];
+  const endpointErrors = [];
   const server = String(envVars.ARGOCD_SERVER ?? "").trim();
   const token = String(envVars.ARGOCD_AUTH_TOKEN ?? "").trim();
   if (!server || !token) {
     const missing = [!server && "ARGOCD_SERVER", !token && "ARGOCD_AUTH_TOKEN"].filter(Boolean).join(" and ");
-    errors.push(`missing ${missing}; cd.yml skips Argo CD sync without both secrets — configure them in the GitHub "${env}" environment (see docs/go-live-plan.md)`);
-  } else if (!validUrlOrHost(server)) errors.push(`ARGOCD_SERVER is not a valid host or URL: ${server}`);
+    argoErrors.push(`missing ${missing}; cd.yml skips Argo CD sync without both secrets — configure them in the GitHub "${env}" environment (see docs/go-live-plan.md)`);
+  } else if (!validUrlOrHost(server)) {
+    argoErrors.push(`ARGOCD_SERVER is not a valid host or URL: ${server}`);
+  }
   for (const key of ["TARGET_ENDPOINT", "VAULT_ADDR"]) {
     const val = String(envVars[key] ?? "").trim();
-    if (!val) errors.push(`missing ${key}; set it for environment "${env}" before go-live`);
-    else if (!validUrlOrHost(val)) errors.push(`${key} is not a valid URL: ${val}`);
+    if (!val) endpointErrors.push(`missing ${key}; set it for environment "${env}" before go-live`);
+    else if (!validUrlOrHost(val)) endpointErrors.push(`${key} is not a valid URL: ${val}`);
   }
-  return [...errors, ...validateOverlayFile({ env, root, overlayText, overlayImages, requireDigest })];
+  return { argoErrors, endpointErrors };
+}
+
+export function validatePrereqs({ env = "staging", mode = "prereq", envVars = {}, root = ROOT, overlayText, renderedText, requireDigest = false } = {}) {
+  if (!VALID_MODES.has(mode)) return [`unknown mode "${mode}" (expected check, prereq or rehearsal)`];
+  if (mode === "rehearsal") {
+    const guard = checkRehearsalProdGuard(env, envVars);
+    if (guard.length > 0) return guard;
+  }
+  if (!VALID_ENVS.has(env)) return [`unknown environment "${env}" (expected ${ENVIRONMENTS.join(", ")})`];
+  const { argoErrors, endpointErrors } = checkEnvVars(env, envVars);
+  return [...argoErrors, ...endpointErrors, ...validateOverlayFile({ env, root, overlayText, renderedText, requireDigest })];
 }
 
 function isValidIsoDate(value) {
@@ -111,9 +194,14 @@ export function validateDod(markdown, { release = false } = {}) {
   let cur = null;
   for (const line of String(markdown ?? "").split(/\r?\n/)) {
     const m = /^\s*-\s+\[([ xX])\]\s+(.*)$/.exec(line);
-    if (m) { cur = { checked: m[1].toLowerCase() === "x", text: m[2].trim() }; items.push(cur); }
-    else if (cur && /^\s{2,}\S/.test(line)) cur.text += ` ${line.trim()}`;
-    else cur = null;
+    if (m) {
+      cur = { checked: m[1].toLowerCase() === "x", text: m[2].trim() };
+      items.push(cur);
+    } else if (cur && /^\s{2,}\S/.test(line)) {
+      cur.text += ` ${line.trim()}`;
+    } else {
+      cur = null;
+    }
   }
   if (items.length === 0) return ["docs/e2e-deploy-dod.md has no checklist items"];
   const errors = [];
@@ -134,10 +222,9 @@ export function validateDod(markdown, { release = false } = {}) {
   return errors;
 }
 
-export function validatePlanLinks(markdown, planPath, root = ROOT) {
-  const links = extractLocalLinks(markdown);
-  const errors = links.map((t) => validateLink(planPath, t, root)).filter(Boolean);
-  const seen = new Set(links.map((t) => t.split("#")[0]));
+export function validatePlanLinks(markdown, _planPath, root = ROOT) {
+  const { errors } = checkLinks(root);
+  const seen = new Set(extractLocalLinks(markdown).map((t) => t.split("#")[0]));
   for (const req of REQUIRED_PLAN_LINKS) {
     if (!seen.has(req)) errors.push(`go-live plan missing required link: ${req}`);
   }
@@ -147,62 +234,209 @@ export function validatePlanLinks(markdown, planPath, root = ROOT) {
 export function validateRollbackGateFromRoot(root = ROOT) {
   const evPath = join(root, "docs/release/evidence/canary-drill.json");
   const polPath = join(root, "infra/release/canary-policy.json");
-  if (!existsSync(evPath)) return ["rollback evidence missing: docs/release/evidence/canary-drill.json"];
-  if (!existsSync(polPath)) return ["canary policy missing: infra/release/canary-policy.json"];
   try {
-    const ev = readJson(evPath, "go-live-check");
-    const pol = readJson(polPath, "go-live-check");
-    assertCanarySchema(ev, pol);
-    return validateCanaryEvidence(ev, pol).map((e) => `rollback gate: ${e}`);
-  } catch (e) { return [`rollback gate invalid: ${e.message}`]; }
+    return runCanaryCheck(evPath, polPath).errors.map((e) => `rollback gate: ${e}`);
+  } catch (e) {
+    return [`rollback gate: ${e.message}`];
+  }
 }
 
-export function validateRehearsalEvidence(ev) {
+export function validateRehearsalEvidence(ev, { release = false } = {}) {
   if (!ev || typeof ev !== "object" || Array.isArray(ev)) return ["rehearsal evidence must be a JSON object"];
   const errors = [];
-  if (ev.issue !== 664) errors.push("rehearsal issue must be 664");
-  if (typeof ev.executedAt !== "string" || Number.isNaN(Date.parse(ev.executedAt))) errors.push("rehearsal executedAt must be a valid ISO timestamp");
+  if (ev.issue !== undefined && (!Number.isInteger(ev.issue) || ev.issue <= 0)) {
+    errors.push("rehearsal issue must be a positive integer when provided");
+  }
+  if (typeof ev.executedAt !== "string" || Number.isNaN(Date.parse(ev.executedAt))) {
+    errors.push("rehearsal executedAt must be a valid ISO timestamp");
+  }
   if (ev.environment !== "staging") errors.push(`rehearsal environment must be staging (got ${ev.environment})`);
   if (typeof ev.liveCluster !== "boolean") errors.push("rehearsal liveCluster must be a boolean");
-  if (ev.liveCluster === false && (!ev.riskAcceptance?.required || !String(ev.riskAcceptance.owner ?? "").trim() || !String(ev.riskAcceptance.reason ?? "").trim())) {
-    errors.push("non-live rehearsal must include riskAcceptance { required: true, owner, reason }");
-  }
+
   const s = ev.signOff;
-  if (!s || !String(s.owner ?? "").trim() || Number.isNaN(Date.parse(s.timestamp ?? "")) || !["PASS", "BLOCKED_ON_SECRETS"].includes(s.status)) {
-    errors.push("rehearsal signOff requires owner, valid timestamp and status (PASS or BLOCKED_ON_SECRETS)");
+  const signStatus = s?.status;
+  if (!s || !["PENDING", "PASS", "BLOCKED_ON_SECRETS"].includes(signStatus)) {
+    errors.push("rehearsal signOff requires status (PENDING, PASS or BLOCKED_ON_SECRETS)");
+  } else if (signStatus === "PENDING") {
+    if (s.owner !== null && s.owner !== undefined && String(s.owner).trim() !== "") {
+      errors.push("pending rehearsal signOff must not assign an owner");
+    }
+    if (s.timestamp !== null && s.timestamp !== undefined && String(s.timestamp).trim() !== "") {
+      errors.push("pending rehearsal signOff must not set a timestamp");
+    }
+  } else {
+    if (ev.generatedBy !== GENERATOR_ID) {
+      errors.push(`rehearsal evidence with ${signStatus} signOff must be generated by ${GENERATOR_ID}`);
+    }
+    if (!String(s.owner ?? "").trim() || Number.isNaN(Date.parse(s.timestamp ?? ""))) {
+      errors.push(`rehearsal ${signStatus} signOff requires owner and valid timestamp`);
+    }
   }
-  if (!Array.isArray(ev.checks) || ev.checks.length === 0) errors.push("rehearsal checks must be a non-empty array");
-  else for (const c of ev.checks) {
-    if (!c?.id || !["PASS", "BLOCKED", "FAIL"].includes(c.status)) errors.push(`rehearsal check has invalid id or status: ${JSON.stringify(c)}`);
-    else if (c.status === "FAIL") errors.push(`rehearsal check failed: ${c.id}`);
+
+  if (ev.liveCluster === false) {
+    const ra = ev.riskAcceptance;
+    if (!ra || ra.required !== true || !String(ra.reason ?? "").trim() || !["PENDING", "ACCEPTED"].includes(ra.status)) {
+      errors.push("non-live rehearsal must include riskAcceptance { required: true, status (PENDING or ACCEPTED), reason }");
+    } else if (ra.status === "PENDING" && ra.owner !== null && ra.owner !== undefined && String(ra.owner).trim() !== "") {
+      errors.push("pending riskAcceptance must not assign an owner");
+    } else if (ra.status === "ACCEPTED" && !String(ra.owner ?? "").trim()) {
+      errors.push("accepted riskAcceptance requires an owner");
+    }
+  }
+
+  if (!Array.isArray(ev.checks) || ev.checks.length === 0) {
+    errors.push("rehearsal checks must be a non-empty array");
+  } else {
+    for (const c of ev.checks) {
+      if (!c?.id || !["PASS", "BLOCKED", "FAIL"].includes(c.status)) {
+        errors.push(`rehearsal check has invalid id or status: ${JSON.stringify(c)}`);
+      } else if (c.status === "FAIL") {
+        errors.push(`rehearsal check failed: ${c.id}`);
+      }
+    }
   }
   for (const flag of ["linksVerified", "overlayChecked", "dodValidated"]) {
     if (ev[flag] !== true) errors.push(`rehearsal ${flag} must be true`);
   }
   if (ev.rollbackEvidenceGate !== "PASS") errors.push("rehearsal rollbackEvidenceGate must be PASS");
+
+  if (release) {
+    if (ev.liveCluster !== true) errors.push("rehearsal evidence must record liveCluster: true before release");
+    if (signStatus !== "PASS") errors.push("rehearsal signOff.status must be PASS before release");
+    if (Array.isArray(ev.checks) && ev.checks.some((c) => c.status !== "PASS")) {
+      errors.push("all rehearsal checks must be PASS before release");
+    }
+    if (ev.riskAcceptance?.required && ev.riskAcceptance?.status !== "ACCEPTED") {
+      errors.push("rehearsal riskAcceptance must be ACCEPTED before release");
+    }
+  }
   return errors;
 }
 
-const arg = (argv, flag, fallback) => (argv.indexOf(flag) >= 0 ? argv[argv.indexOf(flag) + 1] : fallback);
+export function buildRehearsalRecord({ env = "staging", envVars = {}, root = ROOT, planErrors, overlayErrors, dodErrors, rollbackErrors, issue }) {
+  const { argoErrors, endpointErrors } = checkEnvVars(env, envVars);
+  const liveCluster = argoErrors.length === 0 && endpointErrors.length === 0 && overlayErrors.length === 0 && planErrors.length === 0 && dodErrors.length === 0 && rollbackErrors.length === 0;
+  const argoMissing = !String(envVars.ARGOCD_SERVER ?? "").trim() || !String(envVars.ARGOCD_AUTH_TOKEN ?? "").trim();
+  const endpointMissing = !String(envVars.TARGET_ENDPOINT ?? "").trim() || !String(envVars.VAULT_ADDR ?? "").trim();
+
+  const record = {
+    ...(issue !== undefined ? { issue } : {}),
+    generatedBy: GENERATOR_ID,
+    executedAt: new Date().toISOString(),
+    environment: env,
+    liveCluster,
+    signOff: {
+      status: "PENDING",
+      owner: null,
+      timestamp: null,
+      requiredRole: "platform-sre",
+    },
+    checks: [
+      { id: "plan_links", status: planErrors.length === 0 ? "PASS" : "FAIL", detail: planErrors.length === 0 ? "go-live plan and local doc links resolve" : planErrors.join("; ") },
+      { id: "rollback_evidence_gate", status: rollbackErrors.length === 0 ? "PASS" : "FAIL", detail: rollbackErrors.length === 0 ? "canary-drill.json passes check-canary-evidence.mjs" : rollbackErrors.join("; ") },
+      { id: "overlay_immutable", status: overlayErrors.length === 0 ? "PASS" : "FAIL", detail: overlayErrors.length === 0 ? `${env} overlay uses immutable tags and overrides managed.invalid` : overlayErrors.join("; ") },
+      { id: "dod_owned_and_dated", status: dodErrors.length === 0 ? "PASS" : "FAIL", detail: dodErrors.length === 0 ? "open DoD items carry owner and ISO due date" : dodErrors.join("; ") },
+      { id: "prod_rehearsal_guard", status: "PASS", detail: "rehearsal mode rejects prod env and production endpoints" },
+      { id: "argocd_credentials", status: argoErrors.length === 0 ? "PASS" : (argoMissing ? "BLOCKED" : "FAIL"), detail: argoErrors.length === 0 ? "ARGOCD_SERVER and ARGOCD_AUTH_TOKEN configured" : argoErrors.join("; ") },
+      { id: "staging_endpoints_and_vault", status: endpointErrors.length === 0 ? "PASS" : (endpointMissing ? "BLOCKED" : "FAIL"), detail: endpointErrors.length === 0 ? "TARGET_ENDPOINT and VAULT_ADDR configured" : endpointErrors.join("; ") },
+    ],
+    linksVerified: planErrors.length === 0,
+    overlayChecked: overlayErrors.length === 0,
+    dodValidated: dodErrors.length === 0,
+    rollbackEvidenceGate: rollbackErrors.length === 0 ? "PASS" : "FAIL",
+    riskAcceptance: liveCluster
+      ? { required: false, status: "NOT_REQUIRED", owner: null, reason: "Live staging prerequisites verified." }
+      : {
+          required: true,
+          status: "PENDING",
+          owner: null,
+          requiredRole: "platform-sre",
+          reason: "Staging Argo CD credentials, Vault address and cluster endpoint are absent locally/in CI; live cluster sync and DoD sign-off remain pending.",
+        },
+  };
+  return { record, prereqErrors: [...argoErrors, ...endpointErrors] };
+}
+
+function arg(argv, flag, fallback) {
+  const idx = argv.indexOf(flag);
+  if (idx < 0) return fallback;
+  const val = argv[idx + 1];
+  if (val === undefined || val.startsWith("--")) {
+    throw new GateInputError(`go-live-check: ${flag} requires a value`);
+  }
+  return val;
+}
 
 export function main(argv = process.argv.slice(2), envVars = process.env, log = console.log, logErr = console.error) {
-  const root = resolve(arg(argv, "--root", ROOT));
-  const env = arg(argv, "--env", "staging");
-  const mode = arg(argv, "--mode", "check");
-  const release = argv.includes("--release");
-  const requireDigest = release || argv.includes("--require-digest");
-  const planPath = resolve(root, arg(argv, "--plan", "docs/go-live-plan.md"));
-  const dodPath = resolve(root, arg(argv, "--dod", "docs/e2e-deploy-dod.md"));
-  const rehPath = resolve(root, arg(argv, "--rehearsal", "docs/release/evidence/go-live-rehearsal.json"));
-  const errors = (release || argv.includes("--require-env") || mode === "prereq" || mode === "rehearsal")
-    ? validatePrereqs({ env, mode, envVars, root, requireDigest })
-    : (VALID_ENVS.has(env) ? validateOverlayFile({ env, root, requireDigest }) : [`unknown environment "${env}"`]);
+  let root, env, mode, release, requireDigest, requireEnv, planPath, dodPath, rehPath, outPath, issue;
   try {
-    errors.push(...validatePlanLinks(readInput(planPath, "go-live-plan"), planPath, root));
-    errors.push(...validateDod(readInput(dodPath, "e2e-deploy-dod"), { release }));
-    errors.push(...validateRehearsalEvidence(requireObject(readJson(rehPath, "go-live-rehearsal"), "go-live-rehearsal")));
-  } catch (error) { return reportUndecidable("go-live-check", error); }
-  errors.push(...validateRollbackGateFromRoot(root));
+    root = resolve(arg(argv, "--root", ROOT));
+    env = arg(argv, "--env", "staging");
+    mode = arg(argv, "--mode", "check");
+    release = argv.includes("--release");
+    requireDigest = release || argv.includes("--require-digest");
+    requireEnv = argv.includes("--require-env");
+    planPath = resolve(root, arg(argv, "--plan", "docs/go-live-plan.md"));
+    dodPath = resolve(root, arg(argv, "--dod", "docs/e2e-deploy-dod.md"));
+    rehPath = resolve(root, arg(argv, "--rehearsal", "docs/release/evidence/go-live-rehearsal.json"));
+    outPath = arg(argv, "--out", undefined);
+    const rawIssue = arg(argv, "--issue", undefined);
+    if (rawIssue !== undefined) {
+      issue = Number(rawIssue);
+      if (!Number.isInteger(issue) || issue <= 0) throw new GateInputError(`go-live-check: invalid --issue "${rawIssue}"`);
+    }
+  } catch (error) {
+    return reportUndecidable("go-live-check", error);
+  }
+
+  if (!VALID_MODES.has(mode)) {
+    logErr(`go-live-check failed (${env}, mode=${mode}):\n  - unknown mode "${mode}" (expected check, prereq or rehearsal)`);
+    return EXIT.FAIL;
+  }
+  if (mode === "rehearsal") {
+    const guard = checkRehearsalProdGuard(env, envVars);
+    if (guard.length > 0) {
+      logErr(`go-live-check failed (${env}, mode=${mode}):\n  - ${guard[0]}`);
+      return EXIT.FAIL;
+    }
+  }
+  if (!VALID_ENVS.has(env)) {
+    logErr(`go-live-check failed (${env}, mode=${mode}):\n  - unknown environment "${env}" (expected ${ENVIRONMENTS.join(", ")})`);
+    return EXIT.FAIL;
+  }
+
+  const overlayErrors = validateOverlayFile({ env, root, requireDigest });
+  let planText, dodText;
+  try {
+    planText = readInput(planPath, "go-live-plan");
+    dodText = readInput(dodPath, "e2e-deploy-dod");
+  } catch (error) {
+    return reportUndecidable("go-live-check", error);
+  }
+  const planErrors = validatePlanLinks(planText, planPath, root);
+  const dodErrors = validateDod(dodText, { release });
+  const rollbackErrors = validateRollbackGateFromRoot(root);
+
+  const errors = [...overlayErrors, ...planErrors, ...dodErrors, ...rollbackErrors];
+  if (mode === "rehearsal" && outPath) {
+    const { record, prereqErrors } = buildRehearsalRecord({ env, envVars, root, planErrors, overlayErrors, dodErrors, rollbackErrors, issue });
+    const fullOut = resolve(root, outPath);
+    mkdirSync(dirname(fullOut), { recursive: true });
+    writeFileSync(fullOut, `${JSON.stringify(record, null, 2)}\n`, "utf8");
+    errors.push(...prereqErrors, ...validateRehearsalEvidence(record, { release }));
+  } else {
+    try {
+      const rehObj = requireObject(readJson(rehPath, "go-live-rehearsal"), "go-live-rehearsal");
+      errors.push(...validateRehearsalEvidence(rehObj, { release }));
+    } catch (error) {
+      return reportUndecidable("go-live-check", error);
+    }
+    if (release || requireEnv || mode === "prereq" || mode === "rehearsal") {
+      const { argoErrors, endpointErrors } = checkEnvVars(env, envVars);
+      errors.push(...argoErrors, ...endpointErrors);
+    }
+  }
+
   if (errors.length > 0) {
     logErr(`go-live-check failed (${env}, mode=${mode}):`);
     for (const e of errors) logErr(`  - ${e}`);
