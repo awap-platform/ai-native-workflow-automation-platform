@@ -1,0 +1,21 @@
+{
+  "issue": 664,
+  "executedAt": "2026-12-22T01:59:02.729Z",
+  "environment": "staging",
+  "liveCluster": false,
+  "signOff": { "owner": "platform-sre", "timestamp": "2026-12-22T01:59:02.729Z", "status": "BLOCKED_ON_SECRETS" },
+  "checks": [
+    { "id": "plan_links", "status": "PASS", "detail": "docs/go-live-plan.md links resolve to runbooks and evidence files" },
+    { "id": "rollback_evidence_gate", "status": "PASS", "detail": "canary-drill.json passes check-canary-evidence.mjs" },
+    { "id": "overlay_no_latest", "status": "PASS", "detail": "staging overlay uses staging tags, not :latest" },
+    { "id": "dod_owned_and_dated", "status": "PASS", "detail": "open DoD items carry owner and ISO due date" },
+    { "id": "prod_rehearsal_guard", "status": "PASS", "detail": "rehearsal mode rejects prod env and endpoints" },
+    { "id": "argocd_credentials", "status": "BLOCKED", "detail": "ARGOCD_SERVER and ARGOCD_AUTH_TOKEN are unset" },
+    { "id": "staging_endpoints_and_vault", "status": "BLOCKED", "detail": "TARGET_ENDPOINT and VAULT_ADDR are unset; live staging cluster unavailable" }
+  ],
+  "linksVerified": true,
+  "overlayChecked": true,
+  "dodValidated": true,
+  "rollbackEvidenceGate": "PASS",
+  "riskAcceptance": { "required": true, "owner": "platform-sre", "reason": "Staging Argo CD credentials, Vault address and cluster endpoint are absent locally/in CI; live cluster sync and DoD sign-off remain open with owner platform-sre." }
+}
