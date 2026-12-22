@@ -82,7 +82,7 @@ public class SlaBreachDetector {
         Clock.systemUTC());
   }
 
-  SlaBreachDetector(
+  public SlaBreachDetector(
       TaskRepository taskRepository,
       WorkflowInstanceRepository workflowInstanceRepository,
       SlaBreachRepository breachRepository,

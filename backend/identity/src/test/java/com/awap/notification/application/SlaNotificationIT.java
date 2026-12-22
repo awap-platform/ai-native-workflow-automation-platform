@@ -202,6 +202,53 @@ class SlaNotificationIT {
   }
 
   @Test
+  void deliversWarningsAndBreachesToTenantAdminsWithAuditRows() {
+    Task task = openTask();
+    User adminRecipient = user(UUID.randomUUID(), "admin@example.com");
+    when(users.findByTenantIdAndRoleAndDeletedFalseOrderByCreatedAtAsc(tenantId, Role.TENANT_ADMIN))
+        .thenReturn(List.of(adminRecipient));
+    SlaNotificationProducer producer = producer();
+
+    SlaNotificationEvent warning =
+        new SlaNotificationEvent(
+            tenantId,
+            "SLA_WARNING",
+            "TASK",
+            task.getId(),
+            task.getId(),
+            null,
+            "TASK",
+            null,
+            task.getEscalateAt(),
+            task.getTitle(),
+            "TASK:" + task.getId() + ":" + task.getEscalateAt().toEpochMilli(),
+            900L);
+    producer.onSlaNotificationEvent(warning);
+    producer.onSlaNotificationEvent(breach(task));
+
+    ArgumentCaptor<Object> payload = ArgumentCaptor.forClass(Object.class);
+    verify(outbox, times(2))
+        .publish(
+            eq(tenantId),
+            eq("NOTIFICATION"),
+            eq(task.getId()),
+            eq("NOTIFICATION_REQUESTED"),
+            payload.capture());
+    ArgumentCaptor<OrganizationAuditEvent> audited =
+        ArgumentCaptor.forClass(OrganizationAuditEvent.class);
+    verify(audit, times(2)).save(audited.capture());
+    assertThat(audited.getAllValues())
+        .extracting(OrganizationAuditEvent::getAction)
+        .containsOnly("SLA_NOTIFICATION_SCHEDULED");
+    Integer dedupeRows =
+        admin.queryForObject(
+            "SELECT count(*) FROM sla_notification_dedupes WHERE tenant_id = ?",
+            Integer.class,
+            tenantId);
+    assertThat(dedupeRows).isEqualTo(2);
+  }
+
+  @Test
   void skipsASuppressedRecipientAndRecordsTheReason() {
     UUID contact = UUID.randomUUID();
     User blocked = user(contact, "blocked@example.com");
