@@ -96,6 +96,8 @@ export const queryKeys = {
       ["admin", "usage", tenantId, from ?? null, to ?? null] as const,
     breakGlass: () => ["admin", "break-glass"] as const,
     ssoProviders: () => ["admin", "sso-providers"] as const,
+    incidents: () => ["admin", "incidents"] as const,
+    incidentDetail: (id: string) => ["admin", "incidents", id] as const,
   },
   organizationTree: {
     all: ["organization-tree"] as const,

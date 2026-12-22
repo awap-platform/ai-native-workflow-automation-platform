@@ -23,6 +23,7 @@
   "nav.auditLog": "Audit log",
   "nav.cspReports": "CSP reports",
   "nav.ssoProviders": "Single sign-on",
+  "nav.incidents": "Incidents",
   "nav.designSystem": "Design system",
   "breadcrumb.home": "Home",
   "breadcrumb.current": "Current page",

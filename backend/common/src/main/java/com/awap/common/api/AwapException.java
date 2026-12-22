@@ -27,4 +27,19 @@ public class AwapException extends RuntimeException {
   public HttpStatus status() {
     return status;
   }
+
+  /** Builds a 400 validation failure without making domain callers import Spring types. */
+  public static AwapException validation(String detail) {
+    return new AwapException(ErrorCode.VALIDATION_FAILED, HttpStatus.BAD_REQUEST, detail);
+  }
+
+  /** Builds a 409 state conflict without making domain callers import Spring types. */
+  public static AwapException conflict(String detail) {
+    return new AwapException(ErrorCode.RESOURCE_CONFLICT, HttpStatus.CONFLICT, detail);
+  }
+
+  /** Builds a 404 not-found failure without making domain callers import Spring types. */
+  public static AwapException notFound(String detail) {
+    return new AwapException(ErrorCode.RESOURCE_NOT_FOUND, HttpStatus.NOT_FOUND, detail);
+  }
 }

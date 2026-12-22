@@ -141,6 +141,24 @@ public class NotificationTemplateRenderer {
                       + " e-posta adresinizi doğrulayın: {{verifyUrl}} (bağlantı {{expiresAt}}"
                       + " tarihinde sona erer).")),
           Map.entry(
+              "incident-warning",
+              Map.of(
+                  "en",
+                  "Incident {{incidentId}} ({{severity}}) \"{{title}}\" is due at {{dueAt}}."
+                      + " Open: {{link}}",
+                  "tr",
+                  "Olay {{incidentId}} ({{severity}}) \"{{title}}\" süresi {{dueAt}} tarihinde"
+                      + " doluyor. Aç: {{link}}")),
+          Map.entry(
+              "incident-breach",
+              Map.of(
+                  "en",
+                  "Incident {{incidentId}} ({{severity}}) \"{{title}}\" passed its deadline"
+                      + " {{dueAt}}. Open: {{link}}",
+                  "tr",
+                  "Olay {{incidentId}} ({{severity}}) \"{{title}}\" süresi {{dueAt}} tarihinde"
+                      + " geçti. Aç: {{link}}")),
+          Map.entry(
               "sla-monthly-report",
               Map.of(
                   "en",

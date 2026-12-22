@@ -15,6 +15,7 @@ by the dashboard/alert tests in CI.
 | `awap.sla.breaches` | `awap_sla_breaches_total` | `SlaBreachDetector` (tags `tenant`, bounded `source` and `severity`; unexpected values normalize to `UNKNOWN`) | SLA breaches (1h) | – |
 | `awap.sla.monthly.reports` | `awap_sla_monthly_reports_total` | `SlaMonthlyReportService` and `SlaMonthlyReportScheduler` (tag `result` = `success`, `failure` or `notification_failed`) | – | – |
 | `awap.sla.monthly.report.duration` | `awap_sla_monthly_report_duration_seconds_*` | `SlaMonthlyReportService` (generation timer) | – | – |
+| `awap.incident.breaches` | `awap_incident_breaches_total` | `IncidentTimerService` (tags `scope` RESPONSE/RESOLUTION and `severity`) | – | – |
 | `awap.notification.deliveries` | `awap_notification_deliveries_total` | `NotificationService` | Notification deliveries and failures | – |
 | `awap.notification.attempts` | `awap_notification_attempts_total` | `NotificationService` | Notification deliveries and failures | – |
 | `awap.notification.dispatch.latency` | `awap_notification_dispatch_latency_seconds_*` | `NotificationService` | Notification retry lag and dispatch latency | – |

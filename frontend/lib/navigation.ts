@@ -161,6 +161,13 @@ export const NAV_GROUPS: NavGroup[] = [
         requiredRoles: [...ADMIN_ROLES, "SYSTEM_ADMIN"],
       },
       {
+        href: "/admin/incidents",
+        labelKey: "nav.incidents",
+        icon: "shield",
+        keywords: ["incident", "sev1", "sev2", "sev3", "severity", "on-call"],
+        requiredRoles: ADMIN_ROLES,
+      },
+      {
         href: "/design-system",
         labelKey: "nav.designSystem",
         icon: "palette",

@@ -45,6 +45,8 @@ tags:
     description: Tenant notification inbox and delivery history.
   - name: Analytics
     description: Process, task and approval analytics aggregates.
+  - name: Incidents
+    description: Tenant incident records, severity classification, deadlines and timeline.
   - name: Admin
     description: Tenant identity administration, operate health and audit console.
   - name: Webhooks
@@ -6591,6 +6593,320 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
 
+  /api/v1/incidents:
+    get:
+      operationId: listIncidents
+      summary: List tenant incidents
+      description: Returns the tenant's incidents, newest first, capped at 100. Requires USER_MANAGE and a tenant or system admin role.
+      tags: [Incidents]
+      responses:
+        "200":
+          description: Tenant incidents, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/IncidentSummary"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The caller lacks USER_MANAGE or a tenant admin role.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+    post:
+      operationId: createIncident
+      summary: Open a classified incident
+      description: >-
+        Classifies the impact criteria with the documented Sev1/Sev2/Sev3 mapping, computes response
+        and resolution deadlines and writes the OPENED timeline and audit rows. Downgrading the
+        baseline requires a justification. Requires USER_MANAGE and a tenant or system admin role.
+      tags: [Incidents]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IncidentRequest"
+      responses:
+        "201":
+          description: Incident created with its timeline.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IncidentDetail"
+        "400":
+          description: Empty impact, unknown impact/severity, blank title or missing downgrade justification.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The caller lacks USER_MANAGE or a tenant admin role.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+
+  /api/v1/incidents/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getIncident
+      summary: Read a tenant incident with its timeline
+      description: Returns the incident and its append-only timeline. An incident of another tenant is a 404.
+      tags: [Incidents]
+      responses:
+        "200":
+          description: Incident detail with timeline.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IncidentDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The caller lacks USER_MANAGE or a tenant admin role.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: The incident does not exist for the caller's tenant.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+    put:
+      operationId: updateIncident
+      summary: Update an incident and reclassify it
+      description: Updates the title, summary and classification while the incident is open or acknowledged; reclassifying resets timer markers when deadlines change.
+      tags: [Incidents]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IncidentRequest"
+      responses:
+        "200":
+          description: Updated incident detail.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IncidentDetail"
+        "400":
+          description: Validation error.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The caller lacks USER_MANAGE or a tenant admin role.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: The incident does not exist for the caller's tenant.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: The incident is terminal or was modified by another request.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+
+  /api/v1/incidents/{id}/acknowledge:
+    post:
+      operationId: acknowledgeIncident
+      summary: Acknowledge an open incident
+      description: Moves an OPEN incident to ACKNOWLEDGED, records the acknowledgement instant, appends a timeline row and audits the change.
+      tags: [Incidents]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Acknowledged incident detail.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IncidentDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The caller lacks USER_MANAGE or a tenant admin role.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: The incident does not exist for the caller's tenant.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: The transition or optimistic update conflict is not allowed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+
+  /api/v1/incidents/{id}/resolve:
+    post:
+      operationId: resolveIncident
+      summary: Resolve an open or acknowledged incident
+      description: Moves an OPEN or ACKNOWLEDGED incident to RESOLVED and records the resolution instant.
+      tags: [Incidents]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Resolved incident detail.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IncidentDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The caller lacks USER_MANAGE or a tenant admin role.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: The incident does not exist for the caller's tenant.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: The transition is not allowed or the incident changed concurrently.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+
+  /api/v1/incidents/{id}/close:
+    post:
+      operationId: closeIncident
+      summary: Close a resolved incident
+      description: Moves a RESOLVED incident to CLOSED and records the close instant.
+      tags: [Incidents]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Closed incident detail.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IncidentDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The caller lacks USER_MANAGE or a tenant admin role.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: The incident does not exist for the caller's tenant.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: The transition is not allowed or the incident changed concurrently.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+
+  /api/v1/incidents/{id}/notes:
+    post:
+      operationId: appendIncidentNote
+      summary: Append a note to an incident timeline
+      description: Appends an immutable NOTE row. The note is length bounded and never logged or copied into the audit payload.
+      tags: [Incidents]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IncidentNoteRequest"
+      responses:
+        "200":
+          description: Incident detail with the updated timeline.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IncidentDetail"
+        "400":
+          description: The note is blank or longer than 1000 characters.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The caller lacks USER_MANAGE or a tenant admin role.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: The incident does not exist for the caller's tenant.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "409":
+          description: Closed incidents do not accept notes.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+
   /api/v1/analytics/sla-monthly-reports/{month}:
     get:
       operationId: getSlaMonthlyReport
@@ -6964,6 +7280,130 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SlaBreachRow"
+    IncidentRequest:
+      type: object
+      required: [title, impact]
+      properties:
+        title:
+          type: string
+          maxLength: 255
+        summary:
+          type: string
+          maxLength: 2000
+          nullable: true
+        impact:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            enum: [TENANT_WIDE_OUTAGE, DATA_LOSS, SECURITY_EVENT, DEGRADED_CORE_WORKFLOW, SINGLE_TENANT_INCONVENIENCE]
+        overrideSeverity:
+          type: string
+          enum: [SEV1, SEV2, SEV3]
+          nullable: true
+        overrideJustification:
+          type: string
+          maxLength: 1000
+          nullable: true
+    IncidentNoteRequest:
+      type: object
+      required: [note]
+      properties:
+        note:
+          type: string
+          maxLength: 1000
+    IncidentSummary:
+      type: object
+      required: [id, tenantId, title, severity, defaultSeverity, overrideApplied, impact, status, openedAt, responseDueAt, resolutionDueAt, version, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenantId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        summary:
+          type: string
+          nullable: true
+        severity:
+          type: string
+          enum: [SEV1, SEV2, SEV3]
+        defaultSeverity:
+          type: string
+          enum: [SEV1, SEV2, SEV3]
+        overrideApplied:
+          type: boolean
+        overrideJustification:
+          type: string
+          nullable: true
+        impact:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+          enum: [OPEN, ACKNOWLEDGED, RESOLVED, CLOSED]
+        openedAt:
+          type: string
+          format: date-time
+        acknowledgedAt:
+          type: string
+          format: date-time
+          nullable: true
+        resolvedAt:
+          type: string
+          format: date-time
+          nullable: true
+        closedAt:
+          type: string
+          format: date-time
+          nullable: true
+        responseDueAt:
+          type: string
+          format: date-time
+        resolutionDueAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    IncidentEvent:
+      type: object
+      required: [id, eventType, occurredAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        eventType:
+          type: string
+        actorId:
+          type: string
+          format: uuid
+          nullable: true
+        detail:
+          type: string
+          nullable: true
+        occurredAt:
+          type: string
+          format: date-time
+    IncidentDetail:
+      type: object
+      required: [incident, timeline]
+      properties:
+        incident:
+          $ref: "#/components/schemas/IncidentSummary"
+        timeline:
+          type: array
+          items:
+            $ref: "#/components/schemas/IncidentEvent"
     SlaMonthlyReport:
       type: object
       required: [id, tenantId, month, periodStart, periodEnd, generatedAt, totals, breachRate, bySource, topProcesses]
