@@ -72,7 +72,7 @@ public class TaskReminderScheduler {
         Clock.systemUTC());
   }
 
-  TaskReminderScheduler(
+  public TaskReminderScheduler(
       TaskRepository taskRepository,
       TaskReminderMarkerStore markerStore,
       OutboxEventPublisher outboxEventPublisher,

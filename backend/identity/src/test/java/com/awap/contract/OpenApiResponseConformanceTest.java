@@ -20,12 +20,24 @@ import com.atlassian.oai.validator.OpenApiInteractionValidator;
 import com.atlassian.oai.validator.model.Request;
 import com.atlassian.oai.validator.model.SimpleResponse;
 import com.atlassian.oai.validator.report.ValidationReport;
+import com.awap.analytics.application.SlaMonthlyReportService;
+import com.awap.analytics.domain.SlaMonthlyReport;
 import com.awap.common.api.AwapException;
 import com.awap.common.api.ErrorCode;
 import com.awap.identity.IdentityApplication;
 import com.awap.identity.application.AuthService;
 import com.awap.identity.application.TokenPair;
 import com.awap.identity.infrastructure.security.TenantContext;
+import com.awap.incident.application.IncidentService;
+import com.awap.incident.domain.Incident;
+import com.awap.incident.domain.IncidentClassification;
+import com.awap.incident.domain.IncidentEvent;
+import com.awap.incident.domain.IncidentEventType;
+import com.awap.incident.domain.IncidentImpact;
+import com.awap.incident.domain.IncidentSeverity;
+import com.awap.incident.domain.IncidentSlaPolicy;
+import com.awap.notification.application.SlaContactPolicyService;
+import com.awap.notification.domain.SlaContactPolicy;
 import com.awap.task.application.TaskCollaborationService;
 import com.awap.task.application.TaskService;
 import com.awap.task.interfaces.dto.TaskResponse;
@@ -35,6 +47,7 @@ import com.awap.workflow.interfaces.dto.WorkflowDefinitionResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -79,6 +92,9 @@ class OpenApiResponseConformanceTest {
   @MockitoBean private TaskCollaborationService collaborationService;
   @MockitoBean private WorkflowDefinitionService workflowDefinitionService;
   @MockitoBean private WorkflowExpressionValidationService expressionValidationService;
+  @MockitoBean private SlaMonthlyReportService slaMonthlyReportService;
+  @MockitoBean private IncidentService incidentService;
+  @MockitoBean private SlaContactPolicyService slaContactPolicyService;
 
   private MockMvc mockMvc;
 
@@ -251,6 +267,96 @@ class OpenApiResponseConformanceTest {
             .andReturn();
 
     assertConforms(result, "/api/v1/workflow-definitions", Request.Method.GET);
+  }
+
+  @Test
+  void slaMonthlyReportDownloadConformsToTheContract() throws Exception {
+    UUID tenant = UUID.randomUUID();
+    UUID user = UUID.randomUUID();
+    TenantContext.set(tenant, user, "MANAGER");
+    SlaMonthlyReport report =
+        new SlaMonthlyReport(
+            UUID.randomUUID(),
+            tenant,
+            "2026-06",
+            Instant.parse("2026-06-01T00:00:00Z"),
+            Instant.parse("2026-07-01T00:00:00Z"),
+            Instant.parse("2026-07-01T01:15:00Z"),
+            new SlaMonthlyReport.Totals(3, 2, 1),
+            0.3333,
+            List.of(new SlaMonthlyReport.SourceBreakdown("TASK", 3, 2, 1)),
+            List.of(new SlaMonthlyReport.TopProcess(UUID.randomUUID(), 1)));
+    when(slaMonthlyReportService.parseMonth("2026-06")).thenReturn(YearMonth.of(2026, 6));
+    when(slaMonthlyReportService.require(tenant, YearMonth.of(2026, 6))).thenReturn(report);
+
+    MvcResult result =
+        mockMvc
+            .perform(
+                get("/api/v1/analytics/sla-monthly-reports/2026-06")
+                    .with(user("u").authorities(new SimpleGrantedAuthority("INSTANCE_READ"))))
+            .andExpect(status().isOk())
+            .andReturn();
+
+    assertConforms(result, "/api/v1/analytics/sla-monthly-reports/{month}", Request.Method.GET);
+  }
+
+  @Test
+  void incidentCreationResponseConformsToTheContract() throws Exception {
+    UUID tenant = UUID.randomUUID();
+    UUID actor = UUID.randomUUID();
+    TenantContext.set(tenant, actor, "TENANT_ADMIN");
+    Instant now = Instant.parse("2026-06-12T10:00:00Z");
+    Incident incident =
+        Incident.open(
+            tenant,
+            "Tenant outage",
+            null,
+            new IncidentClassification.Result(
+                IncidentSeverity.SEV1, IncidentSeverity.SEV1, false, null),
+            java.util.Set.of(IncidentImpact.TENANT_WIDE_OUTAGE),
+            new IncidentSlaPolicy.Deadlines(
+                Instant.parse("2026-06-12T10:15:00Z"), Instant.parse("2026-06-12T14:00:00Z")),
+            actor,
+            now);
+    when(incidentService.create(any(), any(), any(), any(), any(), any(), any()))
+        .thenReturn(incident);
+    when(incidentService.timeline(any(), any()))
+        .thenReturn(
+            List.of(
+                IncidentEvent.of(
+                    tenant, incident.id(), IncidentEventType.OPENED, actor, "severity=SEV1", now)));
+
+    MvcResult result =
+        mockMvc
+            .perform(
+                post("/api/v1/incidents")
+                    .with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"title\":\"Tenant outage\",\"impact\":[\"TENANT_WIDE_OUTAGE\"]}")
+                    .with(user("u").authorities(new SimpleGrantedAuthority("USER_MANAGE"))))
+            .andExpect(status().isCreated())
+            .andReturn();
+
+    assertConforms(result, "/api/v1/incidents", Request.Method.POST);
+  }
+
+  @Test
+  void slaContactPolicyResponseConformsToTheContract() throws Exception {
+    UUID tenant = UUID.randomUUID();
+    UUID user = UUID.randomUUID();
+    TenantContext.set(tenant, user, "TENANT_ADMIN");
+    when(slaContactPolicyService.get(tenant))
+        .thenReturn(new SlaContactPolicy(tenant, List.of(), null, null, Instant.EPOCH));
+
+    MvcResult result =
+        mockMvc
+            .perform(
+                get("/api/v1/admin/sla-contact-policy")
+                    .with(user("u").authorities(new SimpleGrantedAuthority("USER_MANAGE"))))
+            .andExpect(status().isOk())
+            .andReturn();
+
+    assertConforms(result, "/api/v1/admin/sla-contact-policy", Request.Method.GET);
   }
 
   private static void assertConforms(MvcResult result, String path, Request.Method method)
