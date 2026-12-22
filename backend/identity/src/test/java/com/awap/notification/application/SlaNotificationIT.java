@@ -443,6 +443,7 @@ class SlaNotificationIT {
           registry,
           new NotificationDedupeKeyFactory(),
           new NotificationDedupeWindowResolver(new NotificationDedupeProperties(), renderer),
+          null,
           null);
     }
 

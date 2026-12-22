@@ -327,6 +327,37 @@ class NotificationRetryWorkerTest {
     assertThat(adapter.invocations.get()).isEqualTo(1);
   }
 
+  @Test
+  void permanentPushRejectionInvokesTheTokenRevoker() {
+    PushTokenRevoker revoker = mock(PushTokenRevoker.class);
+    KafkaTenantContext tenantContext = mock(KafkaTenantContext.class);
+    when(tenantContext.call(any(), any()))
+        .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get());
+    NotificationRetryWorker hooked =
+        new NotificationRetryWorker(
+            List.of(adapter),
+            renderer,
+            store,
+            outbox,
+            tenantContext,
+            registry,
+            policy,
+            64,
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            null,
+            revoker);
+    UUID id =
+        store.addDueRow(TENANT, NotificationChannel.EMAIL, "a@example.com", NOW, 1, "RETRYING");
+    adapter.failure = NotificationDeliveryException.permanent("FCM_REJECTED", "invalid token");
+    Issued issued = claim(id, NOW);
+
+    hooked.deliver(issued.claim(), issued.token(), NOW);
+
+    verify(revoker)
+        .revokeIfPush(TENANT, NotificationChannel.EMAIL, "a@example.com", "FCM_REJECTED");
+    assertThat(store.row(id).status).isEqualTo("FAILED");
+  }
+
   private NotificationRetryWorker workerWith(NotificationSuppressionStore suppressionStore) {
     KafkaTenantContext tenantContext = mock(KafkaTenantContext.class);
     when(tenantContext.call(any(), any()))

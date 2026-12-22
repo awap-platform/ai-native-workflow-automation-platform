@@ -176,3 +176,29 @@ classification as the other HTTP providers.
   `evil-hooks.slack.com`, so a notification can never be redirected to an arbitrary target.
 - Tests: `SlackChannelAdapterTest`, `TeamsChannelAdapterTest` and the new cases in
   `NotificationRecipientsTest` assert the wire payload, the retry classification and the allowlist.
+
+## Mobile push device contract (issue #632)
+
+Authenticated users manage their own devices under `/api/v1/device-tokens`:
+
+1. `POST /api/v1/device-tokens` with `{"platform":"ANDROID|IOS|WEB","token":"<provider token>"}`
+   registers the FCM/APNs token. Tokens are 16 to 4096 URL-safe characters
+   (`[A-Za-z0-9_.:-]`). The response is masked (`***<last4>`); the raw token is stored
+   AES-256-GCM encrypted (key: `awap.notification.device-token-key`) with a SHA-256 hash for
+   uniqueness. Each user is capped at `awap.notification.max-device-tokens` active devices
+   (default 10).
+2. `POST /api/v1/device-tokens/refresh` touches `last_seen_at` without duplicating the row.
+3. `GET /api/v1/device-tokens` lists the caller's active devices (masked).
+4. `DELETE /api/v1/device-tokens/{id}` revokes one of the caller's devices. Foreign ids return
+   the same 404 shape.
+
+The `PUSH` channel treats the recipient as a tenant user id and fans the notification out to
+every active token of that user through the existing retry/DLQ pipeline. Provider message ids
+are stored on each delivery row. A permanent provider rejection revokes the token immediately
+(bound for both the first attempt and the retry worker); retryable failures leave the token
+active. Deleting a user revokes all of their tokens. When the user has no active token the
+send is skipped and counted on `awap_push_notifications_skipped_total{reason="no_active_token"}`.
+
+Metrics: `awap_push_devices_registered_total{platform}`,
+`awap_push_notifications_sent_total`, `awap_push_notifications_skipped_total{reason}`,
+`awap_push_tokens_revoked_total{reason}`.

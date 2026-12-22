@@ -68,6 +68,7 @@ public class NotificationService {
   private final NotificationDedupeKeyFactory dedupeKeyFactory;
   private final NotificationDedupeWindowResolver dedupeWindowResolver;
   private final NotificationSuppressionStore suppressionStore;
+  private final PushTokenRevoker pushTokenRevoker;
 
   /** Test convenience: no persistence, default policy. */
   NotificationService(
@@ -99,7 +100,8 @@ public class NotificationService {
       @Value("${awap.notification.retry-delays-ms:1000,5000,25000}") String retryDelays,
       @Value("${awap.notification.max-attempts:3}") int maxAttempts,
       @Value("${awap.notification.max-body-bytes:262144}") int maxBodyBytes,
-      @Value("${awap.notification.first-attempt-grace-ms:60000}") long firstAttemptGraceMs) {
+      @Value("${awap.notification.first-attempt-grace-ms:60000}") long firstAttemptGraceMs,
+      PushTokenRevoker pushTokenRevoker) {
     this(
         channelAdapters,
         renderer,
@@ -112,28 +114,8 @@ public class NotificationService {
         meterRegistry,
         dedupeKeyFactory,
         dedupeWindowResolver,
-        suppressionStore);
-  }
-
-  NotificationService(
-      List<NotificationChannelAdapter> channelAdapters,
-      NotificationTemplateRenderer renderer,
-      OutboxEventPublisher outboxEventPublisher,
-      NotificationDeliveryRepository deliveryRepository,
-      NotificationRetryPolicy retryPolicy,
-      int maxBodyBytes,
-      long firstAttemptGraceMs,
-      Clock clock) {
-    this(
-        channelAdapters,
-        renderer,
-        outboxEventPublisher,
-        deliveryRepository,
-        retryPolicy,
-        maxBodyBytes,
-        firstAttemptGraceMs,
-        clock,
-        Metrics.globalRegistry);
+        suppressionStore,
+        pushTokenRevoker);
   }
 
   NotificationService(
@@ -157,7 +139,9 @@ public class NotificationService {
         clock,
         meterRegistry,
         new NotificationDedupeKeyFactory(),
-        new NotificationDedupeWindowResolver(new NotificationDedupeProperties(), renderer));
+        new NotificationDedupeWindowResolver(new NotificationDedupeProperties(), renderer),
+        null,
+        null);
   }
 
   /** Backward-compatible constructor for the pre-scheduler retry tests. */
@@ -203,7 +187,9 @@ public class NotificationService {
         clock,
         meterRegistry,
         dedupeKeyFactory,
-        dedupeWindowResolver);
+        dedupeWindowResolver,
+        null,
+        null);
   }
 
   NotificationService(
@@ -230,6 +216,7 @@ public class NotificationService {
         meterRegistry,
         dedupeKeyFactory,
         dedupeWindowResolver,
+        null,
         null);
   }
 
@@ -245,7 +232,8 @@ public class NotificationService {
       MeterRegistry meterRegistry,
       NotificationDedupeKeyFactory dedupeKeyFactory,
       NotificationDedupeWindowResolver dedupeWindowResolver,
-      NotificationSuppressionStore suppressionStore) {
+      NotificationSuppressionStore suppressionStore,
+      PushTokenRevoker pushTokenRevoker) {
     this.renderer = renderer;
     this.outboxEventPublisher = outboxEventPublisher;
     this.deliveryRepository = deliveryRepository;
@@ -257,6 +245,7 @@ public class NotificationService {
     this.dedupeKeyFactory = dedupeKeyFactory;
     this.dedupeWindowResolver = dedupeWindowResolver;
     this.suppressionStore = suppressionStore;
+    this.pushTokenRevoker = pushTokenRevoker;
     for (NotificationChannelAdapter adapter : channelAdapters) {
       adapters.put(adapter.channel(), adapter);
     }
@@ -394,6 +383,9 @@ public class NotificationService {
       if (ex.isPermanent()) {
         if (ex.isRecipientBlocked()) {
           blockRecipient(tenantId, channel, recipient, ex.getReason());
+        }
+        if (pushTokenRevoker != null) {
+          pushTokenRevoker.revokeIfPush(tenantId, channel, recipient, ex.getReason());
         }
         failPermanently(
             delivery,

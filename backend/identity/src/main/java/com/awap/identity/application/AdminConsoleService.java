@@ -11,6 +11,7 @@ import com.awap.identity.domain.Permission;
 import com.awap.identity.domain.Role;
 import com.awap.identity.domain.Tenant;
 import com.awap.identity.domain.User;
+import com.awap.identity.domain.UserDeletedEvent;
 import com.awap.identity.infrastructure.InvitationRepository;
 import com.awap.identity.infrastructure.TenantRepository;
 import com.awap.identity.infrastructure.UserRepository;
@@ -45,6 +46,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -82,6 +84,7 @@ public class AdminConsoleService {
   private final OrganizationAuditEventRepository auditEventRepository;
   private final OutboxRelayStatus outboxRelayStatus;
   private final int outboxMaxPublishAttempts;
+  private final ApplicationEventPublisher eventPublisher;
 
   public AdminConsoleService(
       TenantRepository tenantRepository,
@@ -96,7 +99,8 @@ public class AdminConsoleService {
       DlqReadPort dlqReadPort,
       OrganizationAuditEventRepository auditEventRepository,
       OutboxRelayStatus outboxRelayStatus,
-      @Value("${awap.outbox.max-publish-attempts:5}") int outboxMaxPublishAttempts) {
+      @Value("${awap.outbox.max-publish-attempts:5}") int outboxMaxPublishAttempts,
+      ApplicationEventPublisher eventPublisher) {
     this.tenantRepository = tenantRepository;
     this.userRepository = userRepository;
     this.invitationRepository = invitationRepository;
@@ -110,6 +114,7 @@ public class AdminConsoleService {
     this.auditEventRepository = auditEventRepository;
     this.outboxRelayStatus = outboxRelayStatus;
     this.outboxMaxPublishAttempts = Math.max(1, outboxMaxPublishAttempts);
+    this.eventPublisher = eventPublisher;
   }
 
   /** Reads the tenant identity administration projection. */
@@ -364,6 +369,7 @@ public class AdminConsoleService {
     assertNotLastAdmin(tenantId, user.getRole());
     user.markDeleted();
     userRepository.save(user);
+    eventPublisher.publishEvent(new UserDeletedEvent(tenantId, user.getId()));
     audit(tenantId, "USER", user.getId(), "USER_DELETED", user.getRole().name(), null, actorId);
   }
 

@@ -85,7 +85,8 @@ class AdminConsoleServiceTest {
             dlqReadPort,
             auditEventRepository,
             outboxRelayStatus,
-            5);
+            5,
+            event -> {});
   }
 
   private User user(Role role) {
@@ -286,11 +287,10 @@ class AdminConsoleServiceTest {
     var same = new AuditExport(new byte[] {1, 2}, false);
     var different = new AuditExport(new byte[] {3}, false);
     var truncated = new AuditExport(new byte[] {1, 2}, true);
-    Object sameReference = first;
     Object noExport = null;
     Object otherType = "other";
 
-    assertThat(first.equals(sameReference)).isTrue();
+    assertThat(first.equals(first)).isTrue();
     assertThat(first).isEqualTo(same).isNotEqualTo(different).isNotEqualTo(truncated);
     assertThat(first.equals(noExport)).isFalse();
     assertThat(first.equals(otherType)).isFalse();

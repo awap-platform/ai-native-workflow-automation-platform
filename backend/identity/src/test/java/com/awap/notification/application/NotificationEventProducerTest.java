@@ -107,6 +107,72 @@ class NotificationEventProducerTest {
   }
 
   @Test
+  void pushChannelResolvesTheAssigneeUserIdInsteadOfEmail() {
+    UUID taskId = UUID.randomUUID();
+    when(assignee.getId()).thenReturn(assigneeId);
+    when(assignee.isDeleted()).thenReturn(false);
+    when(userRepository.findByIdAndTenantId(assigneeId, tenantId))
+        .thenReturn(Optional.of(assignee));
+    NotificationEventProducer push =
+        new NotificationEventProducer(
+            userRepository,
+            outboxEventPublisher,
+            new NotificationEventMatrix(),
+            registry,
+            new ObjectMapper(),
+            "PUSH",
+            "en");
+
+    push.onTaskLifecycle(
+        new TaskLifecycleEvent(
+            tenantId, taskId, "TASK_ASSIGNED", "Approve invoice", assigneeId, ownerId, null, null));
+
+    assertThat(capturePayload(taskId))
+        .containsEntry("channel", "PUSH")
+        .containsEntry("recipient", assigneeId.toString());
+  }
+
+  @Test
+  void pushChannelFallsBackToOwnerThenTenantAdmin() {
+    UUID taskId = UUID.randomUUID();
+    when(owner.getId()).thenReturn(ownerId);
+    when(owner.isDeleted()).thenReturn(false);
+    when(admin.getId()).thenReturn(UUID.randomUUID());
+    when(admin.isDeleted()).thenReturn(false);
+    when(userRepository.findFirstByTenantIdAndRole(tenantId, Role.TENANT_ADMIN))
+        .thenReturn(Optional.of(admin));
+    NotificationEventProducer push =
+        new NotificationEventProducer(
+            userRepository,
+            outboxEventPublisher,
+            new NotificationEventMatrix(),
+            registry,
+            new ObjectMapper(),
+            "PUSH",
+            "en");
+
+    push.onTaskLifecycle(
+        new TaskLifecycleEvent(
+            tenantId, taskId, "TASK_ASSIGNED", "Approve invoice", null, ownerId, null, null));
+    assertThat(capturePayload(taskId)).containsEntry("recipient", ownerId.toString());
+
+    UUID second = UUID.randomUUID();
+    push.onTaskLifecycle(
+        new TaskLifecycleEvent(
+            tenantId, second, "TASK_ASSIGNED", "Approve invoice", null, null, null, null));
+    assertThat(capturePayload(second)).containsEntry("recipient", admin.getId().toString());
+
+    when(userRepository.findFirstByTenantIdAndRole(tenantId, Role.TENANT_ADMIN))
+        .thenReturn(Optional.empty());
+    UUID third = UUID.randomUUID();
+    push.onTaskLifecycle(
+        new TaskLifecycleEvent(
+            tenantId, third, "TASK_ASSIGNED", "Approve invoice", null, null, null, null));
+    assertThat(registry.get(NotificationEventProducer.MISSING_RECIPIENT_METRIC).counter().count())
+        .isEqualTo(1);
+  }
+
+  @Test
   void fallsBackToTheTaskOwnerWhenTheAssigneeIsMissing() {
     UUID taskId = UUID.randomUUID();
 

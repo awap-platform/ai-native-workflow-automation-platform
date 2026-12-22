@@ -373,7 +373,8 @@ class NotificationServiceTest {
         meterRegistry,
         new NotificationDedupeKeyFactory(),
         new NotificationDedupeWindowResolver(new NotificationDedupeProperties(), renderer),
-        store);
+        store,
+        null);
   }
 
   private String dedupeKey(String explicitKey) {

@@ -157,6 +157,9 @@ public class NotificationEventProducer {
   }
 
   private String resolveRecipient(UUID tenantId, UUID primary, UUID secondary) {
+    if (channel == NotificationChannel.PUSH) {
+      return pushUserId(tenantId, primary, secondary);
+    }
     String primaryEmail = emailOf(tenantId, primary);
     if (primaryEmail != null) {
       return primaryEmail;
@@ -169,6 +172,28 @@ public class NotificationEventProducer {
         .findFirstByTenantIdAndRole(tenantId, Role.TENANT_ADMIN)
         .map(User::getEmail)
         .filter(email -> email != null && !email.isBlank())
+        .orElse(null);
+  }
+
+  private String pushUserId(UUID tenantId, UUID primary, UUID secondary) {
+    java.util.Optional<User> primaryUser =
+        primary == null
+            ? java.util.Optional.empty()
+            : userRepository.findByIdAndTenantId(primary, tenantId).filter(u -> !u.isDeleted());
+    if (primaryUser.isPresent()) {
+      return primaryUser.get().getId().toString();
+    }
+    java.util.Optional<User> secondaryUser =
+        secondary == null
+            ? java.util.Optional.empty()
+            : userRepository.findByIdAndTenantId(secondary, tenantId).filter(u -> !u.isDeleted());
+    if (secondaryUser.isPresent()) {
+      return secondaryUser.get().getId().toString();
+    }
+    return userRepository
+        .findFirstByTenantIdAndRole(tenantId, Role.TENANT_ADMIN)
+        .filter(u -> !u.isDeleted())
+        .map(u -> u.getId().toString())
         .orElse(null);
   }
 
