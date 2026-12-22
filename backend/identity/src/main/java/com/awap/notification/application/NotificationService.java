@@ -70,6 +70,7 @@ public class NotificationService {
   private final NotificationSuppressionStore suppressionStore;
   private final PushTokenRevoker pushTokenRevoker;
   private final NotificationPreferenceResolver preferenceResolver;
+  private final ChatDestinationResolver chatDestinationResolver;
 
   /** Test convenience: no persistence, default policy. */
   NotificationService(
@@ -103,7 +104,8 @@ public class NotificationService {
       @Value("${awap.notification.max-body-bytes:262144}") int maxBodyBytes,
       @Value("${awap.notification.first-attempt-grace-ms:60000}") long firstAttemptGraceMs,
       PushTokenRevoker pushTokenRevoker,
-      NotificationPreferenceResolver preferenceResolver) {
+      NotificationPreferenceResolver preferenceResolver,
+      ChatDestinationResolver chatDestinationResolver) {
     this(
         channelAdapters,
         renderer,
@@ -118,7 +120,8 @@ public class NotificationService {
         dedupeWindowResolver,
         suppressionStore,
         pushTokenRevoker,
-        preferenceResolver);
+        preferenceResolver,
+        chatDestinationResolver);
   }
 
   NotificationService(
@@ -143,6 +146,8 @@ public class NotificationService {
         meterRegistry,
         new NotificationDedupeKeyFactory(),
         new NotificationDedupeWindowResolver(new NotificationDedupeProperties(), renderer),
+        null,
+        null,
         null,
         null);
   }
@@ -174,37 +179,7 @@ public class NotificationService {
         dedupeWindowResolver,
         null,
         null,
-        null);
-  }
-
-  NotificationService(
-      List<NotificationChannelAdapter> channelAdapters,
-      NotificationTemplateRenderer renderer,
-      OutboxEventPublisher outboxEventPublisher,
-      NotificationDeliveryRepository deliveryRepository,
-      NotificationRetryPolicy retryPolicy,
-      int maxBodyBytes,
-      long firstAttemptGraceMs,
-      Clock clock,
-      MeterRegistry meterRegistry,
-      NotificationDedupeKeyFactory dedupeKeyFactory,
-      NotificationDedupeWindowResolver dedupeWindowResolver,
-      NotificationSuppressionStore suppressionStore,
-      PushTokenRevoker pushTokenRevoker) {
-    this(
-        channelAdapters,
-        renderer,
-        outboxEventPublisher,
-        deliveryRepository,
-        retryPolicy,
-        maxBodyBytes,
-        firstAttemptGraceMs,
-        clock,
-        meterRegistry,
-        dedupeKeyFactory,
-        dedupeWindowResolver,
-        suppressionStore,
-        pushTokenRevoker,
+        null,
         null);
   }
 
@@ -222,7 +197,8 @@ public class NotificationService {
       NotificationDedupeWindowResolver dedupeWindowResolver,
       NotificationSuppressionStore suppressionStore,
       PushTokenRevoker pushTokenRevoker,
-      NotificationPreferenceResolver preferenceResolver) {
+      NotificationPreferenceResolver preferenceResolver,
+      ChatDestinationResolver chatDestinationResolver) {
     this.renderer = renderer;
     this.outboxEventPublisher = outboxEventPublisher;
     this.deliveryRepository = deliveryRepository;
@@ -236,6 +212,7 @@ public class NotificationService {
     this.suppressionStore = suppressionStore;
     this.pushTokenRevoker = pushTokenRevoker;
     this.preferenceResolver = preferenceResolver;
+    this.chatDestinationResolver = chatDestinationResolver;
     for (NotificationChannelAdapter adapter : channelAdapters) {
       adapters.put(adapter.channel(), adapter);
     }
@@ -281,6 +258,10 @@ public class NotificationService {
       String eventType) {
     if (preferenceResolver != null) {
       channel = preferenceResolver.resolve(tenantId, eventType, channel, templateKey).channel();
+    }
+    if (chatDestinationResolver != null
+        && (channel == NotificationChannel.SLACK || channel == NotificationChannel.TEAMS)) {
+      recipient = chatDestinationResolver.resolve(tenantId, channel).orElse("");
     }
     NotificationChannelAdapter adapter = adapters.get(channel);
     if (adapter == null) {

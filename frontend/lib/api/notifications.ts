@@ -1,4 +1,4 @@
-import { apiBase, activeTenantId, authFetch, authPost, authPut, authPatch } from "./client";
+import { apiBase, activeTenantId, authDelete, authFetch, authPost, authPut, authPatch } from "./client";
 import type {
   NotificationTemplateDto,
   CreateNotificationTemplatePayload,
@@ -129,4 +129,62 @@ export function updateNotificationPreferences(payload: {
   preferences: NotificationPreferenceEntryDto[];
 }): Promise<NotificationPreferencesDto> {
   return authPut<NotificationPreferencesDto>("/api/v1/admin/notification-preferences", payload);
+}
+
+export interface ChatDestinationDto {
+  id: string;
+  channel: string;
+  name: string;
+  webhookMasked: string;
+  enabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ChatDestinationPayload {
+  tenantId?: string | null;
+  channel: string;
+  name: string;
+  webhookUrl: string;
+  enabled?: boolean;
+}
+
+export interface ChatTestResultDto {
+  ok: boolean;
+  detail: string;
+}
+
+export function listChatDestinations(): Promise<ChatDestinationDto[]> {
+  return authFetch<ChatDestinationDto[]>("/api/v1/admin/chat-destinations");
+}
+
+export function createChatDestination(
+  payload: ChatDestinationPayload,
+): Promise<ChatDestinationDto> {
+  return authPost<ChatDestinationDto>("/api/v1/admin/chat-destinations", payload);
+}
+
+export function toggleChatDestination(id: string): Promise<ChatDestinationDto> {
+  return authPatch<ChatDestinationDto>(
+    `/api/v1/admin/chat-destinations/${encodeURIComponent(id)}/toggle`,
+    {},
+  );
+}
+
+export function deleteChatDestination(id: string): Promise<void> {
+  return authDelete<void>(`/api/v1/admin/chat-destinations/${encodeURIComponent(id)}`);
+}
+
+export function testChatDestination(id: string): Promise<ChatTestResultDto> {
+  return authPost<ChatTestResultDto>(
+    `/api/v1/admin/chat-destinations/${encodeURIComponent(id)}/test`,
+    {},
+  );
+}
+
+export function testChatDestinationConnection(payload: {
+  channel: string;
+  webhookUrl: string;
+}): Promise<ChatTestResultDto> {
+  return authPost<ChatTestResultDto>("/api/v1/admin/chat-destinations/test", payload);
 }

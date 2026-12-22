@@ -444,6 +444,8 @@ class SlaNotificationIT {
           new NotificationDedupeKeyFactory(),
           new NotificationDedupeWindowResolver(new NotificationDedupeProperties(), renderer),
           null,
+          null,
+          null,
           null);
     }
 

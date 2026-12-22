@@ -81,7 +81,9 @@ class PushNotificationIT {
             new NotificationDedupeKeyFactory(),
             new NotificationDedupeWindowResolver(new NotificationDedupeProperties(), renderer),
             null,
-            deviceTokens);
+            deviceTokens,
+            null,
+            null);
     PushRecipientResolver resolver = new PushRecipientResolver(deviceTokens, registry);
     listener =
         new NotificationRequestedEventListener(

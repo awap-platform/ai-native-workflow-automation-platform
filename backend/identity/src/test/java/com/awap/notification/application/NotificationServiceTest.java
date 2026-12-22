@@ -374,6 +374,8 @@ class NotificationServiceTest {
         new NotificationDedupeKeyFactory(),
         new NotificationDedupeWindowResolver(new NotificationDedupeProperties(), renderer),
         store,
+        null,
+        null,
         null);
   }
 

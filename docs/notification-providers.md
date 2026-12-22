@@ -202,3 +202,21 @@ send is skipped and counted on `awap_push_notifications_skipped_total{reason="no
 Metrics: `awap_push_devices_registered_total{platform}`,
 `awap_push_notifications_sent_total`, `awap_push_notifications_skipped_total{reason}`,
 `awap_push_tokens_revoked_total{reason}`.
+
+## Tenant Slack and Teams destinations (issue #634)
+
+Tenant admins manage `/api/v1/admin/chat-destinations` (GET/POST, PUT/DELETE `/{id}`, PATCH
+`/{id}/toggle`, POST `/{id}/test`, POST `/test`). Each destination has a unique (case-insensitive)
+tenant-scoped name, a `SLACK` or `TEAMS` channel, an encrypted webhook URL (`webhook_ciphertext`,
+encrypted via AES-256-GCM), an enabled flag and soft-delete timestamp. Responses and audit rows
+only expose a masked URL (`https://host/***`); the raw URL is never logged or returned.
+
+URL validation reuses the adapter allowlist (`hooks.slack.com` for Slack and the documented
+Microsoft hosts for Teams), requires HTTPS, rejects userinfo, non-443 ports, look-alike hosts and
+IP literals, and the probe transport follows no redirects with bounded 3s timeout/body. The test
+endpoint is rate limited to 5 probes per minute per tenant+user (HTTP 429). At send time
+`ChatDestinationResolver` resolves the first enabled, non-deleted destination for SLACK/TEAMS;
+when none exists the delivery fails visibly through the normal permanent-failure path. Audit
+actions: `CHAT_DESTINATION_CREATED|UPDATED|DELETED|TESTED`; metrics:
+`awap_notification_chat_destinations_changed_total{action,channel}` and
+`awap_notification_chat_destinations_probed_total{channel,result}`.

@@ -207,3 +207,10 @@ or alert is claimed until the log pipeline exports the metric.
 | Metric | Type | Labels | Meaning |
 | --- | --- | --- | --- |
 | `awap_notification_preferences_applied_total` | counter | `category`, `requested`, `channel`, `reason` | Channel resolved for a notification before dispatch (`requested`, `fallback` or `mandatory`). |
+
+## Chat destinations (issue #634)
+
+| Metric | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `awap_notification_chat_destinations_changed_total` | counter | `action`, `channel` | Chat destination created, updated, toggled or deleted. |
+| `awap_notification_chat_destinations_probed_total` | counter | `channel`, `result` | Test-connection probes by outcome. |
