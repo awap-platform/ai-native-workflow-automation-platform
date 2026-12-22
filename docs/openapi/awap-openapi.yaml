@@ -6591,6 +6591,62 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
 
+  /api/v1/analytics/sla-monthly-reports/{month}:
+    get:
+      operationId: getSlaMonthlyReport
+      summary: Tenant-scoped monthly SLA report (JSON or streamed CSV)
+      description: >-
+        Returns the immutable monthly SLA report for the UTC calendar month in YYYY-MM format.
+        Totals cover deadlines, warnings and breaches plus the breach rate, a per-source breakdown
+        and the top breaching workflow processes. Request application/json for the report or
+        text/csv for the download. A malformed month is a 400; a month without a stored report for
+        the caller's tenant is a 404. Requires INSTANCE_READ.
+      tags: [Analytics]
+      parameters:
+        - name: month
+          in: path
+          required: true
+          description: UTC calendar month in YYYY-MM format.
+          schema:
+            type: string
+            pattern: "^\\d{4}-(0[1-9]|1[0-2])$"
+            example: "2026-06"
+      responses:
+        "200":
+          description: Monthly SLA report as JSON (default) or CSV when Accept is text/csv.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SlaMonthlyReport"
+            text/csv:
+              schema:
+                type: string
+          headers:
+            Content-Disposition:
+              description: Set to attachment; filename="awap-sla-monthly-report-<month>.csv" for CSV responses.
+              schema:
+                type: string
+        "400":
+          description: The month is malformed or missing.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The caller lacks INSTANCE_READ.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          description: No report is stored for the caller's tenant and month.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+
   /api/v1/admin/sla-contact-policy:
     get:
       operationId: getSlaContactPolicy
@@ -6908,6 +6964,80 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SlaBreachRow"
+    SlaMonthlyReport:
+      type: object
+      required: [id, tenantId, month, periodStart, periodEnd, generatedAt, totals, breachRate, bySource, topProcesses]
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenantId:
+          type: string
+          format: uuid
+        month:
+          type: string
+          pattern: "^\\d{4}-(0[1-9]|1[0-2])$"
+        periodStart:
+          type: string
+          format: date-time
+        periodEnd:
+          type: string
+          format: date-time
+        generatedAt:
+          type: string
+          format: date-time
+        totals:
+          $ref: "#/components/schemas/SlaMonthlyReportTotals"
+        breachRate:
+          type: number
+          format: double
+          description: Breaches divided by deadlines (0 when there are no deadlines).
+        bySource:
+          type: array
+          items:
+            $ref: "#/components/schemas/SlaMonthlyReportSource"
+        topProcesses:
+          type: array
+          items:
+            $ref: "#/components/schemas/SlaMonthlyReportTopProcess"
+    SlaMonthlyReportTotals:
+      type: object
+      required: [deadlines, warnings, breaches]
+      properties:
+        deadlines:
+          type: integer
+          format: int64
+        warnings:
+          type: integer
+          format: int64
+        breaches:
+          type: integer
+          format: int64
+    SlaMonthlyReportSource:
+      type: object
+      required: [source, deadlines, warnings, breaches]
+      properties:
+        source:
+          type: string
+        deadlines:
+          type: integer
+          format: int64
+        warnings:
+          type: integer
+          format: int64
+        breaches:
+          type: integer
+          format: int64
+    SlaMonthlyReportTopProcess:
+      type: object
+      required: [workflowDefinitionId, breaches]
+      properties:
+        workflowDefinitionId:
+          type: string
+          format: uuid
+        breaches:
+          type: integer
+          format: int64
     SlaBreachRow:
       type: object
       required: [id, scope, subjectId, source, severity, deadlineAt, detectedAt, overdueMs]

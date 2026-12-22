@@ -104,3 +104,37 @@ Rows are claimed with `FOR UPDATE SKIP LOCKED`; paused workflows and terminal ta
 - **Failures**: the breach row and the outbox event commit or roll back together. If the
   analytics sink or the relay fails after commit the breach row stays recorded and the outbox row
   is retried by the relay, so a sink outage never loses a breach.
+
+## Monthly SLA reports (issue 629)
+
+`SlaMonthlyReportScheduler` runs on `awap.sla.monthly-report-cron` (default `0 15 1 1 * *`, the
+first day of every UTC month at 01:15) and generates one immutable report per active tenant for the
+previous UTC calendar month.
+
+- **Sources**: task deadlines (`tasks.escalate_at` grouped by `sla_source`), process deadlines
+  (`workflow_instances.sla_deadline_at` as `PROCESS`), warnings (durable `sla_notification_dedupes`
+  rows with `event_type = 'WARNING'`) and breaches (`sla_breaches`). Every range is the UTC
+  half-open month `[monthStart, nextMonthStart)`: an event at the first instant of the month is
+  included and an event at the next month start is excluded.
+- **Idempotent storage**: one row per `(tenant_id, report_month)` in `sla_monthly_reports`
+  (migration V77) with forced row-level security. A rerun hits the unique key, ignores the insert
+  and returns the stored payload unchanged, so historical report content never changes.
+- **Content**: totals for deadlines, warnings and breaches, the breach rate (breaches divided by
+  deadlines, 0 when there are no deadlines), a per-source breakdown and the top five breaching
+  workflow processes by workflow definition id. An empty month produces a valid zero report.
+- **Download**: `GET /api/v1/analytics/sla-monthly-reports/{month}` with a `YYYY-MM` month returns
+  the stored report as JSON, or as CSV (`Accept: text/csv`, header
+  `month,row_type,key,deadlines,warnings,breaches,breach_rate,breach_count` with `TOTAL`, `SOURCE`
+  and `PROCESS` rows) with `Content-Disposition: attachment; filename="awap-sla-monthly-report-<month>.csv"`.
+  A malformed month is a `400` Problem Detail, a month without a stored report for the caller's
+  tenant is a `404`, and the endpoint requires `INSTANCE_READ`.
+- **Optional notification**: when `awap.sla.monthly-report-notify=true`, tenant admins receive one
+  `NOTIFICATION_REQUESTED` record through the existing notification pipeline (template
+  `sla-monthly-report`, business key `sla-monthly-report:<tenantId>:<month>`) with the report id,
+  totals and a link. A notification failure is counted and logged; the stored report is kept.
+- **Metrics**: `awap.sla.monthly.reports` (counter, tag `result` = `success`, `failure` or
+  `notification_failed`) and `awap.sla.monthly.report.duration` (timer).
+- **Retention**: report artifacts are retained for `awap.sla.monthly-report-retention-months`
+  (default 24) and rows generated before the retention cutoff are deleted by the monthly run.
+  The stored payload is immutable for the retention window; the table is bounded by the number of
+  active tenants times the retained months.

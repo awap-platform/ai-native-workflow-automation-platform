@@ -3016,6 +3016,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/analytics/sla-monthly-reports/{month}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tenant-scoped monthly SLA report (JSON or streamed CSV)
+         * @description Returns the immutable monthly SLA report for the UTC calendar month in YYYY-MM format. Totals cover deadlines, warnings and breaches plus the breach rate, a per-source breakdown and the top breaching workflow processes. Request application/json for the report or text/csv for the download. A malformed month is a 400; a month without a stored report for the caller's tenant is a 404. Requires INSTANCE_READ.
+         */
+        get: operations["getSlaMonthlyReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/sla-contact-policy": {
         parameters: {
             query?: never;
@@ -3074,6 +3094,50 @@ export interface components {
              */
             total: number;
             rows: components["schemas"]["SlaBreachRow"][];
+        };
+        SlaMonthlyReport: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            tenantId: string;
+            month: string;
+            /** Format: date-time */
+            periodStart: string;
+            /** Format: date-time */
+            periodEnd: string;
+            /** Format: date-time */
+            generatedAt: string;
+            totals: components["schemas"]["SlaMonthlyReportTotals"];
+            /**
+             * Format: double
+             * @description Breaches divided by deadlines (0 when there are no deadlines).
+             */
+            breachRate: number;
+            bySource: components["schemas"]["SlaMonthlyReportSource"][];
+            topProcesses: components["schemas"]["SlaMonthlyReportTopProcess"][];
+        };
+        SlaMonthlyReportTotals: {
+            /** Format: int64 */
+            deadlines: number;
+            /** Format: int64 */
+            warnings: number;
+            /** Format: int64 */
+            breaches: number;
+        };
+        SlaMonthlyReportSource: {
+            source: string;
+            /** Format: int64 */
+            deadlines: number;
+            /** Format: int64 */
+            warnings: number;
+            /** Format: int64 */
+            breaches: number;
+        };
+        SlaMonthlyReportTopProcess: {
+            /** Format: uuid */
+            workflowDefinitionId: string;
+            /** Format: int64 */
+            breaches: number;
         };
         SlaBreachRow: {
             /** Format: uuid */
@@ -9969,6 +10033,60 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             /** @description The caller lacks INSTANCE_READ. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getSlaMonthlyReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description UTC calendar month in YYYY-MM format. */
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Monthly SLA report as JSON (default) or CSV when Accept is text/csv. */
+            200: {
+                headers: {
+                    /** @description Set to attachment; filename="awap-sla-monthly-report-<month>.csv" for CSV responses. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlaMonthlyReport"];
+                    "text/csv": string;
+                };
+            };
+            /** @description The month is malformed or missing. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The caller lacks INSTANCE_READ. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description No report is stored for the caller's tenant and month. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

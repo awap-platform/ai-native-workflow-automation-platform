@@ -140,6 +140,16 @@ public class NotificationTemplateRenderer {
                   "Merhaba {{adminName}}, {{tenantName}} çalışma alanını etkinleştirmek için"
                       + " e-posta adresinizi doğrulayın: {{verifyUrl}} (bağlantı {{expiresAt}}"
                       + " tarihinde sona erer).")),
+          Map.entry(
+              "sla-monthly-report",
+              Map.of(
+                  "en",
+                  "Monthly SLA report for {{month}}: {{deadlines}} deadlines, {{warnings}}"
+                      + " warnings, {{breaches}} breaches (breach rate {{breachRate}})."
+                      + " Report: {{link}}",
+                  "tr",
+                  "{{month}} için aylık SLA raporu: {{deadlines}} süre, {{warnings}} uyarı,"
+                      + " {{breaches}} ihlal (ihlal oranı {{breachRate}}). Rapor: {{link}}")),
           Map.entry("notification", Map.of("en", "{{message}}", "tr", "{{message}}")));
 
   /** Subjects for the built-in bodies; a stored tenant template carries its own subject. */

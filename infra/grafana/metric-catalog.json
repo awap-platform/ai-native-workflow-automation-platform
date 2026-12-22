@@ -34,6 +34,14 @@
       "source": "SlaBreachDetector (awap.sla.breaches counter, bounded source/severity tags)"
     },
     {
+      "name": "awap_sla_monthly_reports_total",
+      "source": "SlaMonthlyReportService and SlaMonthlyReportScheduler (awap.sla.monthly.reports counter, result tag)"
+    },
+    {
+      "name": "awap_sla_monthly_report_duration_seconds",
+      "source": "SlaMonthlyReportService (awap.sla.monthly.report.duration timer)"
+    },
+    {
       "name": "awap_dlq_messages_total",
       "source": "DlqConsumer (awap.dlq.messages counter)"
     },
