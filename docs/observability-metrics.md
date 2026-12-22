@@ -192,3 +192,12 @@ Real-user monitoring is separate: browser Web Vitals arrive at
 flag (`rum_vitals`) and the step-by-step integration with Prometheus/Grafana are
 documented in [`observability-rum.md`](observability-rum.md). No RUM dashboard
 or alert is claimed until the log pipeline exports the metric.
+
+## Mobile push device tokens (issue #632)
+
+| Metric | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `awap_push_devices_registered_total` | counter | `platform` | Device tokens registered for a caller. |
+| `awap_push_notifications_sent_total` | counter | none | Push delivery attempts expanded per active device token. |
+| `awap_push_notifications_skipped_total` | counter | `reason` | Push triggers skipped because the recipient has no active token. |
+| `awap_push_tokens_revoked_total` | counter | `reason` | Tokens revoked explicitly, by user deletion or by a permanent provider rejection. |

@@ -49,6 +49,7 @@ public class NotificationRetryWorker {
   private final int maxBodyBytes;
   private final Clock clock;
   private final NotificationSuppressionStore suppressionStore;
+  private final PushTokenRevoker pushTokenRevoker;
 
   @Autowired
   public NotificationRetryWorker(
@@ -58,6 +59,7 @@ public class NotificationRetryWorker {
       OutboxEventPublisher outboxEventPublisher,
       KafkaTenantContext tenantContext,
       NotificationSuppressionStore suppressionStore,
+      PushTokenRevoker pushTokenRevoker,
       MeterRegistry meterRegistry,
       @Value("${awap.notification.retry-delays-ms:1000,5000,25000}") String retryDelays,
       @Value("${awap.notification.max-attempts:3}") int maxAttempts,
@@ -72,7 +74,8 @@ public class NotificationRetryWorker {
         NotificationRetryPolicy.fromCommaSeparated(retryDelays, maxAttempts),
         maxBodyBytes,
         Clock.systemUTC(),
-        suppressionStore);
+        suppressionStore,
+        pushTokenRevoker);
   }
 
   NotificationRetryWorker(
@@ -95,6 +98,7 @@ public class NotificationRetryWorker {
         retryPolicy,
         maxBodyBytes,
         clock,
+        null,
         null);
   }
 
@@ -109,6 +113,32 @@ public class NotificationRetryWorker {
       int maxBodyBytes,
       Clock clock,
       NotificationSuppressionStore suppressionStore) {
+    this(
+        channelAdapters,
+        renderer,
+        stateStore,
+        outboxEventPublisher,
+        tenantContext,
+        meterRegistry,
+        retryPolicy,
+        maxBodyBytes,
+        clock,
+        suppressionStore,
+        null);
+  }
+
+  NotificationRetryWorker(
+      List<NotificationChannelAdapter> channelAdapters,
+      NotificationTemplateRenderer renderer,
+      NotificationDeliveryStateStore stateStore,
+      OutboxEventPublisher outboxEventPublisher,
+      KafkaTenantContext tenantContext,
+      MeterRegistry meterRegistry,
+      NotificationRetryPolicy retryPolicy,
+      int maxBodyBytes,
+      Clock clock,
+      NotificationSuppressionStore suppressionStore,
+      PushTokenRevoker pushTokenRevoker) {
     this.renderer = renderer;
     this.stateStore = stateStore;
     this.outboxEventPublisher = outboxEventPublisher;
@@ -118,6 +148,7 @@ public class NotificationRetryWorker {
     this.maxBodyBytes = maxBodyBytes;
     this.clock = clock;
     this.suppressionStore = suppressionStore;
+    this.pushTokenRevoker = pushTokenRevoker;
     for (NotificationChannelAdapter adapter : channelAdapters) {
       adapters.put(adapter.channel(), adapter);
     }
@@ -179,6 +210,10 @@ public class NotificationRetryWorker {
       if (ex.isPermanent()) {
         if (ex.isRecipientBlocked()) {
           blockRecipient(claim, ex.getReason());
+        }
+        if (pushTokenRevoker != null) {
+          pushTokenRevoker.revokeIfPush(
+              claim.tenantId(), claim.channel(), claim.recipient(), ex.getReason());
         }
         failPermanently(claim, leaseToken, ex.getReason(), rootMessage(ex));
       } else {

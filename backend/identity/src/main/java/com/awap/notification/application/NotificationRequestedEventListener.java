@@ -6,6 +6,7 @@ import com.awap.identity.infrastructure.security.KafkaTenantContext;
 import com.awap.notification.domain.NotificationChannel;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
@@ -24,14 +25,25 @@ public class NotificationRequestedEventListener {
   private final ObjectMapper objectMapper;
   private final NotificationService notificationService;
   private final KafkaTenantContext tenantContext;
+  private final PushRecipientResolver pushRecipientResolver;
 
+  @org.springframework.beans.factory.annotation.Autowired
   public NotificationRequestedEventListener(
       ObjectMapper objectMapper,
       NotificationService notificationService,
-      KafkaTenantContext tenantContext) {
+      KafkaTenantContext tenantContext,
+      PushRecipientResolver pushRecipientResolver) {
     this.objectMapper = objectMapper;
     this.notificationService = notificationService;
     this.tenantContext = tenantContext;
+    this.pushRecipientResolver = pushRecipientResolver;
+  }
+
+  NotificationRequestedEventListener(
+      ObjectMapper objectMapper,
+      NotificationService notificationService,
+      KafkaTenantContext tenantContext) {
+    this(objectMapper, notificationService, tenantContext, null);
   }
 
   @KafkaListener(topics = {"notification.send", "notification.requested.events"})
@@ -49,6 +61,28 @@ public class NotificationRequestedEventListener {
       String eventType = optionalText(event, "eventType");
       String businessKey = resolveBusinessKey(event);
 
+      if (channel == NotificationChannel.PUSH && pushRecipientResolver != null) {
+        List<String> tokens = pushRecipientResolver.resolve(tenantId, recipient);
+        for (String token : tokens) {
+          String tokenKey =
+              dedupeKey == null ? null : dedupeKey + ":" + Integer.toHexString(token.hashCode());
+          tenantContext.run(
+              tenantId,
+              () ->
+                  notificationService.send(
+                      tenantId,
+                      token,
+                      channel,
+                      templateKey,
+                      locale,
+                      variablesJson,
+                      tokenKey,
+                      businessKey,
+                      eventType));
+          pushRecipientResolver.recordSent();
+        }
+        return;
+      }
       tenantContext.run(
           tenantId,
           () ->

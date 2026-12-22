@@ -3587,6 +3587,105 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /api/v1/device-tokens:
+    get:
+      operationId: listDeviceTokens
+      summary: List caller device tokens
+      description: Returns the active mobile device tokens registered by the authenticated caller in the current tenant, masked.
+      tags: [Notifications]
+      responses:
+        "200":
+          description: Active device tokens.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DeviceTokenResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: registerDeviceToken
+      summary: Register a mobile device token
+      description: Registers or refreshes the authenticated caller's device token. Enforces per-user cap and unique token hash in the tenant.
+      tags: [Notifications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeviceTokenRequest"
+      responses:
+        "201":
+          description: Registered device token (masked).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceTokenResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /api/v1/device-tokens/refresh:
+    post:
+      operationId: refreshDeviceToken
+      summary: Refresh a device token last-seen timestamp
+      description: Touches the caller's active token without creating a duplicate row.
+      tags: [Notifications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeviceTokenRequest"
+      responses:
+        "200":
+          description: Refreshed device token (masked).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceTokenResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/device-tokens/{id}:
+    delete:
+      operationId: revokeDeviceToken
+      summary: Revoke a device token
+      description: Revokes one of the caller's device tokens. Another user's token id returns the same not-found shape.
+      tags: [Notifications]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Revoked.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /api/v1/notifications:
     get:
       operationId: listNotifications
@@ -9047,6 +9146,41 @@ components:
           type: string
           nullable: true
           description: Last scan failure detail, cleared when the retry was accepted.
+
+    DeviceTokenRequest:
+      type: object
+      required: [platform, token]
+      properties:
+        platform:
+          type: string
+          enum: [ANDROID, IOS, WEB]
+        token:
+          type: string
+          minLength: 16
+          maxLength: 4096
+          pattern: '^[A-Za-z0-9_.:-]{16,4096}$'
+    DeviceTokenResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        platform:
+          type: string
+          enum: [ANDROID, IOS, WEB]
+        tokenMasked:
+          type: string
+          description: Masked token suffix; the raw provider token is never returned.
+        createdAt:
+          type: string
+          format: date-time
+        lastSeenAt:
+          type: string
+          format: date-time
+        revokedAt:
+          type: string
+          format: date-time
+          nullable: true
 
     NotificationDeliveryResponse:
       type: object

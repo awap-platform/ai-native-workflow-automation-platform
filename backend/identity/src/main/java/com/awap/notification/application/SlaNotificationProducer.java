@@ -173,10 +173,10 @@ public class SlaNotificationProducer {
     String templateKey = matrix.templateKeyFor(event.eventType());
     String variablesJson = variablesJson(event);
     for (Recipient recipient : resolution.users()) {
+      String address =
+          channel == NotificationChannel.PUSH ? recipient.userId().toString() : recipient.email();
       if (suppressionStore != null
-          && suppressionStore
-              .suppressionReason(event.tenantId(), channel, recipient.email())
-              .isPresent()) {
+          && suppressionStore.suppressionReason(event.tenantId(), channel, address).isPresent()) {
         recordSkipped(event, "suppressed");
         audit(event, AUDIT_SKIPPED, recipient.userId(), "suppressed");
         log.info(
@@ -186,7 +186,7 @@ public class SlaNotificationProducer {
             event.eventType());
         continue;
       }
-      publishRequest(event, recipient.email(), channel, templateKey, variablesJson);
+      publishRequest(event, address, channel, templateKey, variablesJson);
       audit(event, AUDIT_SCHEDULED, recipient.userId(), null);
       meterRegistry
           .counter(SCHEDULED_METRIC, "eventType", event.eventType(), "result", "scheduled")

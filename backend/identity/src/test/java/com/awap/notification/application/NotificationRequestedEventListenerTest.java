@@ -52,7 +52,8 @@ class NotificationRequestedEventListenerTest {
           NotificationRetryPolicy.defaults(),
           1_024,
           60_000L,
-          Clock.systemUTC());
+          Clock.systemUTC(),
+          io.micrometer.core.instrument.Metrics.globalRegistry);
   private final KafkaTenantContext tenantContext = mock(KafkaTenantContext.class);
   private final NotificationRequestedEventListener listener =
       new NotificationRequestedEventListener(objectMapper, notificationService, tenantContext);

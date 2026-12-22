@@ -59,3 +59,4 @@ com.awap.workflow.domain.TransitionDefinition
 com.awap.workflow.domain.WorkflowDefinition
 com.awap.workflow.domain.WorkflowVariable
 com.awap.workflow.domain.WorkflowVersion
+com.awap.notification.domain.DeviceToken
