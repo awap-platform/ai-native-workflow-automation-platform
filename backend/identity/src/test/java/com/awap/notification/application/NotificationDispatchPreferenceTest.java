@@ -66,7 +66,8 @@ class NotificationDispatchPreferenceTest {
             new NotificationDedupeWindowResolver(new NotificationDedupeProperties(), renderer),
             null,
             null,
-            resolver);
+            resolver,
+            null);
     when(repository.save(any(NotificationDelivery.class)))
         .thenAnswer(
             invocation -> {

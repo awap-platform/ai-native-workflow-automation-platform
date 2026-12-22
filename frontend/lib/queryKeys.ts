@@ -102,6 +102,9 @@ export const queryKeys = {
   organizationTree: {
     all: ["organization-tree"] as const,
   },
+  chatDestinations: {
+    all: ["chat-destinations"] as const,
+  },
   notifications: {
     all: ["notifications"] as const,
     list: (unreadOnly = false) => ["notifications", unreadOnly] as const,

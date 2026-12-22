@@ -263,6 +263,8 @@ class NotificationDedupeServiceTest {
         new com.awap.notification.domain.NotificationDedupeKeyFactory(),
         new NotificationDedupeWindowResolver(properties, renderer),
         null,
+        null,
+        null,
         null);
   }
 

@@ -3587,6 +3587,190 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /api/v1/admin/chat-destinations:
+    get:
+      operationId: listChatDestinations
+      summary: List tenant chat destinations
+      description: Lists masked Slack and Teams webhook destinations for the tenant admin.
+      tags: [Notifications]
+      responses:
+        "200":
+          description: Chat destinations.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ChatDestinationResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: createChatDestination
+      summary: Create a chat destination
+      description: Creates a tenant Slack or Teams webhook destination with allowlist validation.
+      tags: [Notifications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatDestinationRequest"
+      responses:
+        "201":
+          description: Created chat destination (masked URL).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatDestinationResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /api/v1/admin/chat-destinations/{id}:
+    put:
+      operationId: updateChatDestination
+      summary: Update a chat destination
+      description: Replaces the destination channel, name, webhook URL and enabled flag after allowlist validation.
+      tags: [Notifications]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatDestinationRequest"
+      responses:
+        "200":
+          description: Updated chat destination.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatDestinationResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      operationId: deleteChatDestination
+      summary: Delete a chat destination
+      description: Soft-deletes the destination so it no longer receives deliveries; the name becomes reusable.
+      tags: [Notifications]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/admin/chat-destinations/{id}/toggle:
+    patch:
+      operationId: toggleChatDestination
+      summary: Toggle a chat destination
+      description: Flips the enabled flag; disabled destinations are skipped by dispatch resolution.
+      tags: [Notifications]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Toggled chat destination.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatDestinationResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/admin/chat-destinations/{id}/test:
+    post:
+      operationId: testChatDestination
+      summary: Test a stored chat destination
+      description: Probes the stored destination URL against the channel allowlist with redirects disabled and rate limiting.
+      tags: [Notifications]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Test result.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatTestConnectionResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/admin/chat-destinations/test:
+    post:
+      operationId: testChatDestinationConnection
+      summary: Test a chat webhook URL
+      description: Validates the URL against the channel allowlist and probes without following redirects.
+      tags: [Notifications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatTestConnectionRequest"
+      responses:
+        "200":
+          description: Test result.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatTestConnectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /api/v1/admin/notification-preferences:
     get:
       operationId: getNotificationPreferences
@@ -9192,6 +9376,66 @@ components:
           type: string
           nullable: true
           description: Last scan failure detail, cleared when the retry was accepted.
+
+    ChatDestinationRequest:
+      type: object
+      required: [channel, name, webhookUrl]
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+          nullable: true
+        channel:
+          type: string
+          enum: [SLACK, TEAMS]
+        name:
+          type: string
+          maxLength: 120
+        webhookUrl:
+          type: string
+          format: uri
+          maxLength: 2048
+        enabled:
+          type: boolean
+          nullable: true
+    ChatDestinationResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        channel:
+          type: string
+          enum: [SLACK, TEAMS]
+        name:
+          type: string
+        webhookMasked:
+          type: string
+        enabled:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ChatTestConnectionRequest:
+      type: object
+      required: [channel, webhookUrl]
+      properties:
+        channel:
+          type: string
+          enum: [SLACK, TEAMS]
+        webhookUrl:
+          type: string
+          format: uri
+    ChatTestConnectionResponse:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        detail:
+          type: string
 
     NotificationPreferenceEntry:
       type: object
