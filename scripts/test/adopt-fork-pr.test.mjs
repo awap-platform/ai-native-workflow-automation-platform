@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import {
   BRANCH_PREFIX,
@@ -233,4 +233,12 @@ test("invalid invocations exit 2 before any remote call", () => {
   const helpIo = ioFor(helpRunner);
   assert.equal(main(["--help"], helpIo), 0);
   assert.ok(helpIo.logs.join("\n").includes("Usage: node scripts/adopt-fork-pr.mjs"));
+});
+
+test("no workflow relies on pull_request_target, which GitHub restricts on public repositories", () => {
+  const directory = new URL("../../.github/workflows/", import.meta.url);
+  const offenders = readdirSync(directory)
+    .filter((file) => file.endsWith(".yml"))
+    .filter((file) => readFileSync(new URL(file, directory), "utf8").includes("pull_request_target"));
+  assert.deepEqual(offenders, []);
 });
