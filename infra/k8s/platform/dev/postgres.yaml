@@ -25,6 +25,16 @@ spec:
       containers:
         - name: postgres
           image: postgres:16-alpine
+          args:
+            - postgres
+            - -c
+            - wal_level=logical
+            - -c
+            - archive_mode=on
+            - -c
+            - archive_timeout=300
+            - -c
+            - archive_command=mkdir -p /wal-archive && cp %p /wal-archive/%f && sync
           ports:
             - containerPort: 5432
           env:
@@ -62,6 +72,72 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/lib/postgresql/data
+            - name: wal-archive
+              mountPath: /wal-archive
+        - name: wal-shipper
+          image: bitnamilegacy/minio:latest
+          env:
+            - name: HOME
+              value: /tmp
+            - name: MC_CONFIG_DIR
+              value: /tmp/.mc
+            - name: MINIO_ENDPOINT
+              value: http://minio:9000
+            - name: MINIO_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: awap-backend-secrets
+                  key: minio-access-key
+                  optional: true
+            - name: MINIO_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: awap-backend-secrets
+                  key: minio-secret-key
+                  optional: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          command:
+            - /bin/sh
+            - -uc
+            - |
+              while true; do
+                if [ -z "${MINIO_ACCESS_KEY:-}" ] || [ -z "${MINIO_SECRET_KEY:-}" ]; then
+                  echo "wal-shipper: waiting for object storage credentials" >&2
+                elif mc alias set backup "$MINIO_ENDPOINT" "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY" &&
+                  mc mb --ignore-existing backup/awap-postgres-backups &&
+                  mc version enable backup/awap-postgres-backups &&
+                  { mc encrypt set SSE-S3 backup/awap-postgres-backups || true; }; then
+                  if ! mc cp --recursive /wal-archive/ backup/awap-postgres-backups/wal/; then
+                    echo "wal-shipper: ALERT failed to archive WAL segment to durable storage" >&2
+                  fi
+                else
+                  echo "wal-shipper: ALERT object storage unavailable" >&2
+                fi
+                sleep 5
+              done
+          readinessProbe:
+            exec:
+              command: ["/bin/sh", "-c", "test -d /wal-archive"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command: ["/bin/sh", "-c", "test -d /wal-archive"]
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          volumeMounts:
+            - name: wal-archive
+              mountPath: /wal-archive
+            - name: mc-config
+              mountPath: /tmp/.mc
+      volumes:
+        - name: wal-archive
+          emptyDir: {}
+        - name: mc-config
+          emptyDir: {}
   volumeClaimTemplates:
     - metadata:
         name: data
