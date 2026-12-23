@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "kind": "restore-rto-drill",
+  "passed": true,
+  "rtoSeconds": 3,
+  "thresholdSeconds": 14400,
+  "fixtureSizeBytes": 306414,
+  "fixtureRowCount": 80,
+  "productionReferenceBytes": 107374182400,
+  "safetyFactor": 2,
+  "projectedProductionRtoSeconds": 2102532,
+  "projectionMethodology": "Linear fixture-size ratio to the documented production reference size with a 2x safety factor; see docs/dr-runbook.md RTO measurement.",
+  "commit": "5ea48c4ee0e5",
+  "runId": "local-rto-20261223",
+  "generatedAtUtc": "2026-12-23T13:21:03.000Z",
+  "fileBase": "restore-rto-20261223T132103Z-5ea48c4ee0e5-runlocal-rto-20261223"
+}
