@@ -28,6 +28,8 @@ const testIgnore = [
         "**/authorization-live.spec.ts",
         // Issue 623: the SSO live journey needs the Compose backend and the stub IdP.
         "**/sso-live.spec.ts",
+        // Issue 635: notification configuration and chat delivery wiring need the Compose stack.
+        "**/notifications-live.spec.ts",
       ]),
   ...(liveProvider ? [] : ["**/copilot-live-provider.spec.ts"]),
 ];

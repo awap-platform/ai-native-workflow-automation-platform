@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -55,6 +56,7 @@ public class ChatDestinationService {
   private final WebhookProbe probe;
   private final MeterRegistry meterRegistry;
   private final Clock clock;
+  private final Set<String> testHttpHosts;
   private final ConcurrentHashMap<String, Deque<Instant>> probes = new ConcurrentHashMap<>();
 
   @Autowired
@@ -62,8 +64,15 @@ public class ChatDestinationService {
       ChatDestinationRepository repository,
       OrganizationAuditEventRepository auditRepository,
       WebhookProbe probe,
-      MeterRegistry meterRegistry) {
-    this(repository, auditRepository, probe, meterRegistry, Clock.systemUTC());
+      MeterRegistry meterRegistry,
+      @Value("${awap.notification.chat-destinations.test-http-hosts:}") String testHttpHosts) {
+    this(
+        repository,
+        auditRepository,
+        probe,
+        meterRegistry,
+        Clock.systemUTC(),
+        parseTestHosts(testHttpHosts));
   }
 
   public ChatDestinationService(
@@ -72,11 +81,22 @@ public class ChatDestinationService {
       WebhookProbe probe,
       MeterRegistry meterRegistry,
       Clock clock) {
+    this(repository, auditRepository, probe, meterRegistry, clock, Set.of());
+  }
+
+  public ChatDestinationService(
+      ChatDestinationRepository repository,
+      OrganizationAuditEventRepository auditRepository,
+      WebhookProbe probe,
+      MeterRegistry meterRegistry,
+      Clock clock,
+      Set<String> testHttpHosts) {
     this.repository = repository;
     this.auditRepository = auditRepository;
     this.probe = probe;
     this.meterRegistry = meterRegistry;
     this.clock = clock;
+    this.testHttpHosts = Set.copyOf(testHttpHosts);
   }
 
   @Transactional(readOnly = true)
@@ -260,7 +280,20 @@ public class ChatDestinationService {
     return name;
   }
 
-  static String validateWebhookUrl(NotificationChannel channel, String raw) {
+  private static Set<String> parseTestHosts(String raw) {
+    if (raw == null || raw.isBlank()) {
+      return Set.of();
+    }
+    java.util.Set<String> hosts = new java.util.HashSet<>();
+    for (String host : raw.split(",")) {
+      if (host != null && !host.isBlank()) {
+        hosts.add(host.trim().toLowerCase(Locale.ROOT));
+      }
+    }
+    return Set.copyOf(hosts);
+  }
+
+  String validateWebhookUrl(NotificationChannel channel, String raw) {
     if (raw == null || raw.isBlank()) {
       throw AwapException.validation("webhookUrl is required.");
     }
@@ -275,9 +308,19 @@ public class ChatDestinationService {
       throw AwapException.validation("webhookUrl is not a valid URL.");
     }
     String host = uri.getHost();
-    if (!NotificationRecipients.isAllowedWebhookUrl(url, ALLOWED_HOSTS.get(channel))
-        || host == null
-        || host.matches("^[0-9.]+$")) {
+    String lowerHost = host == null ? "" : host.toLowerCase(Locale.ROOT);
+    boolean productionAllowed =
+        NotificationRecipients.isAllowedWebhookUrl(url, ALLOWED_HOSTS.get(channel))
+            && host != null
+            && !host.matches("^[0-9.]+$");
+    boolean testAllowed =
+        testHttpHosts.contains(lowerHost)
+            && ("https".equalsIgnoreCase(uri.getScheme())
+                || "http".equalsIgnoreCase(uri.getScheme()))
+            && uri.getRawUserInfo() == null
+            && uri.getPath() != null
+            && !uri.getPath().isBlank();
+    if (!productionAllowed && !testAllowed) {
       throw AwapException.validation("webhookUrl is not allowed for " + channel + ".");
     }
     return url;

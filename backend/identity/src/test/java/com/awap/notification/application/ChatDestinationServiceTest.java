@@ -58,9 +58,49 @@ class ChatDestinationServiceTest {
   @Test
   void constructsWithTheAutowirableSystemClockConstructor() {
     ChatDestinationService defaultClock =
-        new ChatDestinationService(repository, audit, probe, registry);
+        new ChatDestinationService(repository, audit, probe, registry, "");
     when(repository.findByTenantId(TENANT)).thenReturn(List.of());
     assertThat(defaultClock.list(TENANT)).isEmpty();
+  }
+
+  @Test
+  void testHttpHostSeamAllowsOnlyConfiguredHostsAndStaysDisabledByDefault() {
+    ChatDestinationService production =
+        new ChatDestinationService(
+            repository, audit, probe, registry, Clock.fixed(NOW, ZoneOffset.UTC));
+    assertThatThrownBy(
+            () ->
+                production.create(
+                    TENANT, ACTOR, "TEAMS", "Ops", "http://fake-webhook:9099/webhook"))
+        .isInstanceOf(AwapException.class);
+
+    ChatDestinationService seam =
+        new ChatDestinationService(
+            repository,
+            audit,
+            probe,
+            registry,
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            java.util.Set.of("fake-webhook"));
+    ChatDestination allowed =
+        seam.create(TENANT, ACTOR, "TEAMS", "Ops", "http://fake-webhook:9099/webhook");
+    assertThat(allowed.webhookUrl()).isEqualTo("http://fake-webhook:9099/webhook");
+    for (String rejected :
+        List.of(
+            "http://user:pass@fake-webhook:9099/webhook",
+            "http://127.0.0.1:9099/webhook",
+            "ftp://fake-webhook/webhook")) {
+      assertThatThrownBy(() -> seam.create(TENANT, ACTOR, "SLACK", "Alerts", rejected))
+          .isInstanceOf(AwapException.class);
+    }
+    ChatDestinationService stringSeam =
+        new ChatDestinationService(
+            repository, audit, probe, registry, " fake-webhook , localhost ");
+    assertThat(stringSeam.create(TENANT, ACTOR, "TEAMS", "Local", "http://localhost:9099/webhook"))
+        .isNotNull();
+    ChatDestinationService blankSeam =
+        new ChatDestinationService(repository, audit, probe, registry, " ");
+    assertThat(blankSeam).isNotNull();
   }
 
   @Test

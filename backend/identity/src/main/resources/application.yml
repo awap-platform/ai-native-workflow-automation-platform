@@ -135,6 +135,10 @@ awap:
       worker-threads: ${NODE_TIMEOUT_WORKER_THREADS:8}
       queue-capacity: ${NODE_TIMEOUT_QUEUE_CAPACITY:64}
   notification:
+    chat-destinations:
+      # Test-only seam for Compose E2E delivery to the in-network fake webhook. Empty by default so
+      # production strictly enforces the provider HTTPS host allowlist.
+      test-http-hosts: ${CHAT_DESTINATION_TEST_HTTP_HOSTS:}
     # Deprecated single-window value kept for compatibility; the purge scheduler now uses the two
     # explicit windows below so read acknowledgements can age out without deleting unread rows.
     retention-days: ${NOTIFICATION_RETENTION_DAYS:30}
