@@ -131,6 +131,9 @@ spec:
         - podSelector:
             matchLabels:
               app: awap-ai-layer
+        - podSelector:
+            matchLabels:
+              app: postgres
       ports:
         - protocol: TCP
           port: 9000

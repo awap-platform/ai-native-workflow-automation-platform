@@ -153,7 +153,10 @@ artifacts.
 
 - PostgreSQL: nightly logical dumps (`pg_dump`) via
   [`base/pg-backup-cronjob.yaml`](../infra/k8s/base/pg-backup-cronjob.yaml) + WAL archiving enabled in
-  [`docker-compose.yml`](../infra/docker-compose.yml) (`archive_mode=on`). RPO ≤ 24h, RTO measured.
+  [`docker-compose.yml`](../infra/docker-compose.yml) (`archive_mode=on`). The Kubernetes dev path
+  archives WAL to durable MinIO and staging/prod record managed continuous backup/PITR settings in
+  the [`dr-runbook.md`](dr-runbook.md) PITR configuration matrix. `scripts/dr-verify.sh` checks
+  archive mode, timeout and lag; RPO ≤ 15 minutes, RTO measured against 4 hours.
 - MinIO: object versioning is enabled by `FileService`; the
   [`base/minio-replication-cronjob.yaml`](../infra/k8s/base/minio-replication-cronjob.yaml) mirrors
   document/file/backup buckets to a DR endpoint.
