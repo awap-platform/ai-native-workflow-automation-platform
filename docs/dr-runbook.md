@@ -90,6 +90,49 @@ rather than reporting a misleading low number; zero or negative durations are re
   Override `BACKEND_IMAGE`, `COMMIT`, `RUN_ID`, `EVIDENCE_DIR` and `RTO_THRESHOLD_SECONDS` as needed.
   Tests: `scripts/test/restore-drill.test.mjs` (`RestoreDrillTimerTest`, `RtoThresholdTest`,
   `RestoreDrillEvidenceTest`).
+
+## Scheduled mandatory restore drill and quarterly cadence (issue 639)
+
+`.github/workflows/restore-drill.yml` is a mandatory gate: no step uses `continue-on-error`, so a
+missing secret, missing backup, corrupt dump, failed readiness/Flyway validation or RTO above 14400
+seconds fails the job.
+
+Required repository configuration:
+
+- Secrets `DR_BACKUP_ACCESS_KEY` and `DR_BACKUP_SECRET_KEY`: a scoped drill-only object-store
+  credential. They are validated in a dedicated preflight step before any fetch; when either is
+  absent the job fails with an explicit missing-credentials error.
+- Optional repository variable `DRILL_BACKUP_ENDPOINT` (default `http://minio:9000`).
+- The fetch step runs `scripts/fetch-drill-backup.sh --destination backups`, which only accepts
+  the dedicated `awap-drill-backups/drills` prefix (or a path below it), rejects `..`, absolute
+  or doubled-slash paths and fails clearly when no backup is found. Production backups
+  (`awap-postgres-backups`) are never fetched into CI; the drill bucket must contain synthetic or
+  sanitized data only.
+- The workflow builds the backend image for Flyway validation, runs `scripts/restore-drill.sh`
+  with `EVIDENCE_DIR=docs/release/evidence`, `COMMIT` and `RUN_ID`, and uploads
+  `docs/release/evidence/restore-rto-*.{json,md}` with `if: always()` and 365-day retention so
+  evidence is produced for failing runs too.
+
+Quarterly cadence: the workflow also runs a quarterly schedule (`0 4 1 1,4,7,10 *`). The
+`quarterly-reminder` job runs `scripts/check-restore-drill-quarter.sh`, which looks for committed
+`restore-rto-*.json` evidence whose `generatedAtUtc` falls in the current quarter. When present it
+exits successfully without touching GitHub. When missing it searches open issues titled
+`Quarterly restore drill <YYYY-QN> is missing`; it comments on an existing tracking issue instead of
+opening a duplicate, and opens one only when none exists.
+
+Manual reproduction (using a local dump and the local drill credentials):
+
+```sh
+export DR_BACKUP_ACCESS_KEY=... DR_BACKUP_SECRET_KEY=...
+scripts/fetch-drill-backup.sh --destination backups
+RESTORE_PG_IMAGE=postgres:16-alpine \
+BACKEND_IMAGE=ghcr.io/awap-platform/awap-backend:latest \
+EVIDENCE_DIR=docs/release/evidence COMMIT="$(git rev-parse --short=12 HEAD)" RUN_ID=local \
+scripts/restore-drill.sh --backup-file backups/<dump> --db-url jdbc:postgresql://localhost:5432/awap
+```
+
+Tests: `scripts/test/restoreWorkflow.test.mjs` (workflow structure, credential/fetch failure paths,
+bucket-prefix boundary and quarterly reminder dedupe).
 - **Backup encryption:** dumps are encrypted with the data-encryption key injected from the secret
   store (`awap-backups-secret-key`); MinIO server-side encryption is enabled for the backup bucket
   and the WAL prefix. Encryption keys are rotated per [secret-rotation.md](secret-rotation.md).
