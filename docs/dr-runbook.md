@@ -32,6 +32,35 @@
 Verification: `scripts/dr-verify.sh` asserts `archive_mode=on`, `archive_timeout` ≤ 900 and WAL
 archive lag within `WAL_ARCHIVE_LAG_MAX_SECONDS` (default 900). The upload/read-back path is
 exercised by `scripts/wal-archive-job.sh <wal-file>` against the durable prefix.
+
+## PITR RPO measurement drill (issue 637)
+
+`scripts/pitr-drill.sh` proves the RPO target instead of printing an assumption. It starts a
+throwaway PostgreSQL source with WAL archiving enabled, takes a physical base backup, seeds
+timestamped canary rows before and after a chosen UTC target timestamp, archives the WAL, restores
+the base backup plus WAL to the target timestamp in a second throwaway container, and queries the
+canary boundary after promotion.
+
+Procedure:
+
+1. Run `scripts/pitr-drill.sh --evidence-dir docs/release/evidence --commit "$(git rev-parse --short=12 HEAD)" --run-id "$GITHUB_RUN_ID"`.
+2. The drill selects only UTC ISO-8601 `Z` timestamps. Base-backup selection chooses the latest
+   base backup at or before the target, and the target must fall inside the retained WAL window
+   (before, inside and after range checks fail clearly).
+3. After restore it asserts at least one seeded before-target row exists, at least one
+   after-target row was seeded, no after-target row is restored, and the last restored before-target
+   row is measurable. Measured RPO is the target timestamp minus the latest restored canary row.
+4. The threshold is 900 seconds (15 minutes). A measured value above 900 fails with an alertable
+   non-zero exit; exactly 900 passes.
+5. JSON and Markdown evidence are written to `docs/release/evidence/` with the file name
+   `pitr-rpo-<UTC timestamp>-<commit12>-run<run id>.{json,md}` (and uploaded as a CI artifact when
+   run from the workflow), including target time, last restored row, RPO seconds, threshold, base
+   backup, WAL segment count, canary counts, commit and run id.
+
+Acceptance threshold: measured RPO ≤ 900 seconds with the boundary rows asserted. A shortfall above
+the threshold, an unreadable/missing archive, an out-of-window target or a vacuous seed fails the
+drill. Tests: `scripts/test/pitr-drill.test.mjs` (`PitrTimestampSelectionTest`,
+`RpoMeasurementTest`, `PitrDrillTest`).
 - **Backup encryption:** dumps are encrypted with the data-encryption key injected from the secret
   store (`awap-backups-secret-key`); MinIO server-side encryption is enabled for the backup bucket
   and the WAL prefix. Encryption keys are rotated per [secret-rotation.md](secret-rotation.md).
