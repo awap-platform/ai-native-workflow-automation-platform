@@ -3,7 +3,8 @@ name: Restore Drill
 on:
   workflow_dispatch:
   schedule:
-    - cron: "30 3 * * 1" # weekly on Monday 03:30 UTC
+    - cron: "30 3 * * 1" # weekly mandatory restore drill, Monday 03:30 UTC
+    - cron: "0 4 1 1,4,7,10 *" # quarterly cadence reminder on the first day of each quarter
 
 permissions:
   contents: read
@@ -15,13 +16,59 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The drill restores the newest pg_dump into a throwaway PostgreSQL container
-      # and asserts Flyway schema-history parity, reporting RTO. It fails cleanly
-      # (alert-ready) when no backup exists or the backup is corrupt.
+      - name: Verify restore drill backup credentials
+        env:
+          DR_BACKUP_ACCESS_KEY: ${{ secrets.DR_BACKUP_ACCESS_KEY }}
+          DR_BACKUP_SECRET_KEY: ${{ secrets.DR_BACKUP_SECRET_KEY }}
+        run: |
+          if [ -z "$DR_BACKUP_ACCESS_KEY" ] || [ -z "$DR_BACKUP_SECRET_KEY" ]; then
+            echo "::error::Missing restore drill backup credentials: configure the scoped DR_BACKUP_ACCESS_KEY and DR_BACKUP_SECRET_KEY secrets"
+            exit 1
+          fi
+
+      - name: Fetch latest drill backup from the drill bucket
+        env:
+          DR_BACKUP_ACCESS_KEY: ${{ secrets.DR_BACKUP_ACCESS_KEY }}
+          DR_BACKUP_SECRET_KEY: ${{ secrets.DR_BACKUP_SECRET_KEY }}
+          DRILL_BACKUP_ENDPOINT: ${{ vars.DRILL_BACKUP_ENDPOINT || 'http://minio:9000' }}
+          DRILL_BUCKET_PREFIX: awap-drill-backups/drills
+        run: scripts/fetch-drill-backup.sh --destination backups
+
+      - name: Build backend image for Flyway validation
+        run: docker build -f backend/Dockerfile -t ghcr.io/awap-platform/awap-backend:latest .
+
+      # Mandatory gate: the drill fails the job when the backup is missing or corrupt, when
+      # readiness/Flyway validation fail, or when measured RTO exceeds the 4 hour target.
       - name: Run restore drill
         env:
           RESTORE_PG_IMAGE: postgres:16-alpine
+          BACKEND_IMAGE: ghcr.io/awap-platform/awap-backend:latest
+          EVIDENCE_DIR: docs/release/evidence
+          COMMIT: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
         run: scripts/restore-drill.sh
-        # Backups are produced by the pg-backup cronjob into MinIO; when this job
-        # runs without a local dump the drill intentionally exits non-zero to alert.
-        continue-on-error: true
+
+      - name: Upload restore drill evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: restore-drill-evidence-${{ github.run_id }}
+          path: |
+            docs/release/evidence/restore-rto-*.json
+            docs/release/evidence/restore-rto-*.md
+          retention-days: 365
+          if-no-files-found: warn
+
+  quarterly-reminder:
+    name: Quarterly Cadence Reminder
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Ensure quarterly restore drill evidence exists
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVIDENCE_DIR: docs/release/evidence
+        run: scripts/check-restore-drill-quarter.sh

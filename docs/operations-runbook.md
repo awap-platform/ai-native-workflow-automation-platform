@@ -159,7 +159,11 @@ artifacts.
   archive mode, timeout and lag and `scripts/pitr-drill.sh` measures RPO ≤ 15 minutes with committed
   evidence. `scripts/restore-drill.sh` measures end-to-end RTO through readiness and Flyway
   validation, fails above 14400 seconds (4 hours), records fixture size and a documented production
-  projection, and writes append-only JSON/Markdown evidence under `docs/release/evidence/`. See the
+  projection, and writes append-only JSON/Markdown evidence under `docs/release/evidence/`. The
+  weekly `Restore Drill` workflow is mandatory (no `continue-on-error`), fetches backups only from
+  the scoped `awap-drill-backups/drills` prefix, uploads evidence on every run, and runs a quarterly
+  reminder job that opens or updates a single tracking issue when evidence for the quarter is
+  missing. See the
   PITR and RTO sections of [`dr-runbook.md`](dr-runbook.md).
 - MinIO: object versioning is enabled by `FileService`; the
   [`base/minio-replication-cronjob.yaml`](../infra/k8s/base/minio-replication-cronjob.yaml) mirrors
