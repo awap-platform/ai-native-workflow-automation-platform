@@ -220,3 +220,11 @@ when none exists the delivery fails visibly through the normal permanent-failure
 actions: `CHAT_DESTINATION_CREATED|UPDATED|DELETED|TESTED`; metrics:
 `awap_notification_chat_destinations_changed_total{action,channel}` and
 `awap_notification_chat_destinations_probed_total{channel,result}`.
+
+### Test-only webhook allowlist seam (issue #635)
+
+`awap.notification.chat-destinations.test-http-hosts` (`CHAT_DESTINATION_TEST_HTTP_HOSTS`) is
+empty by default, so production keeps the strict HTTPS provider allowlist. Only the local Compose
+stack sets it to `fake-webhook,localhost` so stack E2E specs can deliver to the in-network fake
+webhook receiver over HTTP. The seam still rejects userinfo, empty paths and any host outside the
+configured list.

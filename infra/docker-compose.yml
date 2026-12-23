@@ -556,6 +556,8 @@ services:
       # The fake webhook is an in-network private target; trust only that host so the local stack can
       # deliver while every other private/loopback target stays blocked by the SSRF guard.
       WEBHOOK_SSRF_TRUSTED_HOSTS: ${WEBHOOK_SSRF_TRUSTED_HOSTS:-fake-webhook}
+      # Issue 635: test-only chat destination seam for the local fake webhook receiver.
+      CHAT_DESTINATION_TEST_HTTP_HOSTS: ${CHAT_DESTINATION_TEST_HTTP_HOSTS:-fake-webhook,localhost}
       # Actuator keeps health component details hidden unless a stack opts in (the E2E job does).
       HEALTH_SHOW_DETAILS: ${HEALTH_SHOW_DETAILS:-never}
       OUTBOX_RELAY_INTERVAL_MS: ${OUTBOX_RELAY_INTERVAL_MS:-5000}
