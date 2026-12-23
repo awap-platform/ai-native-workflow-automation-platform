@@ -202,7 +202,7 @@ importers:
         version: 0.5.2
       lucide-react:
         specifier: ^1.56.0
-        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
+        version: 1.95.0(@types/react@19.3.4)(react@19.3.1)
       next:
         specifier: 16.4.6
         version: 16.4.6(@babel/core@7.29.21(supports-color@10.2.2))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.12)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -224,7 +224,7 @@ importers:
         version: 4.13.0(playwright-core@1.65.2)
       '@pact-foundation/pact':
         specifier: ^17.1.4
-        version: 17.1.5(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
+        version: 17.1.6(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       '@playwright/test':
         specifier: ~1.65.2
         version: 1.65.2
@@ -1055,53 +1055,53 @@ packages:
     resolution: {integrity: sha512-gLyJlPHPZYdAk1JENA9LeHejZe1Ti77/pTeFm/nMXmQH/HFZlcS/O2XJB+L8fkbrNSqhdtlvjBVjxwUYanNH5Q==}
     engines: {node: '>=8.0.0'}
 
-  '@pact-foundation/pact-core-darwin-arm64@20.2.1':
-    resolution: {integrity: sha512-Q71mMUVuReCUGN8Rsrkr5aI+6Z+7AN1pBaSByo7g6f738RWyLoRq+55lBHsF5Upg6qE/UZBvfmhBFvriVK3ndg==}
+  '@pact-foundation/pact-core-darwin-arm64@20.3.0':
+    resolution: {integrity: sha512-osqMj78lU72uIJ4jojqoNf6YxITp1KBOqmXeIK0L/H9Oac880rboFcuj3+VWVW8reT0bcwEGqQbVe77l8CGjUA==}
     cpu: [arm64]
     os: [darwin]
 
-  '@pact-foundation/pact-core-darwin-x64@20.2.1':
-    resolution: {integrity: sha512-UE4WG3nT44p2j++A/iTTcgs3N7Tp6aaktca1s5l6p+tmdiKRqkMWL7fIiieqmpo6vcI0Cb+PgglKLWyVWR+aNA==}
+  '@pact-foundation/pact-core-darwin-x64@20.3.0':
+    resolution: {integrity: sha512-olKmOn2wY/IfGeFcor1BLMGEGou0DbtDe3eBvlx2SyDlolB1/hj6WoFbBs0rQA8Xcjw1HraDncll5lWpalYcOw==}
     cpu: [x64]
     os: [darwin]
 
-  '@pact-foundation/pact-core-linux-arm64-glibc@20.2.1':
-    resolution: {integrity: sha512-rI2G6kHonPgzBtvEJ59pAYHHC2Ym2flXIGMWFxxRG0HB7zmg9JcXx4E8jbcYsEIaZX9TrBfGBkNIg2dAuI4DCw==}
+  '@pact-foundation/pact-core-linux-arm64-glibc@20.3.0':
+    resolution: {integrity: sha512-qM2Ale0K20SLpGRWLZa348k3YmmPPjXcNj52LlVhScdlz1lDLCvDZt1dOGA/EcpQjLOWjc/KMJ2Tcze8keoPGA==}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@pact-foundation/pact-core-linux-arm64-musl@20.2.1':
-    resolution: {integrity: sha512-VpnZTPHyS8OUjTI2HlvdCC/2F4lGGA4NZhqMeWjxJw3/Jz+2e6pfnG1znRGCDHkzV/GcPtPfhNHtuTh5uEbWog==}
+  '@pact-foundation/pact-core-linux-arm64-musl@20.3.0':
+    resolution: {integrity: sha512-GxmfRu4Cx4GIUoIfxiSQGXO2Jm60hm6BNB8p/B88rqyq10CwYPoFJpp+zbSgit4y+lujIdcUkul599Rzf3gR9A==}
     cpu: [arm64]
     os: [linux]
     libc: [musl]
 
-  '@pact-foundation/pact-core-linux-x64-glibc@20.2.1':
-    resolution: {integrity: sha512-/BelAFIiUNSTmyyY1KwdnRb4UcL6I7UqCFolY5psVtUjGPUrY+UF9LgpknnbpmtlWey3zsF6XFTKcavKjhtntw==}
+  '@pact-foundation/pact-core-linux-x64-glibc@20.3.0':
+    resolution: {integrity: sha512-JF5PXt00RTQFEqrhPOYpC9IUWrAZn73P7coaieYzxXN2ww0JC7P+HKEvxgtWUYHY76UCAORYGoWewjUJCKRv/A==}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@pact-foundation/pact-core-linux-x64-musl@20.2.1':
-    resolution: {integrity: sha512-oP2auTRMymv5fb0KQe5XNADwYBQfA5E/vP+sUSbUEcScPadlXOj+u4Z8vZUKVuEGjW3v/UeTetMkZ5xLMkSiMw==}
+  '@pact-foundation/pact-core-linux-x64-musl@20.3.0':
+    resolution: {integrity: sha512-IoK+TajxKZAESHn01XxPVzNE++0U7bgnwaGsKeD/OpJawBnGt4C6HhCWiiDi0iMEBdb+dTKyefqx9vHlPILb9A==}
     cpu: [x64]
     os: [linux]
     libc: [musl]
 
-  '@pact-foundation/pact-core-windows-x64@20.2.1':
-    resolution: {integrity: sha512-tvdXiZdTZAqwzLkNAWai1r0inIxxh9eZZTJhyFnX5sNqKkPvgTu2gU7wWSPvKpcXOiO1Np5Jzdi9r3wNxVBUOg==}
+  '@pact-foundation/pact-core-windows-x64@20.3.0':
+    resolution: {integrity: sha512-6AMBAyT/DZI+aSOkYCgp1e5k6K0lpNI7WkANdjP4CutqJswUOCGo5EZkQH4fmCZUQo6XSocy2xupOCp0UQ90Mg==}
     cpu: [x64]
     os: [win32]
 
-  '@pact-foundation/pact-core@20.2.1':
-    resolution: {integrity: sha512-NkHXlc89ypXdGQaDssJDCcIMuEjdVXdE8LjcyQMtH1guF7Na+bmJD1cQVEE/9Ck7aiWaRMTb7oZG0ueauglDng==}
+  '@pact-foundation/pact-core@20.3.0':
+    resolution: {integrity: sha512-ic+Ox9INQhcjlGix1h+UxomRrH32lEP9huzzDKEw9XMVOyypJKX8WOEPIzK0+TjHAyUW7U5Iz7LKfxHq43GbRw==}
     engines: {node: '>=22'}
     cpu: [x64, ia32, arm64]
     os: [darwin, linux, win32]
 
-  '@pact-foundation/pact@17.1.5':
-    resolution: {integrity: sha512-hv5e+ygIX0hmFVdylXkJ3MGhBOgnPgK/qeAGlhyvmaknNWyYW4A74X0ZGop69/cTiZYv2h/gMvbtdve54ptrBg==}
+  '@pact-foundation/pact@17.1.6':
+    resolution: {integrity: sha512-CyPeJ1BuPwxYaZAvC8i8qaob3XxKGQOOGaBhGan8v4ceYjF6ZYz5UoUbUw1ogtja+6RekUt2AWAKU5FZw0a4MQ==}
     engines: {node: '>=22'}
 
   '@parcel/watcher-android-arm64@2.6.0':
@@ -3320,9 +3320,6 @@ packages:
     resolution: {integrity: sha512-34wB/Y7MW7bzjKRjUKTa46I2Z7eV62Rkhva+KkopW7Qvv/OSWBqvkSY7vusOPrNuZcUG3tApvdVgNB8POj3SPw==}
     engines: {node: '>=10'}
 
-  js-base64@3.9.11:
-    resolution: {integrity: sha512-5reCJYPiIOJl+K3uUO/++s/Rylw+aoMSHur11GZ2vN85gJ0/gYyNxUU6Zi6oKABmrmvJTwpme3Z8pCGLcOVu9A==}
-
   js-levenshtein@1.1.6:
     resolution: {integrity: sha512-X2BB11YZtrRqY4EnQcLX5Rh373zbK4alC1FW7D7MBhL2gtcC17cTnr6DmfHZeS0s2rTHjUTMMHfG7gO8SSdw+g==}
     engines: {node: '>=0.10.0'}
@@ -3501,9 +3498,6 @@ packages:
   lodash.merge@4.6.2:
     resolution: {integrity: sha512-0KpjqXRVvrYyCsX1swR/XTK0va6VQkQM6MNo7PqW77ByjAhoARA8EfrP1N4+KlKj8YS0ZUCtRT/YUuhyYDujIQ==}
 
-  lodash@4.18.1:
-    resolution: {integrity: sha512-dMInicTPVE8d1e5otfwmmjlxkZoUpiVLwyeTdUsi/Caj/gfzzblBcCE5sRHV/AsjuCmxWrte2TNGSYuCeCq+0Q==}
-
   log-symbols@6.0.0:
     resolution: {integrity: sha512-i24m8rpwhmPIS4zscNzK6MSEhk0DUWa/8iYQWxhffV8jkI4Phvs3F+quL5xvS0gdQR0FyTCMMH33Y78dDTzzIw==}
     engines: {node: '>=18'}
@@ -3522,8 +3516,8 @@ packages:
   lru-cache@5.1.1:
     resolution: {integrity: sha512-KpNARQA3Iwv+jTA0utUVVbrh+Jlrr1Fv0e56GGzAFOXN7dk/FviaDW8LHmK52DlcH4WP2n6gI8vN1aesBFgo9w==}
 
-  lucide-react@1.94.0:
-    resolution: {integrity: sha512-24k8ZpNKUwjFWDVjNwywaE6Do7tWZNidqAk2oRWxvRd8u6xVOnmrcqUHpnwAJey76Kv3HHGZb0F/doLvuunJSQ==}
+  lucide-react@1.95.0:
+    resolution: {integrity: sha512-fPg1dm4dSJH0dxfjPSm08KfAXWxOm4p/uUJABiN4usg3fYueVD7pMkp7ndtHigv84aKGSTQFnpdN41f8cP0Bfg==}
     peerDependencies:
       '@types/react': '*'
       react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -5561,28 +5555,28 @@ snapshots:
 
   '@opentelemetry/api@1.9.1': {}
 
-  '@pact-foundation/pact-core-darwin-arm64@20.2.1':
+  '@pact-foundation/pact-core-darwin-arm64@20.3.0':
     optional: true
 
-  '@pact-foundation/pact-core-darwin-x64@20.2.1':
+  '@pact-foundation/pact-core-darwin-x64@20.3.0':
     optional: true
 
-  '@pact-foundation/pact-core-linux-arm64-glibc@20.2.1':
+  '@pact-foundation/pact-core-linux-arm64-glibc@20.3.0':
     optional: true
 
-  '@pact-foundation/pact-core-linux-arm64-musl@20.2.1':
+  '@pact-foundation/pact-core-linux-arm64-musl@20.3.0':
     optional: true
 
-  '@pact-foundation/pact-core-linux-x64-glibc@20.2.1':
+  '@pact-foundation/pact-core-linux-x64-glibc@20.3.0':
     optional: true
 
-  '@pact-foundation/pact-core-linux-x64-musl@20.2.1':
+  '@pact-foundation/pact-core-linux-x64-musl@20.3.0':
     optional: true
 
-  '@pact-foundation/pact-core-windows-x64@20.2.1':
+  '@pact-foundation/pact-core-windows-x64@20.3.0':
     optional: true
 
-  '@pact-foundation/pact-core@20.2.1':
+  '@pact-foundation/pact-core@20.3.0':
     dependencies:
       check-types: 11.2.3
       detect-libc: 2.1.2
@@ -5591,17 +5585,17 @@ snapshots:
       pino-pretty: 13.2.0
       underscore: 1.13.8
     optionalDependencies:
-      '@pact-foundation/pact-core-darwin-arm64': 20.2.1
-      '@pact-foundation/pact-core-darwin-x64': 20.2.1
-      '@pact-foundation/pact-core-linux-arm64-glibc': 20.2.1
-      '@pact-foundation/pact-core-linux-arm64-musl': 20.2.1
-      '@pact-foundation/pact-core-linux-x64-glibc': 20.2.1
-      '@pact-foundation/pact-core-linux-x64-musl': 20.2.1
-      '@pact-foundation/pact-core-windows-x64': 20.2.1
+      '@pact-foundation/pact-core-darwin-arm64': 20.3.0
+      '@pact-foundation/pact-core-darwin-x64': 20.3.0
+      '@pact-foundation/pact-core-linux-arm64-glibc': 20.3.0
+      '@pact-foundation/pact-core-linux-arm64-musl': 20.3.0
+      '@pact-foundation/pact-core-linux-x64-glibc': 20.3.0
+      '@pact-foundation/pact-core-linux-x64-musl': 20.3.0
+      '@pact-foundation/pact-core-windows-x64': 20.3.0
 
-  '@pact-foundation/pact@17.1.5(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)':
+  '@pact-foundation/pact@17.1.6(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)':
     dependencies:
-      '@pact-foundation/pact-core': 20.2.1
+      '@pact-foundation/pact-core': 20.3.0
       axios: 1.22.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       chalk: 4.1.2
       express: 5.3.0(supports-color@10.2.2)
@@ -5609,8 +5603,6 @@ snapshots:
       graphql-tag: 2.13.0(graphql@16.15.0)
       http-proxy: 1.18.1(debug@4.4.3(supports-color@10.2.2))
       https-proxy-agent: 7.0.6(supports-color@10.2.2)
-      js-base64: 3.9.11
-      lodash: 4.18.1
       randexp: 0.7.0
       router: 2.3.0(supports-color@10.2.2)
       stack-utils: 2.0.6
@@ -8129,8 +8121,6 @@ snapshots:
 
   joycon@3.1.1: {}
 
-  js-base64@3.9.11: {}
-
   js-levenshtein@1.1.6: {}
 
   js-tokens@4.0.0: {}
@@ -8289,8 +8279,6 @@ snapshots:
 
   lodash.merge@4.6.2: {}
 
-  lodash@4.18.1: {}
-
   log-symbols@6.0.0:
     dependencies:
       chalk: 5.6.2
@@ -8308,7 +8296,7 @@ snapshots:
     dependencies:
       yallist: 3.1.1
 
-  lucide-react@1.94.0(@types/react@19.3.4)(react@19.3.1):
+  lucide-react@1.95.0(@types/react@19.3.4)(react@19.3.1):
     dependencies:
       react: 19.3.1
     optionalDependencies:
