@@ -156,7 +156,11 @@ artifacts.
   [`docker-compose.yml`](../infra/docker-compose.yml) (`archive_mode=on`). The Kubernetes dev path
   archives WAL to durable MinIO and staging/prod record managed continuous backup/PITR settings in
   the [`dr-runbook.md`](dr-runbook.md) PITR configuration matrix. `scripts/dr-verify.sh` checks
-  archive mode, timeout and lag; RPO ≤ 15 minutes, RTO measured against 4 hours.
+  archive mode, timeout and lag and `scripts/pitr-drill.sh` measures RPO ≤ 15 minutes with committed
+  evidence. `scripts/restore-drill.sh` measures end-to-end RTO through readiness and Flyway
+  validation, fails above 14400 seconds (4 hours), records fixture size and a documented production
+  projection, and writes append-only JSON/Markdown evidence under `docs/release/evidence/`. See the
+  PITR and RTO sections of [`dr-runbook.md`](dr-runbook.md).
 - MinIO: object versioning is enabled by `FileService`; the
   [`base/minio-replication-cronjob.yaml`](../infra/k8s/base/minio-replication-cronjob.yaml) mirrors
   document/file/backup buckets to a DR endpoint.

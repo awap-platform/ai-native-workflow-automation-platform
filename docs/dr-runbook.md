@@ -61,6 +61,35 @@ Acceptance threshold: measured RPO ≤ 900 seconds with the boundary rows assert
 the threshold, an unreadable/missing archive, an out-of-window target or a vacuous seed fails the
 drill. Tests: `scripts/test/pitr-drill.test.mjs` (`PitrTimestampSelectionTest`,
 `RpoMeasurementTest`, `PitrDrillTest`).
+
+## RTO measurement and acceptance gate (issue 638)
+
+`scripts/restore-drill.sh` measures end-to-end recovery time from before the throwaway restore
+target container is prepared until the restored database passes readiness and Flyway validation,
+not just `pg_restore` duration. A timer that ends before readiness or validation is confirmed fails
+rather than reporting a misleading low number; zero or negative durations are refused.
+
+- Acceptance gate: measured RTO must be ≤ 14400 seconds (4 hours). Exactly 14400 passes; 14401
+  fails with `restore-drill: ALERT measured RTO ... exceeds the 14400s (4 hour) target`.
+- The drill resolves the newest custom-format dump (`.`/`./backups`), validates it with
+  `pg_restore --list`, restores into a throwaway PostgreSQL container on port 55432, records the
+  fixture size in bytes and restored table row count, validates the schema with Flyway through the
+  backend image, and emits JSON + Markdown evidence.
+- Evidence is written append-only under `docs/release/evidence/` with file name
+  `restore-rto-<UTC timestamp>-<commit12>-run<run id>.{json,md}`. A second run in the same second
+  gets a `-2` suffix and never overwrites earlier evidence. The JSON contains `rtoSeconds`,
+  `thresholdSeconds`, `fixtureSizeBytes`, `fixtureRowCount`, `commit`, `runId`, the projection
+  fields and `passed`; the Markdown summary carries the measurement and methodology reference.
+- Scale factor and production projection: the local fixture is a fixed test database, not a
+  production-sized copy. Evidence records the fixture size and projects production restore time
+  with a linear byte-size ratio to the documented 100 GiB production reference and a 2x safety
+  factor (`ceil(rtoSeconds * productionReferenceBytes / fixtureSizeBytes * 2)`). This is a planning
+  estimate only; replace the reference size with the measured production database size when it is
+  available and re-run the drill.
+- Manual run: `scripts/restore-drill.sh --backup-file path/to/dump --db-url jdbc:postgresql://localhost:5432/awap_restore`.
+  Override `BACKEND_IMAGE`, `COMMIT`, `RUN_ID`, `EVIDENCE_DIR` and `RTO_THRESHOLD_SECONDS` as needed.
+  Tests: `scripts/test/restore-drill.test.mjs` (`RestoreDrillTimerTest`, `RtoThresholdTest`,
+  `RestoreDrillEvidenceTest`).
 - **Backup encryption:** dumps are encrypted with the data-encryption key injected from the secret
   store (`awap-backups-secret-key`); MinIO server-side encryption is enabled for the backup bucket
   and the WAL prefix. Encryption keys are rotated per [secret-rotation.md](secret-rotation.md).
