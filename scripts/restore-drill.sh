@@ -33,9 +33,12 @@ FLYWAY_USER="${FLYWAY_USER:-awap}"
 FLYWAY_PASSWORD="${FLYWAY_PASSWORD:-awap}"
 EVIDENCE_DIR="${EVIDENCE_DIR:-docs/release/evidence}"
 RTO_THRESHOLD_SECONDS="${RTO_THRESHOLD_SECONDS:-14400}"
+READY_ATTEMPTS="${RESTORE_READY_ATTEMPTS:-30}"
+READY_DELAY="${RESTORE_READY_DELAY:-1}"
 COMMIT="${COMMIT:-$(git rev-parse --short=12 HEAD 2>/dev/null || echo 0000000)}"
 RUN_ID="${RUN_ID:-${GITHUB_RUN_ID:-local}}"
 CONTAINER="awap-restore-drill-$$"
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 BACKUP_FILE=""
 
 usage() {
@@ -106,7 +109,9 @@ echo "restore-drill: restoring '$BACKUP_FILE' into '$DB_URL'"
 cleanup() {
   docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
 
 # Throwaway Postgres container on a dedicated port, with a matching database name.
 docker run -d --rm --name "$CONTAINER" \
@@ -117,12 +122,14 @@ docker run -d --rm --name "$CONTAINER" \
   "$RESTORE_PG_IMAGE" >/dev/null || { echo "restore-drill: ALERT restore target container failed to start" >&2; exit 1; }
 
 READY=0
-for _ in $(seq 1 30); do
+for _ in $(seq 1 "$READY_ATTEMPTS"); do
   if docker exec "$CONTAINER" pg_isready -U "$DB_USER" -d "$DB" >/dev/null 2>&1; then
     READY=1
     break
   fi
-  sleep 1
+  if [ "$READY_DELAY" != "0" ]; then
+    sleep "$READY_DELAY"
+  fi
 done
 if [ "$READY" -ne 1 ]; then
   echo "restore-drill: ALERT restore target never became ready" >&2
@@ -175,7 +182,7 @@ if [ "$END" -le "$START" ]; then
 fi
 RTO=$((END - START))
 
-node scripts/restore-drill-evidence.mjs \
+node "$SCRIPT_DIR/restore-drill-evidence.mjs" \
   --rto-seconds "$RTO" \
   --threshold-seconds "$RTO_THRESHOLD_SECONDS" \
   --fixture-size-bytes "$FIXTURE_SIZE_BYTES" \

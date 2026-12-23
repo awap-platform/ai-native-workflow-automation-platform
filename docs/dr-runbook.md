@@ -91,6 +91,17 @@ rather than reporting a misleading low number; zero or negative durations are re
   Tests: `scripts/test/restore-drill.test.mjs` (`RestoreDrillTimerTest`, `RtoThresholdTest`,
   `RestoreDrillEvidenceTest`).
 
+Restore-script correctness (issue 640): backup integrity is checked with `pg_restore --list`
+(same image major version) instead of `gzip -t`, so custom-format dumps compressed by `pg_dump`
+are accepted and empty/truncated/garbage files fail with a corrupt-backup alert. `pg_restore`
+receives the custom-format stream and any non-zero exit fails the drill. Flyway validation runs
+through the validation container with `--add-host host.docker.internal:host-gateway` and only its
+exit status decides success (stdout/stderr are captured; no unconditional success marker is
+printed). The cleanup trap removes the throwaway container on success, failure, INT and TERM. The
+script test harness is `scripts/test/restoreDrillScript.test.mjs` (argument parsing and usage exit
+code 2, backup resolution, custom-format validation, restore failure, readiness/start failures,
+validation success/failure, host mapping, cleanup on success/INT/TERM and password secrecy).
+
 ## Scheduled mandatory restore drill and quarterly cadence (issue 639)
 
 `.github/workflows/restore-drill.yml` is a mandatory gate: no step uses `continue-on-error`, so a

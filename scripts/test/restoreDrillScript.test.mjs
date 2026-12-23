@@ -1,0 +1,318 @@
+import assert from "node:assert/strict";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawn, spawnSync } from "node:child_process";
+import test from "node:test";
+
+const FAKE_DOCKER = String.raw`#!/bin/sh
+echo "docker $*" >> "$FAKE_DOCKER_LOG"
+case "$1" in
+  run)
+    case "$*" in
+      *"pg_restore --list"*)
+        payload=$(cat)
+        case "$payload" in
+          "PGDMP-valid-"*) exit 0 ;;
+          *) echo "pg_restore: error: input is not a valid archive" >&2; exit 1 ;;
+        esac
+        ;;
+      *"--name "*)
+        if [ "$FAKE_DOCKER_START_FAIL" = "1" ]; then echo "docker: start failed" >&2; exit 1; fi
+        echo "container-id"
+        exit 0
+        ;;
+      *"--entrypoint java"*)
+        if [ "$FAKE_FLYWAY_FAIL" = "1" ]; then
+          echo "Flyway validation failed: applied migration checksum mismatch" >&2
+          exit 1
+        fi
+        echo "Flyway validated 80 migrations"
+        exit 0
+        ;;
+      *) echo "unexpected docker run: $*" >&2; exit 1 ;;
+    esac
+    ;;
+  exec)
+    case "$*" in
+      *"pg_isready"*)
+        if [ "$FAKE_NEVER_READY" = "1" ]; then exit 1; fi
+        exit 0
+        ;;
+      *"pg_roles"*) exit 0 ;;
+      *"pg_stat_user_tables"*)
+        echo "$FAKE_ROW_COUNT"
+        exit 0
+        ;;
+      *"pg_restore"*)
+        cat >/dev/null
+        if [ "$FAKE_PG_RESTORE_FAIL" = "1" ]; then echo "pg_restore: error" >&2; exit 1; fi
+        exit 0
+        ;;
+      *"psql"*) exit 0 ;;
+      *) echo "unexpected docker exec: $*" >&2; exit 1 ;;
+    esac
+    ;;
+  rm)
+    exit 0
+    ;;
+  *)
+    echo "unexpected docker command: $*" >&2
+    exit 1
+    ;;
+esac
+`;
+
+function setupDocker() {
+  const dir = mkdtempSync(join(tmpdir(), "restore-script-"));
+  const docker = join(dir, "docker");
+  writeFileSync(docker, FAKE_DOCKER);
+  chmodSync(docker, 0o755);
+  return { dir, docker, log: join(dir, "docker.log") };
+}
+
+function scriptEnv(ctx, extra = {}) {
+  return {
+    ...process.env,
+    PATH: `${ctx.dir}:${process.env.PATH}`,
+    FAKE_DOCKER_LOG: ctx.log,
+    BACKEND_IMAGE: "fake-backend:test",
+    EVIDENCE_DIR: join(ctx.dir, "evidence"),
+    COMMIT: "abcdef1234567890",
+    RUN_ID: "test",
+    DB_PASSWORD: "super-secret-password-123",
+    RESTORE_READY_ATTEMPTS: "1",
+    RESTORE_READY_DELAY: "0",
+    ...extra,
+  };
+}
+
+function writeBackup(ctx, name, content = "PGDMP-valid-archive") {
+  const path = join(ctx.dir, name);
+  mkdirSync(join(path, ".."), { recursive: true });
+  writeFileSync(path, content);
+  return path;
+}
+
+function run(ctx, args, extraEnv = {}) {
+  return spawnSync("sh", ["scripts/restore-drill.sh", ...args], {
+    encoding: "utf8",
+    env: scriptEnv(ctx, extraEnv),
+  });
+}
+
+function logText(ctx) {
+  return existsSync(ctx.log) ? readFileSync(ctx.log, "utf8") : "";
+}
+
+test("restoreDrillScript.test.mjs accepts a valid custom-format backup and restores it successfully", () => {
+  const ctx = setupDocker();
+  try {
+    const backup = writeBackup(ctx, "valid.dump.gz");
+    const result = run(ctx, ["--backup-file", backup]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /restore-drill: restoring/);
+    assert.match(result.stdout, /Flyway validate matched; drill PASSED/);
+    const log = logText(ctx);
+    assert.match(log, /pg_restore --list/);
+    assert.match(log, /exec -i awap-restore-drill-\d+ pg_restore/);
+    assert.match(log, /rm -f awap-restore-drill-\d+/);
+    assert.equal(readdirSync(join(ctx.dir, "evidence")).length >= 2, true);
+    assert.doesNotMatch(result.stdout + result.stderr, /super-secret-password-123/);
+  } finally {
+    rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
+test("restoreDrillScript.test.mjs rejects truncated, garbage and empty backups with a clear error", () => {
+  const ctx = setupDocker();
+  try {
+    const truncated = writeBackup(ctx, "truncated.dump", "PGDMP");
+    const truncatedResult = run(ctx, ["--backup-file", truncated]);
+    assert.equal(truncatedResult.status, 1);
+    assert.match(truncatedResult.stderr, /corrupt backup file .*pg_restore --list failed/);
+    assert.doesNotMatch(logText(ctx), /restore-drill-\d+ pg_restore -U/);
+
+    const garbage = writeBackup(ctx, "garbage.dump", "not-a-dump");
+    const garbageResult = run(ctx, ["--backup-file", garbage]);
+    assert.equal(garbageResult.status, 1);
+    assert.match(garbageResult.stderr, /corrupt backup file/);
+
+    const empty = join(ctx.dir, "empty.dump");
+    writeFileSync(empty, "");
+    const emptyResult = run(ctx, ["--backup-file", empty]);
+    assert.equal(emptyResult.status, 1);
+    assert.match(emptyResult.stderr, /corrupt backup file .*empty file/);
+
+    const missing = run(ctx, ["--backup-file", join(ctx.dir, "nope.dump")]);
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, /ALERT no backup file found/);
+  } finally {
+    rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
+test("restoreDrillScript.test.mjs runs Flyway validation with host gateway mapping and passes only when the command exits zero", () => {
+  const ctx = setupDocker();
+  try {
+    const backup = writeBackup(ctx, "valid.dump");
+    const ok = run(ctx, ["--backup-file", backup]);
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.match(logText(ctx), /--add-host host\.docker\.internal:host-gateway/);
+
+    const ctx2 = setupDocker();
+    try {
+      const failBackup = writeBackup(ctx2, "valid.dump");
+      const failed = run(ctx2, ["--backup-file", failBackup], { FAKE_FLYWAY_FAIL: "1" });
+      assert.equal(failed.status, 1);
+      assert.match(failed.stderr, /Flyway validate failed \(exit 1\)/);
+      assert.match(failed.stderr, /checksum mismatch/);
+      assert.doesNotMatch(failed.stdout + failed.stderr, /drill PASSED|flyway-validate-ok/);
+      assert.match(logText(ctx2), /--add-host host\.docker\.internal:host-gateway/);
+      assert.match(logText(ctx2), /rm -f awap-restore-drill-\d+/);
+      assert.equal(existsSync(join(ctx2.dir, "evidence")), false);
+      assert.doesNotMatch(failed.stdout + failed.stderr, /super-secret-password-123/);
+    } finally {
+      rmSync(ctx2.dir, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
+test("restoreDrillScript.test.mjs fails when pg_restore exits non-zero or the target never becomes ready", () => {
+  const ctx = setupDocker();
+  try {
+    const backup = writeBackup(ctx, "valid.dump");
+    const restoreFail = run(ctx, ["--backup-file", backup], { FAKE_PG_RESTORE_FAIL: "1" });
+    assert.equal(restoreFail.status, 1);
+    assert.match(restoreFail.stderr, /ALERT pg_restore failed/);
+    assert.match(logText(ctx), /rm -f awap-restore-drill-\d+/);
+
+    const ctx2 = setupDocker();
+    try {
+      const backup2 = writeBackup(ctx2, "valid.dump");
+      const neverReady = run(ctx2, ["--backup-file", backup2], {
+        FAKE_NEVER_READY: "1",
+        RESTORE_READY_ATTEMPTS: "2",
+        RESTORE_READY_DELAY: "0",
+      });
+      assert.equal(neverReady.status, 1);
+      assert.match(neverReady.stderr, /ALERT restore target never became ready/);
+      assert.match(logText(ctx2), /rm -f awap-restore-drill-\d+/);
+    } finally {
+      rmSync(ctx2.dir, { recursive: true, force: true });
+    }
+
+    const ctx3 = setupDocker();
+    try {
+      const backup3 = writeBackup(ctx3, "valid.dump");
+      const startFail = run(ctx3, ["--backup-file", backup3], { FAKE_DOCKER_START_FAIL: "1" });
+      assert.equal(startFail.status, 1);
+      assert.match(startFail.stderr, /ALERT restore target container failed to start/);
+      assert.match(logText(ctx3), /rm -f awap-restore-drill-\d+/);
+    } finally {
+      rmSync(ctx3.dir, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
+test("restoreDrillScript.test.mjs rejects unknown flags and missing option values with usage exit code 2", () => {
+  const ctx = setupDocker();
+  try {
+    for (const args of [
+      ["--backup-file"],
+      ["--db-url"],
+      ["--unknown"],
+      ["-h"],
+    ]) {
+      const result = run(ctx, args);
+      assert.equal(result.status, 2, `args ${args.join(" ")}`);
+      assert.match(result.stderr, /usage: /);
+    }
+  } finally {
+    rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
+test("restoreDrillScript.test.mjs parses a custom --db-url into the throwaway database name", () => {
+  const ctx = setupDocker();
+  try {
+    const backup = writeBackup(ctx, "valid.dump");
+    const result = run(ctx, ["--backup-file", backup, "--db-url", "jdbc:postgresql://db.example:6543/custom_restore"]);
+    assert.equal(result.status, 0, result.stderr);
+    const log = logText(ctx);
+    assert.match(log, /POSTGRES_DB=custom_restore/);
+    assert.match(log, /jdbc:postgresql:\/\/host\.docker\.internal:55432\/custom_restore/);
+  } finally {
+    rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
+test("restoreDrillScript.test.mjs resolves the newest local dump when no backup file is supplied", () => {
+  const ctx = setupDocker();
+  try {
+    writeBackup(ctx, "backups/awap-20260101T000000Z.dump.gz");
+    const newer = writeBackup(ctx, "backups/awap-20261231T000000Z.dump.gz");
+    const result = spawnSync("sh", [resolve("scripts/restore-drill.sh")], {
+      cwd: ctx.dir,
+      encoding: "utf8",
+      env: scriptEnv(ctx, { EVIDENCE_DIR: join(ctx.dir, "evidence") }),
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /\/backups\/awap-20261231T000000Z\.dump\.gz/);
+    assert.doesNotMatch(result.stdout, /20260101T000000Z/);
+    assert.ok(existsSync(newer));
+  } finally {
+    rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
+test("restoreDrillScript.test.mjs cleans up the throwaway container on successful exit", () => {
+  const ctx = setupDocker();
+  try {
+    const backup = writeBackup(ctx, "valid.dump");
+    const result = run(ctx, ["--backup-file", backup]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(logText(ctx), /docker rm -f awap-restore-drill-\d+/);
+  } finally {
+    rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
+async function waitFor(predicate, timeoutMs = 5000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    if (predicate()) return;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  throw new Error("timed out waiting for condition");
+}
+
+for (const signal of ["SIGTERM", "SIGINT"]) {
+  test(`restoreDrillScript.test.mjs cleans up the container when interrupted with ${signal}`, async () => {
+    const ctx = setupDocker();
+    try {
+      const backup = writeBackup(ctx, "valid.dump");
+      const child = spawn("sh", ["scripts/restore-drill.sh", "--backup-file", backup], {
+        env: scriptEnv(ctx, {
+          FAKE_NEVER_READY: "1",
+          RESTORE_READY_ATTEMPTS: "3",
+          RESTORE_READY_DELAY: "2",
+        }),
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      await waitFor(() => logText(ctx).includes("pg_isready"));
+      child.kill(signal);
+      const exit = await new Promise((resolve) => child.on("close", (code, sig) => resolve({ code, sig })));
+      assert.ok(exit.code !== 0 || exit.sig === signal);
+      await waitFor(() => /rm -f awap-restore-drill-\d+/.test(logText(ctx)));
+      assert.match(logText(ctx), /rm -f awap-restore-drill-\d+/);
+    } finally {
+      rmSync(ctx.dir, { recursive: true, force: true });
+    }
+  });
+}
