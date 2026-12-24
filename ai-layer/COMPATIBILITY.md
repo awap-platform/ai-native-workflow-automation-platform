@@ -14,7 +14,7 @@ Pilot compatibility report for the AI layer on Python 3.15 (patch pinned in `.py
 | fastapi | pure | ✅ via `uv sync --locked` |
 | uvicorn | pure | ✅ via `uv sync --locked` |
 | httpx | pure | ✅ via `uv sync --locked` |
-| langgraph | pure | ✅ 1.2.15 |
+| langgraph | pure | ✅ 1.3.6 |
 
 ## How to reproduce
 
@@ -38,7 +38,7 @@ uv run python compat_check.py
   [`docs/openapi/ai-layer-openapi.yaml`](../docs/openapi/ai-layer-openapi.yaml).
   A pytest contract test fails when the documented paths, status/body or
   version drift from the running app.
-- LangGraph 1.2.15 is installed and compatibility-tested on Python 3.15. The
+- LangGraph 1.3.6 is installed and compatibility-tested on Python 3.15. The
   `langchain` meta-package, `numpy` and `orjson` were removed because the code
   never imported them (issue #295 / ADR-0009). `scripts/check-python-deps.mjs`
   fails CI when a runtime dependency is unused.
