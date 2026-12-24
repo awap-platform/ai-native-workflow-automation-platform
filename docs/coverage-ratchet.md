@@ -214,7 +214,9 @@ packages to theirs). A pom change or an unknown backend path falls back to **all
 frontend-only or docs-only change runs none — the fallback is deliberately the safe direction.
 
 Feedback-time budget (`scripts/ci/report-durations.mjs`): PR P50 < 20 min, P95 < 30 min, nightly
-P95 < 60 min. The nightly job prints the table and fails when a budget is missed.
+P95 < 60 min, measured from the run start (`startedAt`) to completion so time spent queued for a
+runner is not charged to the CI budget. The nightly job prints the table and fails when a budget
+is missed.
 
 ## Frontend branch coverage ratchet (issue 546)
 

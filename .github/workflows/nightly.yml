@@ -75,7 +75,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh run list --workflow ci.yml --limit 60 \
-            --json createdAt,updatedAt,conclusion,event > /tmp/runs.json
+            --json createdAt,startedAt,updatedAt,conclusion,event > /tmp/runs.json
           node scripts/ci/report-durations.mjs --runs /tmp/runs.json
 
   # Issue 541: authorization failures and focus/ARIA regressions differ per engine, and the PR run is
