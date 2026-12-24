@@ -231,21 +231,49 @@ test("nightly thresholds gate latency, errors and correctness counters", () => {
   assert.deepEqual(TENANCY_THRESHOLDS.idempotency_violations, ["count==0"]);
 });
 
-test("the full profile ramps to one VU per tenant and keeps every scenario", () => {
+test("the full profile paces the SLO scenarios and ramps to one VU per tenant", () => {
   const options = tenancyFullOptions(1000);
-  assert.equal(options.scenarios.tenant_isolation.stages[1].target, 1000);
-  assert.equal(options.scenarios.approval_race.vus, 50);
-  assert.equal(options.scenarios.idempotent_start.vus, 50);
+  // The latency budgets are measured at a fixed arrival rate, not at saturation.
+  for (const scenario of ["tenant_isolation", "approval_race", "idempotent_start"]) {
+    assert.equal(options.scenarios[scenario].executor, "constant-arrival-rate", scenario);
+  }
+  assert.equal(options.scenarios.tenant_isolation.rate, 50);
+  assert.equal(options.scenarios.approval_race.rate, 10);
+  assert.equal(options.scenarios.idempotent_start.rate, 10);
+  // The ramp still puts one VU per seeded tenant on the stack and runs after the paced phase.
+  assert.equal(options.scenarios.tenant_isolation_ramp.executor, "ramping-vus");
+  assert.equal(options.scenarios.tenant_isolation_ramp.stages[1].target, 1000);
+  assert.ok(
+    startSeconds(options.scenarios.tenant_isolation_ramp) > endSeconds(options.scenarios.approval_race),
+    "the ramp must not overlap the paced latency phase",
+  );
+  assert.ok(
+    startSeconds(options.scenarios.approval_race) > endSeconds(options.scenarios.tenant_isolation),
+    "the paced phases must not overlap each other",
+  );
   assert.deepEqual(options.thresholds, TENANCY_THRESHOLDS);
   assert.ok(options.summaryTrendStats.includes("p(99)"), "p99 must be exported for the report");
 
   const tiny = tenancyFullOptions(1);
-  assert.equal(tiny.scenarios.tenant_isolation.stages[1].target, 2);
-  assert.equal(tiny.scenarios.approval_race.vus, 2);
+  assert.equal(tiny.scenarios.tenant_isolation_ramp.stages[1].target, 2);
 
   const capped = tenancyFullOptions(5000);
-  assert.equal(capped.scenarios.tenant_isolation.stages[1].target, 1000);
+  assert.equal(capped.scenarios.tenant_isolation_ramp.stages[1].target, 1000);
 });
+
+/** Start offset of a scenario in seconds (0 when the scenario starts with the test). */
+function startSeconds(scenario) {
+  return Number.parseFloat(scenario.startTime ?? "0s");
+}
+
+/** End offset in seconds for the executors the full profile uses. */
+function endSeconds(scenario) {
+  const start = startSeconds(scenario);
+  if (scenario.executor === "constant-arrival-rate" || scenario.executor === "constant-vus") {
+    return start + Number.parseFloat(scenario.duration);
+  }
+  return start + scenario.stages.reduce((sum, stage) => sum + Number.parseFloat(stage.duration), 0);
+}
 
 test("the smoke profile stays short and low-VU", () => {
   const smoke = tenancySmokeOptions();

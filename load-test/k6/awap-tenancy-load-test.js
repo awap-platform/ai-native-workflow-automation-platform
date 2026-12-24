@@ -48,6 +48,10 @@ const RACE_STATUSES = http.expectedStatuses({ min: 200, max: 299 }, 409);
 // A cross-tenant read must be denied: 403/404 are expected, a 2xx stays a failure and is counted.
 const DENIED_STATUSES = http.expectedStatuses(403, 404);
 
+// Requests carry no explicit `scenario` tag: k6 sets it from the running scenario, so the paced
+// SLO scenarios (`tenant_isolation`, `approval_race`, `idempotent_start`) and the saturation
+// `tenant_isolation_ramp` report under their own names and only the paced ones hit the thresholds.
+
 export function setup() {
   if (!Array.isArray(tenants) || tenants.length < 2) {
     throw new Error(
@@ -65,7 +69,6 @@ export function tenantIsolation() {
   const tenant = tenantForVu(tenants, __VU);
   const own = http.get(`${BASE()}/api/v1/workflow-instances`, {
     headers: tenantHeaders(tenant),
-    tags: { scenario: "tenant_isolation" },
   });
   const rows = own.status === 200 ? own.json() : undefined;
   const verdict = assertOwnRows(rows, tenant.tenantId);
@@ -81,7 +84,6 @@ export function tenantIsolation() {
   if (foreign?.workflowInstanceId) {
     const probe = http.get(`${BASE()}/api/v1/workflow-instances/${foreign.workflowInstanceId}`, {
       headers: tenantHeaders(tenant),
-      tags: { scenario: "tenant_isolation" },
       responseCallback: DENIED_STATUSES,
     });
     const crossVerdict = classifyCrossTenantProbe(probe.status);
@@ -108,7 +110,7 @@ export function approvalRace() {
       title: `race-${tenant.index}-${__VU}-${__ITER}`,
       assigneeId: tenant.userId,
     }),
-    { headers: tenantHeaders(tenant), tags: { scenario: "approval_race" } },
+    { headers: tenantHeaders(tenant) },
   );
   if (created.status !== 201) {
     approvalRaceViolations.add(1);
@@ -122,7 +124,6 @@ export function approvalRace() {
     "{}",
     {
       headers: tenantHeaders(tenant),
-      tags: { scenario: "approval_race" },
       responseCallback: RACE_STATUSES,
     },
   ]);
@@ -156,12 +157,10 @@ export function idempotentStart() {
   const headers = tenantHeaders(tenant, { "Idempotency-Key": key });
   const first = http.post(`${BASE()}/api/v1/workflow-instances`, payload, {
     headers,
-    tags: { scenario: "idempotent_start" },
     responseCallback: http.expectedStatuses({ min: 200, max: 299 }),
   });
   const second = http.post(`${BASE()}/api/v1/workflow-instances`, payload, {
     headers,
-    tags: { scenario: "idempotent_start" },
     responseCallback: RACE_STATUSES,
   });
   const verdict = evaluateIdempotentStart(

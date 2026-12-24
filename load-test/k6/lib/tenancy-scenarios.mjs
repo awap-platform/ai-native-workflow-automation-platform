@@ -40,12 +40,50 @@ export const SUMMARY_TREND_STATS = ["avg", "min", "med", "max", "p(90)", "p(95)"
 
 const MAX_VUS = 1000;
 
-/** Full nightly profile: one VU per tenant for the isolation ramp plus concurrent race traffic. */
+/**
+ * Full nightly profile: paced scenarios own the latency budgets, the ramp owns the concurrency.
+ *
+ * At one VU per tenant the shared CI runner serves roughly 400 req/s, so Little's law fixes
+ * per-request latency at VUs / throughput (2.5 s and above) no matter how healthy the code is.
+ * A steady latency budget therefore cannot be asserted while the stack is saturated: the three
+ * scenarios that carry the SLO checks run at a fixed arrival rate one phase at a time, and
+ * `tenant_isolation_ramp` still ramps to one VU per seeded tenant to prove isolation, the
+ * cross-tenant denial and the zero-tolerance counters under 1000 concurrent tenants.
+ */
 export function tenancyFullOptions(tenantCount = MAX_VUS) {
   const vus = Math.min(Math.max(tenantCount, 2), MAX_VUS);
   return {
     scenarios: {
       tenant_isolation: {
+        executor: "constant-arrival-rate",
+        rate: 50,
+        timeUnit: "1s",
+        duration: "1m",
+        preAllocatedVUs: 60,
+        maxVUs: 150,
+        exec: "tenantIsolation",
+      },
+      approval_race: {
+        executor: "constant-arrival-rate",
+        rate: 10,
+        timeUnit: "1s",
+        duration: "1m",
+        preAllocatedVUs: 20,
+        maxVUs: 60,
+        exec: "approvalRace",
+        startTime: "65s",
+      },
+      idempotent_start: {
+        executor: "constant-arrival-rate",
+        rate: 10,
+        timeUnit: "1s",
+        duration: "1m",
+        preAllocatedVUs: 20,
+        maxVUs: 60,
+        exec: "idempotentStart",
+        startTime: "65s",
+      },
+      tenant_isolation_ramp: {
         executor: "ramping-vus",
         startVUs: 1,
         stages: [
@@ -54,20 +92,7 @@ export function tenancyFullOptions(tenantCount = MAX_VUS) {
           { duration: "30s", target: 0 },
         ],
         exec: "tenantIsolation",
-      },
-      approval_race: {
-        executor: "constant-vus",
-        vus: Math.max(2, Math.min(50, Math.floor(vus / 20))),
-        duration: "2m",
-        exec: "approvalRace",
-        startTime: "20s",
-      },
-      idempotent_start: {
-        executor: "constant-vus",
-        vus: Math.max(2, Math.min(50, Math.floor(vus / 20))),
-        duration: "2m",
-        exec: "idempotentStart",
-        startTime: "20s",
+        startTime: "130s",
       },
     },
     thresholds: TENANCY_THRESHOLDS,

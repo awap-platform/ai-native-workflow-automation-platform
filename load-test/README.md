@@ -54,9 +54,10 @@ A second k6 script proves tenant isolation, serialized approvals and idempotent 
 
 | Scenario | Flow | SLO |
 |---|---|---|
-| `tenant_isolation` | own instance list + a neighbour's instance probe | p95 < 2s, p99 < 4s, error rate < 1%, zero leaked rows |
-| `approval_race` | task create + five parallel approvals | p95 < 1.5s, p99 < 3s, exactly one winner |
-| `idempotent_start` | the same `Idempotency-Key` twice | p95 < 2s, p99 < 4s, never a second instance |
+| `tenant_isolation` | own instance list + a neighbour's instance probe at 50 iterations/s | p95 < 2s, p99 < 4s, error rate < 1%, zero leaked rows |
+| `approval_race` | task create + five parallel approvals at 10 iterations/s | p95 < 1.5s, p99 < 3s, exactly one winner |
+| `idempotent_start` | the same `Idempotency-Key` twice at 10 iterations/s | p95 < 2s, p99 < 4s, never a second instance |
+| `tenant_isolation_ramp` | one VU per seeded tenant, ramping to 1000 | no latency budget at saturation; zero leaked rows, cross-tenant denials, overall error rate < 1% |
 
 ```bash
 # Plan validation only (what CI's static job runs)

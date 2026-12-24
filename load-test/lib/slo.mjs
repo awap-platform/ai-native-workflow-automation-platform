@@ -125,6 +125,17 @@ export const SLO_CHECKS = [
     unit: "count",
     compare: "max",
   },
+  {
+    // Covers every scenario, including the unattended saturation ramp: a request that fails
+    // anywhere in the run is a load-test failure even when no per-scenario budget watches it.
+    id: "overall_error_rate",
+    label: "Overall error rate",
+    metric: "http_req_failed",
+    stat: "rate",
+    target: 0.01,
+    unit: "ratio",
+    compare: "max",
+  },
 ];
 
 /**
@@ -160,6 +171,7 @@ export const CARRY_ZERO_WHEN_ABSENT = new Set([
   "http_req_failed{scenario:tenant_isolation}|rate",
   "http_req_failed{scenario:approval_race}|rate",
   "http_req_failed{scenario:idempotent_start}|rate",
+  "http_req_failed|rate",
 ]);
 
 /**
@@ -178,7 +190,12 @@ export function metricValue(summary, metric, stat) {
       ? entry.values
       : entry;
   const value = values[stat];
-  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value;
+  }
+  // `--summary-export` writes a rate metric's single statistic under `value`, not `rate`.
+  const rate = stat === "rate" ? values.value : undefined;
+  return typeof rate === "number" && Number.isFinite(rate) ? rate : undefined;
 }
 
 /** Evaluates every SLO and returns the full check list plus the failing subset. */
@@ -307,5 +324,6 @@ export const DRY_RUN_SUMMARY = {
     "http_req_duration{scenario:idempotent_start}": { values: { "p(95)": 110, "p(99)": 220 } },
     "http_req_failed{scenario:idempotent_start}": { values: { rate: 0 } },
     http_reqs: { values: { rate: 250 } },
+    http_req_failed: { values: { rate: 0 } },
   },
 };
