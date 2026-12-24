@@ -4,3 +4,15 @@
 # okhttp pinning is fully resolved in the next dependency upgrade cycle.
 # Owner: platform team — remove when okhttp3 alignment lands.
 CVE-2025-59952
+# CVE-2026-142242: io.jsonwebtoken:jjwt-impl 0.13.0 unbounded JWE decompression
+# (memory exhaustion in DefaultJwtParser). No fixed release exists: 0.13.0 is
+# the highest jjwt-impl version published on Maven Central.
+# The vulnerable path is JWE decryption, which this codebase never calls:
+# JwtService signs HS256 tokens with Jwts.builder() and parses them with
+# parseSignedClaims(), and no module calls parseEncryptedClaims or decryptWith.
+# The compensating control is keeping JWE parsing out of the codebase until the
+# dependency moves.
+# Owner: platform team. Removal condition: a jjwt-impl release above 0.13.0 is
+# published, bump jjwt.version in backend/pom.xml and delete this entry.
+# Tracked in issue 695.
+CVE-2026-142242
