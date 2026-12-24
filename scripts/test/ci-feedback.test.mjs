@@ -155,3 +155,18 @@ test("a slow PR run misses the target and is reported", () => {
   assert.match(problems[0], /PR P50 45 min/);
   assert.match(problems[2], /nightly P95 90 min/);
 });
+
+test("the budget measures execution time from startedAt, not runner queue time", () => {
+  // A run that waited 37 minutes for a runner and then executed for 19 minutes is inside budget.
+  const run = {
+    event: "pull_request",
+    conclusion: "success",
+    createdAt: "2026-12-22T19:16:04Z",
+    startedAt: "2026-12-22T19:53:33Z",
+    updatedAt: "2026-12-22T20:12:33Z",
+  };
+  assert.equal(durationMs(run), 19 * 60 * 1000);
+  const summary = summarise([run]);
+  assert.equal(summary.pull_request.p50Minutes, 19);
+  assert.deepEqual(violations(summary), []);
+});

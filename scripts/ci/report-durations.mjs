@@ -1,8 +1,12 @@
 #!/usr/bin/env node
 // Reports CI duration percentiles so the feedback-time target is measurable (issue #425).
 //
-// Input: `gh run list --workflow ci.yml --limit 100 --json createdAt,updatedAt,conclusion,event`.
+// Input: `gh run list --workflow ci.yml --limit 100 --json createdAt,startedAt,updatedAt,conclusion,event`.
 // Output: a markdown table plus a non-zero exit when a target is missed.
+//
+// The budget covers CI execution time, measured from the run's start (`startedAt`). `createdAt`
+// is when the run record was created: a run waiting for a runner already accrues minutes there,
+// and that queueing delay is GitHub capacity, not a cost the repository can change.
 
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -13,12 +17,18 @@ export const TARGETS = {
   schedule: { p95Minutes: 60 },
 };
 
-/** Milliseconds between createdAt and updatedAt, or null for an unfinished run. */
+/**
+ * Milliseconds between the run start and its completion, or null for an unfinished run.
+ *
+ * `startedAt` is used when GitHub reports it; `createdAt` is the fallback so a payload without
+ * the field keeps working instead of reporting every run as unmeasured.
+ */
 export function durationMs(run) {
-  if (!run?.createdAt || !run?.updatedAt) {
+  const started = run?.startedAt || run?.createdAt;
+  if (!started || !run?.updatedAt) {
     return null;
   }
-  const start = Date.parse(run.createdAt);
+  const start = Date.parse(started);
   const end = Date.parse(run.updatedAt);
   if (Number.isNaN(start) || Number.isNaN(end) || end < start) {
     return null;
