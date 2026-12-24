@@ -190,7 +190,7 @@ test.describe("admin sso providers", () => {
     expect(requests.some((entry) => entry.method === "DELETE")).toBe(true);
   });
 
-  test("shows the forbidden state and no mutation controls for a non-admin session", async ({
+  test("shows the shell forbidden state and no mutation controls for a non-admin session", async ({
     page,
   }) => {
     await seedSession(page, "EMPLOYEE");
@@ -203,8 +203,11 @@ test.describe("admin sso providers", () => {
 
     await page.goto("/admin/sso");
 
+    // The shell role gate owns the non-admin route and swaps the page for its generic forbidden
+    // state once the role cookie hydrates, so the page level message is only a pre-hydration
+    // paint. Wait for the shell message, the same contract shell.spec.ts asserts for admin URLs.
     await expect(page.getByTestId("forbidden-state")).toContainText(
-      "Only a tenant administrator can manage single sign-on providers.",
+      "You do not have permission to view this.",
     );
     await expect(page.getByTestId("sso-create-button")).toHaveCount(0);
     await expect(page.getByRole("table")).toHaveCount(0);
