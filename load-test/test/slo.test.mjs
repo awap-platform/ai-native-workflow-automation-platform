@@ -171,3 +171,26 @@ test("renderSummaryMarkdown renders the table and the regression list", () => {
 test("renderSummaryMarkdown tolerates a missing check list", () => {
   assert.match(renderSummaryMarkdown({ generatedAt: "now" }), /Result: \*\*unknown\*\*/);
 });
+
+test("a summary-export rate is read from value and the overall budget covers every scenario", () => {
+  const summary = healthySummary();
+  // `--summary-export` writes a rate metric as `{ value: <rate> }`; the report must read it
+  // instead of falling back to the carried zero.
+  summary.metrics["http_req_failed{scenario:tenant_isolation}"] = { value: 0 };
+  summary.metrics.http_req_failed = { value: 0 };
+  const healthy = evaluateSlo(summary);
+  assert.equal(healthy.pass, true);
+  const isolationRate = healthy.checks.find((check) => check.id === "tenant_isolation_error_rate");
+  assert.equal(isolationRate.observed, true);
+  assert.equal(isolationRate.actual, 0);
+
+  // A failing request in the unattended saturation ramp trips the overall error-rate budget.
+  summary.metrics.http_req_failed = { value: 0.25 };
+  const evaluation = evaluateSlo(summary);
+  assert.deepEqual(
+    evaluation.regressions.map((regression) => regression.id),
+    ["overall_error_rate"],
+  );
+  assert.equal(evaluation.regressions[0].reason, "budget-exceeded");
+  assert.equal(evaluation.regressions[0].actual, 0.25);
+});
