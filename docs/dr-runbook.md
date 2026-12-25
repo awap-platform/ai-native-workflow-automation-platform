@@ -215,6 +215,29 @@ Prevent split-brain by keeping the failed region's write path fenced until it is
 re-synchronised from the DR region. Roll back a false alarm by confirming the DR cluster is drained
 and restoring the previous DNS target and the failed region replicas after the split-brain check.
 
+## DR integration test suite (issue 646)
+
+The executable DR matrix lives in `infra/dr/test` and runs in the scheduled
+`.github/workflows/dr-tests.yml` workflow (weekly Tuesday 05:00 UTC and `workflow_dispatch`) with
+`DR_INTEGRATION_TESTS=1`; the same files skip the container cases in pull request runs and keep the
+fast pure checks:
+
+| Scenario | Test | Prerequisites | Evidence |
+|---|---|---|---|
+| PITR restore to a timestamp | `PitrRestoreIT` in `infra/dr/test/pitr-restore.test.mjs` | Docker and `postgres:16-alpine` | `pitr-rpo-*.{json,md}` from `scripts/pitr-drill.sh` |
+| Cross-region object replication | `MinioReplicationIT` in `infra/dr/test/minio-replication.test.mjs` | Docker and `bitnamilegacy/minio:latest` (server plus `mc`) | `dr-minio-replication-*.json` |
+| Encrypted backup restore | `EncryptedRestoreIT` in `infra/dr/test/encrypted-restore.test.mjs` | Docker, `postgres:16-alpine` and host `gpg` | `dr-encrypted-restore-*.json` |
+| Region failure and failover | `FailoverSimulationIT` in `infra/dr/test/failover-simulation.test.mjs` | Node HTTP server (no external network) | `dr-failover-simulation-*.json` |
+| Restore inconsistency detection | `RestoreConsistencyTest` in `infra/dr/test/restore-consistency.test.mjs` and `scripts/test/restoreConsistency.test.mjs` | Docker and `postgres:16-alpine` for the database case | CLI output plus consistency manifest fixtures |
+
+The scheduled workflow uploads `docs/release/evidence/dr-*.json`, `pitr-rpo-*.json` and
+`pitr-rpo-*.md` as an artifact for 90 days with `if: always()`, so failing runs keep their evidence.
+`scripts/restore-drill.sh` accepts `RESTORE_CONSISTENCY_MANIFEST`; when set, the restored schema
+version, table row counts and md5 row checksums are compared with
+`scripts/restore-consistency.mjs` before Flyway validation, and a missing table, checksum mismatch
+or schema drift stops the drill with an alert. Fast helper tests run in pull request CI through
+`scripts/test/restoreConsistency.test.mjs` and `infra/test/drSuiteContract.test.mjs`.
+
 ## Validation and tests
 
 - `scripts/restore-drill.sh` (run by `.github/workflows/restore-drill.yml`): backup integrity,

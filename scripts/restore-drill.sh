@@ -27,6 +27,7 @@
 #   BACKUP_ENCRYPTION_KEY_FILE      file containing the passphrase (wins over the env value)
 #   BACKUP_ENCRYPTION_KEY_PREVIOUS  previous passphrase accepted during a rotation window
 #   BACKUP_ENCRYPTION_KEY_PREVIOUS_FILE  file containing the previous passphrase
+#   RESTORE_CONSISTENCY_MANIFEST  optional JSON manifest compared against restored tables before Flyway validation
 #   REQUIRE_ENCRYPTED_BACKUP        1 refuses a plaintext dump (same as --require-encrypted)
 #   GPG_CMD            gpg binary override (tests)
 set -eu
@@ -223,6 +224,16 @@ FIXTURE_ROW_COUNT=$(docker exec "$CONTAINER" psql -U "$DB_USER" -d "$DB" -Atc \
 case "$FIXTURE_ROW_COUNT" in
   ''|*[!0-9]*) FIXTURE_ROW_COUNT=0 ;;
 esac
+
+# Optional consistency manifest: missing tables, schema drift or checksum mismatches stop the drill.
+if [ -n "${RESTORE_CONSISTENCY_MANIFEST:-}" ]; then
+  if ! node "$SCRIPT_DIR/restore-consistency.mjs" \
+    --manifest "$RESTORE_CONSISTENCY_MANIFEST" \
+    --container "$CONTAINER" --db "$DB" --user "$DB_USER"; then
+    echo "restore-drill: ALERT restored data consistency check failed" >&2
+    exit 1
+  fi
+fi
 
 # Flyway validate: its exit status alone decides success; no unconditional success marker.
 set +e
