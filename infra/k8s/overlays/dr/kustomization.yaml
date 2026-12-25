@@ -1,0 +1,220 @@
+# Cross-region disaster recovery overlay. Reuses the base manifests with DR endpoints, a dedicated
+# Vault role and paths, and the awap-dr namespace for the restored database target.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: awap-dr
+resources:
+  - ../../base
+  - namespace.yaml
+  - ../../platform/endpoints
+  - ../../platform/managed
+images:
+  - name: ghcr.io/awap-platform/awap-backend
+    newTag: dr
+  - name: ghcr.io/awap-platform/awap-frontend
+    newTag: dr
+  - name: ghcr.io/awap-platform/awap-ai-layer
+    newTag: dr
+configMapGenerator:
+  - name: awap-feature-flags
+    literals:
+      - ENVIRONMENT=dr
+      - FEATURE_AI_STEPS=true
+      - FEATURE_ANALYTICS=true
+      - FEATURE_CDC=false
+      - FEATURE_AI_COPILOT=true
+      - FEATURE_IN_APP_TOUR=true
+      - FEATURE_RUM=false
+patches:
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: awap-backend
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 3
+      - op: replace
+        path: /spec/maxReplicas
+        value: 12
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: awap-frontend
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 3
+      - op: replace
+        path: /spec/maxReplicas
+        value: 8
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: awap-ai-layer
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 2
+      - op: replace
+        path: /spec/maxReplicas
+        value: 6
+  - target:
+      kind: PodDisruptionBudget
+      name: awap-backend-pdb
+    patch: |-
+      - op: replace
+        path: /spec/minAvailable
+        value: 2
+  - target:
+      kind: PodDisruptionBudget
+      name: awap-frontend-pdb
+    patch: |-
+      - op: replace
+        path: /spec/minAvailable
+        value: 2
+  - target:
+      kind: PodDisruptionBudget
+      name: awap-ai-layer-pdb
+    patch: |-
+      - op: replace
+        path: /spec/minAvailable
+        value: 2
+  - target:
+      kind: Ingress
+      name: awap-ingress
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: dr.awap.example.com
+      - op: add
+        path: /spec/tls
+        value:
+          - hosts: [dr.awap.example.com]
+            secretName: awap-dr-tls
+  - target:
+      kind: SecretStore
+      name: awap-vault
+    patch: |-
+      - op: replace
+        path: /spec/provider/vault/auth/kubernetes/role
+        value: awap-dr
+  - target:
+      kind: Service
+      name: postgres
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: postgres.managed.dr.awap.example
+  - target:
+      kind: Service
+      name: redis
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: redis.managed.dr.awap.example
+  - target:
+      kind: Service
+      name: kafka
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: kafka.managed.dr.awap.example
+  - target:
+      kind: Service
+      name: minio
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: minio.managed.dr.awap.example
+  - target:
+      kind: Service
+      name: opensearch
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: opensearch.managed.dr.awap.example
+  - target:
+      kind: Service
+      name: otel-collector
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: otel-collector.managed.dr.awap.example
+  - target:
+      kind: Service
+      name: prometheus
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: prometheus.managed.dr.awap.example
+  - target:
+      kind: Service
+      name: grafana
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: grafana.managed.dr.awap.example
+  - target:
+      kind: Service
+      name: vault
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: vault.managed.dr.awap.example
+  - target:
+      kind: Service
+      name: debezium
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: debezium.managed.dr.awap.example
+  - target:
+      kind: ExternalSecret
+      name: awap-backend-secrets
+    patch: |-
+      - op: replace
+        path: /spec/data/0/remoteRef/key
+        value: awap-dr/backend
+      - op: replace
+        path: /spec/data/1/remoteRef/key
+        value: awap-dr/backend
+      - op: replace
+        path: /spec/data/2/remoteRef/key
+        value: awap-dr/backend
+      - op: replace
+        path: /spec/data/3/remoteRef/key
+        value: awap-dr/backend
+      - op: replace
+        path: /spec/data/4/remoteRef/key
+        value: awap-dr/backend
+      - op: replace
+        path: /spec/data/5/remoteRef/key
+        value: awap-dr/backend
+  - target:
+      kind: ExternalSecret
+      name: awap-infra-secrets
+    patch: |-
+      - op: replace
+        path: /spec/data/0/remoteRef/key
+        value: awap-dr/infra
+      - op: replace
+        path: /spec/data/1/remoteRef/key
+        value: awap-dr/infra
+  - target:
+      kind: ExternalSecret
+      name: awap-dr-secrets
+    patch: |-
+      - op: replace
+        path: /spec/data/0/remoteRef/key
+        value: awap-dr/dr
+      - op: replace
+        path: /spec/data/1/remoteRef/key
+        value: awap-dr/dr
+      - op: replace
+        path: /spec/data/2/remoteRef/key
+        value: awap-dr/dr
+  - target:
+      kind: ExternalSecret
+      name: awap-backups-secret-key
+    patch: |-
+      - op: replace
+        path: /spec/data/0/remoteRef/key
+        value: awap-dr/backups

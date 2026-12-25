@@ -59,7 +59,7 @@ implemented by:
 |---|---|---|---|---|
 | SSO identity federation | A.9.2, A.9.4 | Art. 32 | OIDC/SAML flows in [`sso.md`](sso.md), tenant providers, JIT provisioning, RBAC mapping, replay guard | `Sso*Test`, `OidcIdTokenVerifierTest`, `SamlAssertionValidatorTest` |
 | Multi-channel notifications | A.13.2 | Art. 32 | Slack and Teams webhook adapters with host allowlist, retry/DLQ and tenant-scoped destinations in [`notification-providers.md`](notification-providers.md) | `SlackChannelAdapterTest`, `TeamsChannelAdapterTest` |
-| DR targets (RPO ≤ 15 min, RTO ≤ 4 h) | A.17.1 | Art. 32 | [`dr-runbook.md`](dr-runbook.md): PITR + daily dump + encrypted MinIO replication + quarterly drill | [`restore-drill.sh`](../scripts/restore-drill.sh), `.github/workflows/restore-drill.yml` |
+| DR targets (RPO ≤ 15 min, RTO ≤ 4 h) | A.17.1 | Art. 32 | [`dr-runbook.md`](dr-runbook.md): PITR + daily dump + encrypted MinIO replication + quarterly drill + DR overlay and failover script | [`restore-drill.sh`](../scripts/restore-drill.sh), [`dr-failover.sh`](../scripts/dr-failover.sh), `.github/workflows/restore-drill.yml` |
 | ISMS documentation | A.5, A.18 | — | [`iso-27001-isms.md`](iso-27001-isms.md) | `scripts/check-docs-drift.mjs` |
 | Data processing inventory & retention | A.8.2 | Art. 5, Art. 17 / KVKK Art. 7 | [`data-processing-inventory.md`](data-processing-inventory.md) | purge schedulers, retention tests |
 | DPA readiness | A.18.1 | Art. 28 | [`dpa-template.md`](dpa-template.md) | executed per customer |

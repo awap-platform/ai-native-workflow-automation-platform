@@ -15,6 +15,8 @@ spec:
             namespace: awap-staging
           - env: prod
             namespace: awap-prod
+          - env: dr
+            namespace: awap-dr
   template:
     metadata:
       name: "awap-{{.env}}"
