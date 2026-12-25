@@ -20,9 +20,14 @@ jobs:
         env:
           DR_BACKUP_ACCESS_KEY: ${{ secrets.DR_BACKUP_ACCESS_KEY }}
           DR_BACKUP_SECRET_KEY: ${{ secrets.DR_BACKUP_SECRET_KEY }}
+          DRILL_BACKUP_ENCRYPTION_KEY: ${{ secrets.DRILL_BACKUP_ENCRYPTION_KEY }}
         run: |
           if [ -z "$DR_BACKUP_ACCESS_KEY" ] || [ -z "$DR_BACKUP_SECRET_KEY" ]; then
             echo "::error::Missing restore drill backup credentials: configure the scoped DR_BACKUP_ACCESS_KEY and DR_BACKUP_SECRET_KEY secrets"
+            exit 1
+          fi
+          if [ -z "$DRILL_BACKUP_ENCRYPTION_KEY" ]; then
+            echo "::error::Missing restore drill encryption key: configure the DRILL_BACKUP_ENCRYPTION_KEY secret"
             exit 1
           fi
 
@@ -46,6 +51,8 @@ jobs:
           EVIDENCE_DIR: docs/release/evidence
           COMMIT: ${{ github.sha }}
           RUN_ID: ${{ github.run_id }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.DRILL_BACKUP_ENCRYPTION_KEY }}
+          REQUIRE_ENCRYPTED_BACKUP: "1"
         run: scripts/restore-drill.sh
 
       - name: Upload restore drill evidence

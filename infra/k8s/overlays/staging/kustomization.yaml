@@ -193,3 +193,10 @@ patches:
       - op: replace
         path: /spec/data/2/remoteRef/key
         value: awap-staging/dr
+  - target:
+      kind: ExternalSecret
+      name: awap-backups-secret-key
+    patch: |-
+      - op: replace
+        path: /spec/data/0/remoteRef/key
+        value: awap-staging/backups

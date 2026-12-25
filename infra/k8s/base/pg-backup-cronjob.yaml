@@ -1,4 +1,6 @@
-# PostgreSQL logical backup (pg_dump) + offload to MinIO.
+# PostgreSQL logical backup (pg_dump), client-side encryption (GPG AES-256) and offload to MinIO.
+# The dump init container writes only encrypted artifacts and their SHA-256 checksums; the upload
+# container refuses empty artifacts and applies SSE-S3 before copying anything to the bucket.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -21,7 +23,7 @@ spec:
           volumes:
             - name: backup
               emptyDir: {}
-          containers:
+          initContainers:
             - name: pgdump
               image: postgres:16-alpine
               env:
@@ -40,24 +42,40 @@ spec:
                     secretKeyRef:
                       name: awap-backend-secrets
                       key: db-password
+                - name: BACKUP_ENCRYPTION_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: awap-backups-secret-key
+                      key: encryption-key
               command:
                 - /bin/sh
                 - -ec
                 - |
                   set -e
+                  umask 077
+                  apk add --no-cache gnupg >/dev/null
+                  BACKUP_DIR="${BACKUP_DIR:-/backup}"
                   HOST=$(printf '%s' "$DB_URL" | sed -E 's|jdbc:postgresql://([^:/]+)(:([0-9]+))?/(.*)|\1|')
                   PORT=$(printf '%s' "$DB_URL" | sed -E 's|jdbc:postgresql://([^:/]+)(:([0-9]+))?/(.*)|\3|')
                   DB=$(printf '%s' "$DB_URL" | sed -E 's|jdbc:postgresql://([^:/]+)(:([0-9]+))?/(.*)|\4|')
                   PORT=${PORT:-5432}
                   STAMP=$(date -u +%Y%m%dT%H%M%SZ)
-                  OUTFILE="/backup/awap-${STAMP}.dump.gz"
+                  PLAINTEXT="${BACKUP_DIR}/awap-${STAMP}.dump.gz"
+                  ENCRYPTED="${PLAINTEXT}.gpg"
                   export PGPASSWORD="$DB_PASSWORD"
                   pg_dump -h "$HOST" -p "$PORT" -U "$DB_USER" -d "$DB" \
-                    --format=custom --compress=9 --file="$OUTFILE"
-                  test -s "$OUTFILE"
+                    --format=custom --compress=9 --file="$PLAINTEXT"
+                  test -s "$PLAINTEXT"
+                  printf '%s' "$BACKUP_ENCRYPTION_KEY" | gpg --batch --yes --pinentry-mode loopback \
+                    --passphrase-fd 0 --symmetric --cipher-algo AES256 --output "$ENCRYPTED" "$PLAINTEXT" >/dev/null 2>&1
+                  rm -f "$PLAINTEXT"
+                  test -s "$ENCRYPTED"
+                  (cd "$BACKUP_DIR" && sha256sum "$(basename "$ENCRYPTED")" > "$(basename "${ENCRYPTED}.sha256")")
+                  test -s "${ENCRYPTED}.sha256"
               volumeMounts:
                 - name: backup
                   mountPath: /backup
+          containers:
             - name: upload
               image: minio/mc:latest
               env:
@@ -78,10 +96,22 @@ spec:
                 - -ec
                 - |
                   set -e
+                  BACKUP_DIR="${BACKUP_DIR:-/backup}"
                   mc alias set backup "${MINIO_ENDPOINT}" "${MINIO_ACCESS_KEY}" "${MINIO_SECRET_KEY}"
                   mc mb --ignore-existing backup/awap-postgres-backups
-                  mc cp /backup/*.dump.gz backup/awap-postgres-backups/
-                  mc retention set --default backup/awap-postgres-backups 90d 2>/dev/null || true
+                  mc encrypt set SSE-S3 backup/awap-postgres-backups
+                  UPLOADED=0
+                  for f in "${BACKUP_DIR}"/*.dump.gz.gpg; do
+                    [ -f "$f" ] || continue
+                    [ -s "$f" ] || { echo "backup upload: ALERT encrypted backup artifact is empty" >&2; exit 1; }
+                    CHECKSUM="${f}.sha256"
+                    [ -s "$CHECKSUM" ] || { echo "backup upload: ALERT checksum file missing for $(basename "$f")" >&2; exit 1; }
+                    (cd "$BACKUP_DIR" && sha256sum -c "$(basename "$CHECKSUM")")
+                    mc cp "$f" backup/awap-postgres-backups/
+                    mc cp "$CHECKSUM" backup/awap-postgres-backups/
+                    UPLOADED=$((UPLOADED + 1))
+                  done
+                  [ "$UPLOADED" -gt 0 ] || { echo "backup upload: ALERT no encrypted backup artifact to upload" >&2; exit 1; }
               volumeMounts:
                 - name: backup
                   mountPath: /backup

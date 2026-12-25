@@ -301,6 +301,19 @@ function docsForEnv(env) {
       })),
     },
   });
+  docs.push({
+    apiVersion: "external-secrets.io/v1",
+    kind: "ExternalSecret",
+    metadata: { name: "awap-backups-secret-key", namespace },
+    spec: {
+      data: [
+        {
+          secretKey: "encryption-key",
+          remoteRef: { key: `awap-${env}/backups`, property: "encryption-key" },
+        },
+      ],
+    },
+  });
 
   return docs;
 }

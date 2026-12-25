@@ -110,9 +110,10 @@ seconds fails the job.
 
 Required repository configuration:
 
-- Secrets `DR_BACKUP_ACCESS_KEY` and `DR_BACKUP_SECRET_KEY`: a scoped drill-only object-store
-  credential. They are validated in a dedicated preflight step before any fetch; when either is
-  absent the job fails with an explicit missing-credentials error.
+- Secrets `DR_BACKUP_ACCESS_KEY`, `DR_BACKUP_SECRET_KEY` and `DRILL_BACKUP_ENCRYPTION_KEY`: a
+  scoped drill-only object-store credential plus the backup encryption passphrase. They are
+  validated in a dedicated preflight step before any fetch; when any is absent the job fails with
+  an explicit missing-credentials error.
 - Optional repository variable `DRILL_BACKUP_ENDPOINT` (default `http://minio:9000`).
 - The fetch step runs `scripts/fetch-drill-backup.sh --destination backups`, which only accepts
   the dedicated `awap-drill-backups/drills` prefix (or a path below it), rejects `..`, absolute
@@ -134,22 +135,28 @@ opening a duplicate, and opens one only when none exists.
 Manual reproduction (using a local dump and the local drill credentials):
 
 ```sh
-export DR_BACKUP_ACCESS_KEY=... DR_BACKUP_SECRET_KEY=...
+export DR_BACKUP_ACCESS_KEY=... DR_BACKUP_SECRET_KEY=... DRILL_BACKUP_ENCRYPTION_KEY=...
 scripts/fetch-drill-backup.sh --destination backups
 RESTORE_PG_IMAGE=postgres:16-alpine \
 BACKEND_IMAGE=ghcr.io/awap-platform/awap-backend:latest \
 EVIDENCE_DIR=docs/release/evidence COMMIT="$(git rev-parse --short=12 HEAD)" RUN_ID=local \
+BACKUP_ENCRYPTION_KEY="$DRILL_BACKUP_ENCRYPTION_KEY" REQUIRE_ENCRYPTED_BACKUP=1 \
 scripts/restore-drill.sh --backup-file backups/<dump> --db-url jdbc:postgresql://localhost:5432/awap
 ```
 
 Tests: `scripts/test/restoreWorkflow.test.mjs` (workflow structure, credential/fetch failure paths,
 bucket-prefix boundary and quarterly reminder dedupe).
-- **Backup encryption:** dumps are encrypted with the data-encryption key injected from the secret
-  store (`awap-backups-secret-key`); MinIO server-side encryption is enabled for the backup bucket
-  and the WAL prefix. Encryption keys are rotated per [secret-rotation.md](secret-rotation.md).
-- **Restore drill:** `scripts/restore-drill.sh` validates the custom-format dump (`pg_restore --list`), restores into a
+- **Backup encryption:** dumps are compressed, encrypted client-side with GPG AES-256 using the key
+  injected from the secret store (`awap-backups-secret-key`, Vault path `awap-<env>/backups` property
+  `encryption-key`), written as `awap-<timestamp>.dump.gz.gpg` plus a SHA-256 checksum, and the
+  plaintext artifact is removed before the upload container runs. MinIO server-side encryption
+  (SSE-S3) is enabled on `awap-postgres-backups` before upload and on the WAL archive path, which is
+  a prefix of the same bucket. Encryption keys are rotated per [secret-rotation.md](secret-rotation.md).
+- **Restore drill:** `scripts/restore-drill.sh` decrypts `.dump.gz.gpg` artifacts with the key from
+  the environment before validating the custom-format dump (`pg_restore --list`), restores into a
   throwaway PostgreSQL container, runs Flyway validation and reports the measured RTO. A missing or
-  corrupt dump fails the drill cleanly (alert-ready exit code).
+  corrupt dump, a missing key or a wrong key fails the drill cleanly (alert-ready exit code), and
+  `--require-encrypted` refuses a plaintext dump on the encrypted restore path.
 
 ## MinIO: bucket versioning + cross-region replication
 

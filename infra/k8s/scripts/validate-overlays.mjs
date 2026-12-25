@@ -429,6 +429,7 @@ export function validateOverlay(env, text, options = {}) {
     "awap-backend-secrets",
     "awap-infra-secrets",
     "awap-dr-secrets",
+    "awap-backups-secret-key",
   ]) {
     const external = findByKindAndName(docs, "ExternalSecret", name);
     check(external, `ExternalSecret ${name} is missing`);

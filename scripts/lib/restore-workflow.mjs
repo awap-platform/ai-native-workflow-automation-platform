@@ -38,9 +38,17 @@ export function validateRestoreWorkflow(workflow) {
     }
   }
   if (drillIndex !== -1) {
-    const run = String(steps[drillIndex].run ?? "");
+    const drillStep = steps[drillIndex];
+    const run = String(drillStep.run ?? "");
     if (!run.includes("scripts/restore-drill.sh")) {
       errors.push("restore drill step must invoke scripts/restore-drill.sh");
+    }
+    const drillEnv = drillStep.env ?? {};
+    if (
+      drillEnv.BACKUP_ENCRYPTION_KEY !== "${{ secrets.DRILL_BACKUP_ENCRYPTION_KEY }}" ||
+      drillEnv.REQUIRE_ENCRYPTED_BACKUP !== "1"
+    ) {
+      errors.push("restore drill step must decrypt with DRILL_BACKUP_ENCRYPTION_KEY and require encrypted backups");
     }
   }
   const uploadIndex = steps.findIndex((step) => /upload.*evidence/i.test(nameOf(step)));
