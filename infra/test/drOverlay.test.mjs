@@ -193,7 +193,7 @@ test("failoverScript.test.mjs runs the dry-run failover and prints every step wi
       "dr.awap.example.com",
       "infra/k8s/overlays/dr",
     ]) {
-      assert.match(result.stdout, new RegExp(expected.replace(/[[\]()]/g, "\\$&")));
+      assert.ok(result.stdout.includes(expected), `dry-run output must include ${expected}`);
     }
     assert.equal(calls(ctx), "", "dry-run must not execute external commands");
   } finally {
