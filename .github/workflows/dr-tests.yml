@@ -1,0 +1,41 @@
+name: DR Tests
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 5 * * 2" # weekly DR integration suite, Tuesday 05:00 UTC
+
+permissions:
+  contents: read
+
+jobs:
+  dr-integration:
+    name: DR Integration Suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Verify container and encryption prerequisites
+        run: |
+          docker version
+          gpg --version
+      - name: Run DR integration suite
+        env:
+          DR_INTEGRATION_TESTS: "1"
+          COMMIT: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+        run: node --test "infra/dr/test/*.test.mjs"
+      - name: Upload DR evidence and logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: dr-tests-evidence-${{ github.run_id }}
+          path: |
+            docs/release/evidence/dr-*.json
+            docs/release/evidence/pitr-rpo-*.json
+            docs/release/evidence/pitr-rpo-*.md
+          retention-days: 90
+          if-no-files-found: warn
