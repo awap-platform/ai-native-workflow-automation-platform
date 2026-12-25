@@ -479,14 +479,14 @@ tests:
 
   - interval: 1m
     alert_rule_test:
-      - eval_time: 51m
+      - eval_time: 16m
         alertname: AwapReplicationSuccessMissing
         exp_alerts:
           - exp_labels:
               severity: critical
             exp_annotations:
               summary: "MinIO replication success metric is missing"
-              description: "No replication success metric was observed for 45 minutes; the mirror job may be dead before emitting a status."
+              description: "No replication success metric was observed for 10 minutes; the mirror job may be skipped or dead before emitting a status."
               runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o41-backup-and-replication-alerts"
 
   - interval: 1m
@@ -496,4 +496,28 @@ tests:
     alert_rule_test:
       - eval_time: 20m
         alertname: AwapReplicationSuccessMissing
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'awap_replication_last_run_duration_seconds'
+        values: '301x10'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: AwapReplicationRunSlow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "MinIO replication run took longer than the 5 minute interval"
+              description: "The last mirror run took 301s, longer than the 300s schedule interval; the next run can be skipped and lag grows."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o41-backup-and-replication-alerts"
+
+  - interval: 1m
+    input_series:
+      - series: 'awap_replication_last_run_duration_seconds'
+        values: '120x10'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: AwapReplicationRunSlow
         exp_alerts: []

@@ -174,7 +174,13 @@ bucket-prefix boundary and quarterly reminder dedupe).
   SSE-S3 encryption; the dev `wal-shipper` verifies `mc version info` reports enabled before it
   copies a segment.
 - `infra/k8s/base/minio-replication-cronjob.yaml` mirrors the buckets to the DR region endpoint
-  (`awap-dr-secrets`) every 30 minutes. Each run writes a JSON status file (last success, duration,
+  (`awap-dr-secrets`) every 5 minutes (`*/5 * * * *`), with `concurrencyPolicy: Forbid`,
+  `startingDeadlineSeconds: 60` and `activeDeadlineSeconds: 240`. Worst-case replication lag is
+  `interval + starting deadline + active deadline = 300 + 60 + 240 = 600` seconds, leaving 300
+  seconds of margin below the 900 second (15 minute) RPO target; `infra/test/replicationCadence.test.mjs`
+  rejects a widened schedule, a non-Forbid policy, a malformed expression or a timeout at or above
+  the interval. The drill records the measured lag with `REPLICATION_OBSERVED_LAG_SECONDS` in
+  `replicationObservedLagSeconds` and fails when it exceeds 900 seconds. Each run writes a JSON status file (last success, duration,
   object and byte counts, failure flag) and a `metrics-reporter` sidecar pushes the
   `awap_replication_*` gauges to `prometheus-pushgateway`; the backup CronJob pushes
   `awap_backup_*` gauges the same way. The `awap-backup-replication` Prometheus rules alert on
