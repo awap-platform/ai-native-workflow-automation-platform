@@ -1685,3 +1685,21 @@ notification request then takes the standard outbox, dedupe, retry and DLQ pipel
 - Capacity planning and autoscaling policies are in [`capacity-planning.md`](capacity-planning.md);
   release/rollback procedures are in [`release-runbook.md`](release-runbook.md).
 - SLOs and alert rules are in [`infra/prometheus/alert-rules.yml`](../infra/prometheus/alert-rules.yml).
+
+## O41 Backup and replication alerts
+
+The backup and replication CronJobs push gauges to the `prometheus-pushgateway` service and the
+`awap-pushgateway` scrape job in `infra/prometheus/prometheus.yml`. The `awap-backup-replication`
+rule group defines these alerts:
+
+| Alert | Meaning | First response |
+|---|---|---|
+| `AwapBackupJobFailed` | `awap_backup_last_run_failed == 1` for 5 minutes | Inspect `kubectl -n awap get jobs,pods -l app=awap-pg-backup` and the pod logs for the encryption, bucket provisioning or upload failure. |
+| `AwapBackupMissing` | No successful backup for more than 24 hours | Confirm the CronJob schedule and `awap-postgres-backups` lock/versioning, then replay with `kubectl -n awap create job --from=cronjob/awap-pg-backup awap-pg-backup-replay-$(date +%s)`. |
+| `AwapBackupMetricsMissing` | Backup metrics absent for 25 hours | Check the Pushgateway target, the `metrics-reporter` sidecar and the reporter ConfigMap. |
+| `AwapReplicationJobFailed` | Replication run failed | Inspect `kubectl -n awap get jobs,pods -l app=awap-minio-replication` and confirm the DR MinIO endpoint and credentials. |
+| `AwapReplicationLagHigh` | Replication lag above 900 seconds (RPO breach) | Replay the mirror with `kubectl -n awap create job --from=cronjob/awap-minio-replication awap-minio-replication-replay-$(date +%s)` and record the breach window in the incident note. |
+| `AwapReplicationSuccessMissing` | Replication success metric absent for 45 minutes | Confirm the mirror job is scheduling and the reporter sidecar can reach the Pushgateway. |
+
+Full DR procedure, RPO/RTO targets and replay instructions are in
+[`dr-runbook.md`](dr-runbook.md).

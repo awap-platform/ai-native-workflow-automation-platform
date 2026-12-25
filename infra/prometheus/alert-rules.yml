@@ -667,3 +667,66 @@ groups:
           summary: "SpEL evaluation left abandoned threads"
           description: "{{ $value }} timed-out expression task(s) finished after the caller gave up; inspect pathological conditions and the bounded executor."
           runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o3--slo-alerts"
+
+  - name: awap-backup-replication
+    rules:
+      # Backup and replication batch jobs push these gauges through the Pushgateway.
+      - alert: AwapBackupJobFailed
+        expr: awap_backup_last_run_failed == 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PostgreSQL backup job failed"
+          description: "The awap-pg-backup CronJob reported a failed run; inspect the job pod and follow the restore drill runbook."
+          runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o41-backup-and-replication-alerts"
+
+      - alert: AwapBackupMissing
+        expr: time() - max(awap_backup_last_success_timestamp_seconds) > 86400
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "No successful PostgreSQL backup for more than 24 hours"
+          description: "The latest successful backup timestamp is older than 24 hours; run the backup job and restore drill replay."
+          runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o41-backup-and-replication-alerts"
+
+      - alert: AwapBackupMetricsMissing
+        expr: absent_over_time(awap_backup_last_success_timestamp_seconds[25h])
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "PostgreSQL backup metrics have been absent for 25 hours"
+          description: "No backup metric was pushed for 25 hours; check the CronJob, the Pushgateway and the metrics reporter sidecar."
+          runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o41-backup-and-replication-alerts"
+
+      - alert: AwapReplicationJobFailed
+        expr: awap_replication_last_run_failed == 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "MinIO cross-region replication job failed"
+          description: "The awap-minio-replication CronJob reported a failed run; inspect the mirror pod and replay the mirror."
+          runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o41-backup-and-replication-alerts"
+
+      - alert: AwapReplicationLagHigh
+        expr: time() - max(awap_replication_last_success_timestamp_seconds) > 900
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "MinIO replication lag exceeds the 15 minute RPO"
+          description: "The last successful replication is older than 900 seconds; replay the mirror and confirm the RPO breach window."
+          runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o41-backup-and-replication-alerts"
+
+      - alert: AwapReplicationSuccessMissing
+        expr: absent_over_time(awap_replication_last_success_timestamp_seconds[45m])
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "MinIO replication success metric is missing"
+          description: "No replication success metric was observed for 45 minutes; the mirror job may be dead before emitting a status."
+          runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o41-backup-and-replication-alerts"

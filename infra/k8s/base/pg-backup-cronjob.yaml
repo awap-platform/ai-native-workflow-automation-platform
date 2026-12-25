@@ -23,6 +23,14 @@ spec:
           volumes:
             - name: backup
               emptyDir: {}
+            - name: status
+              emptyDir: {}
+            - name: reporter
+              configMap:
+                name: awap-backup-metrics-reporter
+                items:
+                  - key: backup-metrics-reporter.mjs
+                    path: reporter.mjs
           initContainers:
             - name: provision-bucket
               image: minio/mc:latest
@@ -44,6 +52,9 @@ spec:
                 - -ec
                 - |
                   set -e
+                  STATUS_DIR="${STATUS_DIR:-/status}"
+                  mkdir -p "$STATUS_DIR"
+                  date +%s > "${STATUS_DIR}/backup-start"
                   BACKUP_BUCKET=awap-postgres-backups
                   mc alias set backup "${MINIO_ENDPOINT}" "${MINIO_ACCESS_KEY}" "${MINIO_SECRET_KEY}"
                   if mc stat "backup/${BACKUP_BUCKET}" >/dev/null 2>&1; then
@@ -73,6 +84,9 @@ spec:
                     exit 1
                   fi
                   mc encrypt set SSE-S3 "backup/${BACKUP_BUCKET}"
+              volumeMounts:
+                - name: status
+                  mountPath: /status
             - name: pgdump
               image: postgres:16-alpine
               env:
@@ -146,9 +160,29 @@ spec:
                 - |
                   set -e
                   BACKUP_DIR="${BACKUP_DIR:-/backup}"
+                  STATUS_DIR="${STATUS_DIR:-/status}"
+                  STATUS_FILE="${STATUS_DIR}/backup-status.json"
+                  START=$(cat "${STATUS_DIR}/backup-start" 2>/dev/null || date +%s)
+                  UPLOADED=0
+                  BYTES=0
+                  write_status() {
+                    rc=$?
+                    END=$(date +%s)
+                    DURATION=$((END - START))
+                    [ "$DURATION" -ge 0 ] || DURATION=0
+                    FAILED=0
+                    if [ "$rc" -ne 0 ] || [ "$UPLOADED" -lt 1 ]; then FAILED=1; fi
+                    LAST_SUCCESS=0
+                    if [ "$FAILED" -eq 0 ]; then LAST_SUCCESS="$END"; fi
+                    umask 077
+                    printf '{"failed":%d,"durationSeconds":%d,"lastSuccessTimestampSeconds":%d,"artifactsUploaded":%d,"bytesUploaded":%d}\n' \
+                      "$FAILED" "$DURATION" "$LAST_SUCCESS" "$UPLOADED" "$BYTES" > "$STATUS_FILE"
+                  }
+                  trap write_status EXIT
+                  trap 'exit 130' INT
+                  trap 'exit 143' TERM
                   mc alias set backup "${MINIO_ENDPOINT}" "${MINIO_ACCESS_KEY}" "${MINIO_SECRET_KEY}"
                   mc encrypt set SSE-S3 backup/awap-postgres-backups
-                  UPLOADED=0
                   for f in "${BACKUP_DIR}"/*.dump.gz.gpg; do
                     [ -f "$f" ] || continue
                     [ -s "$f" ] || { echo "backup upload: ALERT encrypted backup artifact is empty" >&2; exit 1; }
@@ -157,9 +191,31 @@ spec:
                     (cd "$BACKUP_DIR" && sha256sum -c "$(basename "$CHECKSUM")")
                     mc cp "$f" backup/awap-postgres-backups/
                     mc cp "$CHECKSUM" backup/awap-postgres-backups/
+                    SIZE_BYTES=$(wc -c < "$f" | tr -d ' ')
+                    BYTES=$((BYTES + SIZE_BYTES))
                     UPLOADED=$((UPLOADED + 1))
                   done
                   [ "$UPLOADED" -gt 0 ] || { echo "backup upload: ALERT no encrypted backup artifact to upload" >&2; exit 1; }
               volumeMounts:
                 - name: backup
                   mountPath: /backup
+                - name: status
+                  mountPath: /status
+            - name: metrics-reporter
+              image: node:22-alpine
+              env:
+                - name: PUSHGATEWAY_URL
+                  value: http://prometheus-pushgateway:9091
+              command:
+                - /bin/sh
+                - -ec
+                - |
+                  exec node /app/reporter.mjs --mode backup \
+                    --status-file /status/backup-status.json \
+                    --pushgateway "${PUSHGATEWAY_URL}" --job awap-pg-backup --wait-seconds 300
+              volumeMounts:
+                - name: status
+                  mountPath: /status
+                - name: reporter
+                  mountPath: /app
+                  readOnly: true

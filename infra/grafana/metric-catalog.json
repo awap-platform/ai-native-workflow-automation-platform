@@ -328,6 +328,42 @@
     {
       "name": "awap_expression_rejected_total",
       "source": "SpelExpressionService (awap.expression.rejected counter, tag reason)"
+    },
+    {
+      "name": "awap_backup_last_success_timestamp_seconds",
+      "source": "backup-metrics-reporter pushgateway (awap-pg-backup last success timestamp)"
+    },
+    {
+      "name": "awap_backup_last_run_failed",
+      "source": "backup-metrics-reporter pushgateway (awap-pg-backup failure gauge)"
+    },
+    {
+      "name": "awap_backup_last_run_duration_seconds",
+      "source": "backup-metrics-reporter pushgateway (awap-pg-backup duration gauge)"
+    },
+    {
+      "name": "awap_backup_artifacts_uploaded",
+      "source": "backup-metrics-reporter pushgateway (awap-pg-backup uploaded artifact count)"
+    },
+    {
+      "name": "awap_replication_last_success_timestamp_seconds",
+      "source": "backup-metrics-reporter pushgateway (awap-minio-replication last success timestamp)"
+    },
+    {
+      "name": "awap_replication_last_run_failed",
+      "source": "backup-metrics-reporter pushgateway (awap-minio-replication failure gauge)"
+    },
+    {
+      "name": "awap_replication_last_run_duration_seconds",
+      "source": "backup-metrics-reporter pushgateway (awap-minio-replication duration gauge)"
+    },
+    {
+      "name": "awap_replication_objects_mirrored",
+      "source": "backup-metrics-reporter pushgateway (awap-minio-replication object count gauge)"
+    },
+    {
+      "name": "awap_replication_bytes_mirrored",
+      "source": "backup-metrics-reporter pushgateway (awap-minio-replication byte count gauge)"
     }
   ]
 }
