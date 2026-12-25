@@ -68,6 +68,14 @@ export const OVERLAY_EXPECTATIONS = {
     pdbMinAvailable: 2,
     featureAi: "true",
   },
+  dr: {
+    namespace: "awap-dr",
+    host: "dr.awap.example.com",
+    tlsSecret: "awap-dr-tls",
+    hpa: { backend: [3, 12], frontend: [3, 8], ai: [2, 6] },
+    pdbMinAvailable: 2,
+    featureAi: "true",
+  },
 };
 
 const DIGEST = /^[^@]+@sha256:[a-f0-9]{64}$/;

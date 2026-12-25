@@ -64,11 +64,12 @@ topology-spread constraints and PodDisruptionBudgets. See
 | dev | `awap-dev` | `dev.awap.local` | 1 | 1–3 |
 | staging | `awap-staging` | `staging.awap.local` | 2 | 2–6 |
 | prod | `awap-prod` | `awap.example.com` | 3 | 3–12 |
+| dr | `awap-dr` | `dr.awap.example.com` | 3 | 3–12 |
 
 ## Argo CD
 
 [`argocd/applicationset.yaml`](argocd/applicationset.yaml) generates one
-Application per environment (`awap-dev`, `awap-staging`, `awap-prod`). Each
+Application per environment (`awap-dev`, `awap-staging`, `awap-prod`, `awap-dr`). Each
 application points at `infra/k8s/overlays/<env>` and targets the matching
 namespace. The old single `argo-application.yaml` is removed to avoid two
 applications managing the same manifests.
@@ -85,7 +86,7 @@ node infra/k8s/scripts/validate-overlays.mjs --kubeconform --require-digest
 `kubectl kustomize infra/k8s/overlays/dev` renders an overlay manually. CI runs
 `kustomize build`, `kubeconform`, the production-policy checks (probes,
 `securityContext`, ServiceAccount, NetworkPolicy coverage, HPA ownership, dependency Services and
-overlay drift, no `latest` tag), the secret-key preflight for all three overlays, then installs
+overlay drift, no `latest` tag), the secret-key preflight for all four overlays, then installs
 metrics-server and External Secrets in a throwaway kind cluster, applies the dev overlay and waits
 for the in-cluster PostgreSQL and Redis to become ready.
 

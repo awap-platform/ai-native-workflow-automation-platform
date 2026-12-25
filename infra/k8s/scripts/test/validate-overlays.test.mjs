@@ -507,7 +507,7 @@ test("the ApplicationSet covers every environment with its own path", () => {
   );
   assert.deepEqual(
     elements.map((element) => element.namespace),
-    ["awap-dev", "awap-staging", "awap-prod"],
+    ["awap-dev", "awap-staging", "awap-prod", "awap-dr"],
   );
 });
 
@@ -597,6 +597,16 @@ test("a managed externalName from the wrong environment is rejected", () => {
   assert.ok(result.errors.some((error) => error.includes("not prod-specific")));
 });
 
+test("a DR overlay pointing at prod endpoints or sharing prod secret keys is rejected", () => {
+  const docs = docsForEnv("dr");
+  find(docs, "Service", "postgres").spec.externalName = "postgres.managed.prod.awap.example";
+  const secret = find(docs, "ExternalSecret", "awap-backend-secrets");
+  secret.spec.data[0].remoteRef.key = "awap-prod/backend";
+  const result = validateOverlay("dr", render(docs));
+  assert.ok(result.errors.some((error) => error.includes("not dr-specific")));
+  assert.ok(result.errors.some((error) => error.includes("awap-dr Vault path")));
+});
+
 test("a StatefulSet without a PDB or probes is rejected", () => {
   const result = mutateDev((docs) => {
     const index = docs.findIndex(
@@ -620,6 +630,7 @@ test("overlay drift in the dependency endpoint keys is detected", () => {
     dev: docsForEnv("dev"),
     staging: docsForEnv("staging"),
     prod: docsForEnv("prod"),
+    dr: docsForEnv("dr"),
   };
   delete find(docs.staging, "ConfigMap", "awap-dependency-endpoints").data.VAULT_ADDR;
   find(docs.dev, "ConfigMap", "awap-dependency-endpoints").data.EXTRA_ENDPOINT =

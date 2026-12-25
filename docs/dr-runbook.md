@@ -193,18 +193,27 @@ bucket-prefix boundary and quarterly reminder dedupe).
 
 ## Failover procedure
 
-1. **Declare** a region failure (Sev1) and notify customers.
-2. **Verify DR data** — confirm the target region's PostgreSQL PITR/backup and MinIO mirror are
-   within the RPO target; record the last replicated timestamp.
-3. **Restore services** — apply the `infra/k8s/overlays` DR overlay (or run
-   `scripts/restore-drill.sh --db-url <dr-url>` for a validated restore) and point DNS/Ingress at the
-   DR cluster.
-4. **Validate** — `/actuator/health` readiness, Flyway validate, one login/task journey, and confirm
-   the failover timestamp of every restored data store.
-5. **Prevent split-brain** — keep the failed region's write path fenced until it is rebuilt and
-   re-synchronised from the DR region.
-6. **Record** — capture the timeline and measured RTO/RPO in the incident record and the quarterly
-   drill evidence.
+The runnable procedure is `scripts/dr-failover.sh`. It reuses the DR overlay at
+`infra/k8s/overlays/dr` (namespace `awap-dr`, host `dr.awap.example.com`, Vault role `awap-dr` and
+`awap-dr/*` secret paths) and records an RTO checkpoint at every step:
+
+| Step | Command and action | RTO checkpoint |
+|---|---|---|
+| 1. Fence | Confirm the failed region write path is stopped, then run `scripts/dr-failover.sh --fence-confirmed`; the script scales `awap-backend` and `awap-ai-layer` to zero in `awap-prod`. Without explicit fence confirmation it refuses to continue. | RTO <= 5 minutes |
+| 2. Verify DR secrets | The script runs `kubectl -n awap-dr get secret awap-dr-secrets awap-backups-secret-key` and stops with a missing-secret error before touching data. | RTO <= 15 minutes |
+| 3. Restore or promote | The script runs `scripts/restore-drill.sh --db-url <DR_DB_URL>`, which restores the encrypted backup and runs Flyway validation; a validation failure stops the run and reports `step database-restore failed`. | RTO <= 120 minutes |
+| 4. Start services | The script runs `kubectl apply -k infra/k8s/overlays/dr` to start the DR endpoints against the restored database. | RTO <= 130 minutes |
+| 5. Validate readiness | The script polls `https://dr.awap.example.com/actuator/health/readiness`; it stops before any DNS or ingress change when readiness does not pass. | RTO <= 150 minutes |
+| 6. Switch DNS and ingress | Point `awap.example.com` at `dr.awap.example.com` (or set `DNS_SWITCH_CMD`), then annotate the DR ingress with `awap.io/failover-active`; the concrete commands are printed by `--dry-run`. | RTO <= 165 minutes |
+| 7. Record | Capture the timeline, measured RTO and RPO (including `replicationObservedLagSeconds`) in the quarterly drill evidence. | RTO <= 240 minutes |
+
+Dry-run: `scripts/dr-failover.sh --dry-run --fence-confirmed` prints every step and its RTO
+checkpoint without executing cluster or database commands. Tests:
+`infra/test/drOverlay.test.mjs` and `infra/test/failoverScript.test.mjs`.
+
+Prevent split-brain by keeping the failed region's write path fenced until it is rebuilt and
+re-synchronised from the DR region. Roll back a false alarm by confirming the DR cluster is drained
+and restoring the previous DNS target and the failed region replicas after the split-brain check.
 
 ## Validation and tests
 
