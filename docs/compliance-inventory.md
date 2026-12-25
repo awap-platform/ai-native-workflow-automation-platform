@@ -22,7 +22,7 @@ implements in code and configuration, with a focus on retention and right-to-era
 | Outbox events | `outbox_events` (partitioned) | 7 days (`OUTBOX_RETENTION_DAYS`) | Archived to JSONL (`OUTBOX_ARCHIVE_PATH`) then deleted by [`JsonlOutboxEventArchiver.java`](../backend/identity/src/main/java/com/awap/engine/application/JsonlOutboxEventArchiver.java). |
 | Outbox archive | JSONL on disk | Follows tenant erasure SLA | Deleted with tenant data on right-to-erasure request. |
 | Execution logs | `execution_logs` | Pinned to the erasure/retention policy (see below) | Purged together with the workflow instance on erasure. |
-| PostgreSQL backups | MinIO `awap-postgres-backups` | 90 days (bucket default retention) | Deleted after retention; restore drill validates recoverability. |
+| PostgreSQL backups | MinIO `awap-postgres-backups` | 90 days (GOVERNANCE object lock default retention) | Versioned with object lock; deleted after retention; restore drill validates recoverability. |
 | Object storage (documents/files) | MinIO buckets with versioning | Per-tenant policy | Soft delete + version archive; hard delete on erasure. |
 
 ## Execution-log retention (policy → code mapping)

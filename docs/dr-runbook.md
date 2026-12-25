@@ -160,8 +160,19 @@ bucket-prefix boundary and quarterly reminder dedupe).
 
 ## MinIO: bucket versioning + cross-region replication
 
+- Provisioning: the `provision-bucket` init container in
+  `infra/k8s/base/pg-backup-cronjob.yaml` creates `awap-postgres-backups` with `mc mb --with-lock`
+  (object lock can only be enabled at creation), verifies the bucket reports `GOVERNANCE` object
+  lock and enabled versioning, applies the 90 day default retention with
+  `mc retention set --default governance 90d` and verifies it with `mc retention info`. A missing or
+  suspended lock/versioning setting, or a failed retention command, fails the backup job visibly
+  instead of being swallowed; a second run on an existing bucket re-verifies the settings without
+  recreating it. The upload container also applies SSE-S3 before copying artifacts.
 - Versioning is enabled on `awap-documents`, `awap-files` and `awap-postgres-backups`; deleted or
-  overwritten objects remain recoverable as versions until lifecycle expiry.
+  overwritten objects remain recoverable as versions until lifecycle expiry. The WAL archive prefix
+  `awap-postgres-backups/wal/` is inside the same bucket, so it inherits the bucket versioning and
+  SSE-S3 encryption; the dev `wal-shipper` verifies `mc version info` reports enabled before it
+  copies a segment.
 - `infra/k8s/base/minio-replication-cronjob.yaml` mirrors the buckets to the DR region endpoint
   (`awap-dr-secrets`) every 30 minutes. Replication lag is monitored; an RPO breach raises an
   alert. The mirror is idempotent and re-run after any target outage.

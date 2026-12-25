@@ -24,6 +24,55 @@ spec:
             - name: backup
               emptyDir: {}
           initContainers:
+            - name: provision-bucket
+              image: minio/mc:latest
+              env:
+                - name: MINIO_ENDPOINT
+                  value: http://minio:9000
+                - name: MINIO_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: awap-backend-secrets
+                      key: minio-access-key
+                - name: MINIO_SECRET_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: awap-backend-secrets
+                      key: minio-secret-key
+              command:
+                - /bin/sh
+                - -ec
+                - |
+                  set -e
+                  BACKUP_BUCKET=awap-postgres-backups
+                  mc alias set backup "${MINIO_ENDPOINT}" "${MINIO_ACCESS_KEY}" "${MINIO_SECRET_KEY}"
+                  if mc stat "backup/${BACKUP_BUCKET}" >/dev/null 2>&1; then
+                    echo "backup provision: bucket ${BACKUP_BUCKET} already exists; verifying settings"
+                  else
+                    mc mb --with-lock "backup/${BACKUP_BUCKET}"
+                  fi
+                  if ! RETENTION_INFO=$(mc retention info "backup/${BACKUP_BUCKET}" 2>/dev/null); then
+                    RETENTION_INFO=""
+                  fi
+                  if ! printf '%s\n' "$RETENTION_INFO" | grep -qi "governance"; then
+                    echo "backup provision: ALERT bucket ${BACKUP_BUCKET} does not have object lock (GOVERNANCE) enabled" >&2
+                    exit 1
+                  fi
+                  mc version enable "backup/${BACKUP_BUCKET}"
+                  if ! mc version info "backup/${BACKUP_BUCKET}" 2>/dev/null | grep -qi "enabled"; then
+                    echo "backup provision: ALERT versioning is not enabled on ${BACKUP_BUCKET}" >&2
+                    exit 1
+                  fi
+                  mc retention set --default governance 90d "backup/${BACKUP_BUCKET}"
+                  if ! RETENTION_INFO=$(mc retention info "backup/${BACKUP_BUCKET}" 2>/dev/null); then
+                    RETENTION_INFO=""
+                  fi
+                  if ! printf '%s\n' "$RETENTION_INFO" | grep -qi "governance" ||
+                    ! printf '%s\n' "$RETENTION_INFO" | grep -Eq "90|7776000"; then
+                    echo "backup provision: ALERT 90 day default retention was not applied to ${BACKUP_BUCKET}" >&2
+                    exit 1
+                  fi
+                  mc encrypt set SSE-S3 "backup/${BACKUP_BUCKET}"
             - name: pgdump
               image: postgres:16-alpine
               env:
@@ -98,7 +147,6 @@ spec:
                   set -e
                   BACKUP_DIR="${BACKUP_DIR:-/backup}"
                   mc alias set backup "${MINIO_ENDPOINT}" "${MINIO_ACCESS_KEY}" "${MINIO_SECRET_KEY}"
-                  mc mb --ignore-existing backup/awap-postgres-backups
                   mc encrypt set SSE-S3 backup/awap-postgres-backups
                   UPLOADED=0
                   for f in "${BACKUP_DIR}"/*.dump.gz.gpg; do

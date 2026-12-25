@@ -109,6 +109,7 @@ spec:
                 elif mc alias set backup "$MINIO_ENDPOINT" "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY" &&
                   mc mb --ignore-existing backup/awap-postgres-backups &&
                   mc version enable backup/awap-postgres-backups &&
+                  mc version info backup/awap-postgres-backups | grep -qi "enabled" &&
                   mc encrypt set SSE-S3 backup/awap-postgres-backups; then
                   if ! mc cp --recursive /wal-archive/ backup/awap-postgres-backups/wal/; then
                     echo "wal-shipper: ALERT failed to archive WAL segment to durable storage" >&2
