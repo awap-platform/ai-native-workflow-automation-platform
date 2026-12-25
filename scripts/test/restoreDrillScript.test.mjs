@@ -316,3 +316,29 @@ for (const signal of ["SIGTERM", "SIGINT"]) {
     }
   });
 }
+
+test("restoreDrillScript.test.mjs passes the observed replication lag into drill evidence and fails above the RPO target", () => {
+  const ctx = setupDocker();
+  try {
+    const backup = writeBackup(ctx, "valid.dump");
+    const ok = run(ctx, ["--backup-file", backup], { REPLICATION_OBSERVED_LAG_SECONDS: "120" });
+    assert.equal(ok.status, 0, ok.stderr);
+    const evidenceDir = join(ctx.dir, "evidence");
+    const evidenceFile = readdirSync(evidenceDir).find((name) => name.endsWith(".json"));
+    const evidence = JSON.parse(readFileSync(join(evidenceDir, evidenceFile), "utf8"));
+    assert.equal(evidence.replicationObservedLagSeconds, 120);
+    assert.equal(evidence.replicationRpoTargetSeconds, 900);
+
+    const ctx2 = setupDocker();
+    try {
+      const breachBackup = writeBackup(ctx2, "valid.dump");
+      const breach = run(ctx2, ["--backup-file", breachBackup], { REPLICATION_OBSERVED_LAG_SECONDS: "901" });
+      assert.equal(breach.status, 1);
+      assert.match(breach.stderr, /ALERT observed replication lag 901s exceeds the 900s RPO target/);
+    } finally {
+      rmSync(ctx2.dir, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});

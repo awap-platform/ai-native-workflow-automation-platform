@@ -13,7 +13,8 @@ function usage(message) {
   console.error(
     "usage: scripts/restore-drill-evidence.mjs --rto-seconds N --fixture-size-bytes N " +
       "--fixture-row-count N --commit SHA --run-id ID --evidence-dir DIR " +
-      "[--threshold-seconds N] [--production-reference-bytes N] [--safety-factor N] [--generated-at ISO]",
+      "[--threshold-seconds N] [--production-reference-bytes N] [--safety-factor N] " +
+      "[--replication-lag-seconds N] [--generated-at ISO]",
   );
   process.exit(2);
 }
@@ -29,6 +30,7 @@ function parseArgs(argv) {
     ["--threshold-seconds", "thresholdSeconds"],
     ["--production-reference-bytes", "productionReferenceBytes"],
     ["--safety-factor", "safetyFactor"],
+    ["--replication-lag-seconds", "replicationObservedLagSeconds"],
     ["--generated-at", "generatedAt"],
   ]);
   const args = {};
@@ -87,6 +89,10 @@ function main() {
         args.safetyFactor === undefined
           ? 2
           : numeric(args.safetyFactor, "--safety-factor"),
+      replicationObservedLagSeconds:
+        args.replicationObservedLagSeconds === undefined
+          ? undefined
+          : integer(args.replicationObservedLagSeconds, "--replication-lag-seconds"),
     });
     mkdirSync(args.evidenceDir, { recursive: true });
     const fs = { writeFileSync, rmSync, existsSync };

@@ -1,6 +1,7 @@
 // Pure logic for restore drill timing, RTO threshold and evidence (issue 638).
 
 export const DEFAULT_RTO_THRESHOLD_SECONDS = 14400;
+export const DEFAULT_REPLICATION_RPO_SECONDS = 900;
 export const DEFAULT_PRODUCTION_REFERENCE_BYTES = 100 * 1024 * 1024 * 1024;
 export const DEFAULT_SAFETY_FACTOR = 2;
 const UTC_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/;
@@ -83,8 +84,29 @@ export function buildRtoEvidence({
   generatedAtUtc,
   productionReferenceBytes = DEFAULT_PRODUCTION_REFERENCE_BYTES,
   safetyFactor = DEFAULT_SAFETY_FACTOR,
+  replicationObservedLagSeconds,
+  replicationRpoTargetSeconds = DEFAULT_REPLICATION_RPO_SECONDS,
 }) {
   assertRtoThreshold(rtoSeconds, thresholdSeconds);
+  if (replicationObservedLagSeconds !== undefined) {
+    if (
+      !Number.isInteger(replicationObservedLagSeconds) ||
+      replicationObservedLagSeconds < 0
+    ) {
+      throw new Error("observed replication lag must be a non-negative integer");
+    }
+    if (
+      !Number.isInteger(replicationRpoTargetSeconds) ||
+      replicationRpoTargetSeconds <= 0
+    ) {
+      throw new Error("replication RPO target must be a positive integer");
+    }
+    if (replicationObservedLagSeconds > replicationRpoTargetSeconds) {
+      throw new Error(
+        `observed replication lag ${replicationObservedLagSeconds}s exceeds the ${replicationRpoTargetSeconds}s RPO target`,
+      );
+    }
+  }
   if (!Number.isInteger(fixtureSizeBytes) || fixtureSizeBytes <= 0) {
     throw new Error("fixture size in bytes is required and must be a positive integer");
   }
@@ -120,6 +142,12 @@ export function buildRtoEvidence({
     commit,
     runId,
     generatedAtUtc: new Date(validUtc(generatedAtUtc, "generatedAtUtc")).toISOString(),
+    ...(replicationObservedLagSeconds !== undefined
+      ? {
+          replicationObservedLagSeconds,
+          replicationRpoTargetSeconds,
+        }
+      : {}),
     fileBase: base,
   };
 }
@@ -131,7 +159,7 @@ export function renderRtoMarkdown(evidence) {
 - Measured RTO: ${evidence.rtoSeconds}s (threshold ${evidence.thresholdSeconds}s / 4 hour target)
 - Fixture size: ${evidence.fixtureSizeBytes} bytes; fixture row count: ${evidence.fixtureRowCount}
 - Projected production RTO: ${evidence.projectedProductionRtoSeconds}s
-- Projection methodology: ${evidence.projectionMethodology}
+${evidence.replicationObservedLagSeconds === undefined ? "" : `- Observed replication lag: ${evidence.replicationObservedLagSeconds}s (RPO target ${evidence.replicationRpoTargetSeconds}s)\n`}- Projection methodology: ${evidence.projectionMethodology}
 - Commit: ${evidence.commit}
 - Run id: ${evidence.runId}
 - Generated: ${evidence.generatedAtUtc}

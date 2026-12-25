@@ -20,6 +20,7 @@
 #   FLYWAY_PASSWORD    Flyway validate password (default awap)
 #   EVIDENCE_DIR       evidence output directory (default docs/release/evidence)
 #   RTO_THRESHOLD_SECONDS  acceptance threshold (default 14400)
+#   REPLICATION_OBSERVED_LAG_SECONDS  optional measured replication lag to record in evidence (RPO target 900)
 #   COMMIT             commit sha for evidence (default current HEAD)
 #   RUN_ID             run id for evidence (default GITHUB_RUN_ID or local)
 #   BACKUP_ENCRYPTION_KEY           passphrase for GPG-encrypted .gpg backups
@@ -252,6 +253,10 @@ if [ "$END" -le "$START" ]; then
 fi
 RTO=$((END - START))
 
+LAG_ARGS=""
+if [ -n "${REPLICATION_OBSERVED_LAG_SECONDS:-}" ]; then
+  LAG_ARGS="--replication-lag-seconds ${REPLICATION_OBSERVED_LAG_SECONDS}"
+fi
 node "$SCRIPT_DIR/restore-drill-evidence.mjs" \
   --rto-seconds "$RTO" \
   --threshold-seconds "$RTO_THRESHOLD_SECONDS" \
@@ -260,6 +265,7 @@ node "$SCRIPT_DIR/restore-drill-evidence.mjs" \
   --commit "$COMMIT" \
   --run-id "$RUN_ID" \
   --evidence-dir "$EVIDENCE_DIR" \
+  $LAG_ARGS \
   --generated-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
 echo "restore-drill: Flyway validate matched; drill PASSED (RPO<=15min, RTO=${RTO}s <= ${RTO_THRESHOLD_SECONDS}s)"

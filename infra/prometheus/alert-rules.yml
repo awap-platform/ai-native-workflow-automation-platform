@@ -722,11 +722,21 @@ groups:
           runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o41-backup-and-replication-alerts"
 
       - alert: AwapReplicationSuccessMissing
-        expr: absent_over_time(awap_replication_last_success_timestamp_seconds[45m])
+        expr: absent_over_time(awap_replication_last_success_timestamp_seconds[10m])
         for: 5m
         labels:
           severity: critical
         annotations:
           summary: "MinIO replication success metric is missing"
-          description: "No replication success metric was observed for 45 minutes; the mirror job may be dead before emitting a status."
+          description: "No replication success metric was observed for 10 minutes; the mirror job may be skipped or dead before emitting a status."
+          runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o41-backup-and-replication-alerts"
+
+      - alert: AwapReplicationRunSlow
+        expr: awap_replication_last_run_duration_seconds > 300
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "MinIO replication run took longer than the 5 minute interval"
+          description: "The last mirror run took {{ $value }}s, longer than the 300s schedule interval; the next run can be skipped and lag grows."
           runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o41-backup-and-replication-alerts"

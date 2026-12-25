@@ -1699,7 +1699,8 @@ rule group defines these alerts:
 | `AwapBackupMetricsMissing` | Backup metrics absent for 25 hours | Check the Pushgateway target, the `metrics-reporter` sidecar and the reporter ConfigMap. |
 | `AwapReplicationJobFailed` | Replication run failed | Inspect `kubectl -n awap get jobs,pods -l app=awap-minio-replication` and confirm the DR MinIO endpoint and credentials. |
 | `AwapReplicationLagHigh` | Replication lag above 900 seconds (RPO breach) | Replay the mirror with `kubectl -n awap create job --from=cronjob/awap-minio-replication awap-minio-replication-replay-$(date +%s)` and record the breach window in the incident note. |
-| `AwapReplicationSuccessMissing` | Replication success metric absent for 45 minutes | Confirm the mirror job is scheduling and the reporter sidecar can reach the Pushgateway. |
+| `AwapReplicationSuccessMissing` | Replication success metric absent for 10 minutes | Confirm the mirror job is scheduling (`*/5 * * * *`), not skipped by Forbid overlap, and the reporter sidecar can reach the Pushgateway. |
+| `AwapReplicationRunSlow` | Last mirror run exceeded the 300 second interval | Compare `awap_replication_last_run_duration_seconds` with the 300 second interval, inspect the mirror pod deadline (`activeDeadlineSeconds: 240`) and confirm the next scheduled run is not skipped. |
 
 Full DR procedure, RPO/RTO targets and replay instructions are in
 [`dr-runbook.md`](dr-runbook.md).

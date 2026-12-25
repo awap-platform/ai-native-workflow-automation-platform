@@ -232,6 +232,7 @@ test("metricsExporterTest asserts both CronJobs mount the reporter, push status 
     "AwapReplicationJobFailed",
     "AwapReplicationLagHigh",
     "AwapReplicationSuccessMissing",
+    "AwapReplicationRunSlow",
   ]) {
     assert.match(rules, new RegExp(`- alert: ${alert}`));
   }

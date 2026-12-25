@@ -256,3 +256,77 @@ test("RestoreDrillTimerTest evidence markdown renders threshold and fields", () 
   });
   assert.match(renderRtoMarkdown(evidence), /Measured RTO: 90s/);
 });
+
+test("ReplicationRpoEvidenceTest records observed replication lag below target and rejects a breach", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rto-lag-"));
+  try {
+    const baseArgs = [
+      "scripts/restore-drill-evidence.mjs",
+      "--rto-seconds",
+      "60",
+      "--fixture-size-bytes",
+      "4096",
+      "--fixture-row-count",
+      "3",
+      "--commit",
+      "abcdef1234567890",
+      "--run-id",
+      "lag",
+      "--evidence-dir",
+      dir,
+      "--generated-at",
+      "2026-06-15T11:05:00Z",
+    ];
+    const ok = spawnSync(process.execPath, [...baseArgs, "--replication-lag-seconds", "120"], {
+      encoding: "utf8",
+    });
+    assert.equal(ok.status, 0, ok.stderr);
+    const evidence = JSON.parse(
+      readFileSync(join(dir, "restore-rto-20260615T110500Z-abcdef123456-runlag.json"), "utf8"),
+    );
+    assert.equal(evidence.replicationObservedLagSeconds, 120);
+    assert.equal(evidence.replicationRpoTargetSeconds, 900);
+    const markdown = readFileSync(
+      join(dir, "restore-rto-20260615T110500Z-abcdef123456-runlag.md"),
+      "utf8",
+    );
+    assert.match(markdown, /Observed replication lag: 120s \(RPO target 900s\)/);
+
+    const breachDir = mkdtempSync(join(tmpdir(), "rto-lag-breach-"));
+    try {
+      const breach = spawnSync(
+        process.execPath,
+        [
+          ...baseArgs.slice(0, baseArgs.indexOf("--evidence-dir")),
+          "--evidence-dir",
+          breachDir,
+          "--generated-at",
+          "2026-06-15T11:05:00Z",
+          "--replication-lag-seconds",
+          "901",
+        ],
+        { encoding: "utf8" },
+      );
+      assert.equal(breach.status, 1);
+      assert.match(breach.stderr, /ALERT observed replication lag 901s exceeds the 900s RPO target/);
+      assert.equal(existsSync(join(breachDir, "restore-rto-20260615T110500Z-abcdef123456-runlag.json")), false);
+    } finally {
+      rmSync(breachDir, { recursive: true, force: true });
+    }
+    assert.throws(
+      () =>
+        buildRtoEvidence({
+          rtoSeconds: 10,
+          fixtureSizeBytes: 100,
+          fixtureRowCount: 1,
+          commit: "abcdef1",
+          runId: "1",
+          generatedAtUtc: "2026-06-15T11:05:00Z",
+          replicationObservedLagSeconds: -1,
+        }),
+      /non-negative integer/,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -5,12 +5,14 @@ metadata:
   name: awap-minio-replication
   namespace: awap
 spec:
-  schedule: "*/30 * * * *"
+  schedule: "*/5 * * * *"
   concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 60
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
+      activeDeadlineSeconds: 240
       backoffLimit: 2
       template:
         metadata:
