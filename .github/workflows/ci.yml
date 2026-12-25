@@ -1318,6 +1318,23 @@ jobs:
           kubeconform -v
       - name: Overlay validation tests
         run: node --test "infra/k8s/scripts/test/*.test.mjs"
+      - name: Backup, restore and compliance script tests
+        # Issue 647: restore drill, backup manifest, encryption and compliance inventory tests run
+        # on every pull request in this existing job so no new required check is introduced.
+        run: |
+          node --test \
+            "scripts/test/restore-drill.test.mjs" \
+            "scripts/test/restoreDrillScript.test.mjs" \
+            "scripts/test/restoreDrillEncryption.test.mjs" \
+            "scripts/test/restoreWorkflow.test.mjs" \
+            "scripts/test/backupEncryption.test.mjs" \
+            "scripts/test/restoreConsistency.test.mjs" \
+            "scripts/test/check-compliance.test.mjs" \
+            "scripts/test/pitr-drill.test.mjs" \
+            "infra/test/pg-backup.test.mjs" \
+            "infra/test/pgBackupManifest.test.mjs" \
+            "infra/test/backupBucket.test.mjs"
+          scripts/check-compliance.sh
       - name: Render and validate every overlay
         run: node infra/k8s/scripts/validate-overlays.mjs --kubeconform
       - name: Preflight every referenced secret key
