@@ -26,3 +26,9 @@ scrape_configs:
     metrics_path: /api/rum/metrics
     static_configs:
       - targets: ["awap-frontend.awap-prod.svc.cluster.local:3000"]
+
+  # Backup and replication batch jobs push their status through the Pushgateway.
+  - job_name: awap-pushgateway
+    honor_labels: true
+    static_configs:
+      - targets: ["prometheus-pushgateway.awap-prod.svc.cluster.local:9091"]

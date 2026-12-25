@@ -174,8 +174,16 @@ bucket-prefix boundary and quarterly reminder dedupe).
   SSE-S3 encryption; the dev `wal-shipper` verifies `mc version info` reports enabled before it
   copies a segment.
 - `infra/k8s/base/minio-replication-cronjob.yaml` mirrors the buckets to the DR region endpoint
-  (`awap-dr-secrets`) every 30 minutes. Replication lag is monitored; an RPO breach raises an
-  alert. The mirror is idempotent and re-run after any target outage.
+  (`awap-dr-secrets`) every 30 minutes. Each run writes a JSON status file (last success, duration,
+  object and byte counts, failure flag) and a `metrics-reporter` sidecar pushes the
+  `awap_replication_*` gauges to `prometheus-pushgateway`; the backup CronJob pushes
+  `awap_backup_*` gauges the same way. The `awap-backup-replication` Prometheus rules alert on
+  backup failure (`AwapBackupJobFailed`), a missing backup older than 24 hours (`AwapBackupMissing`),
+  replication failure (`AwapReplicationJobFailed`), replication lag above 900 seconds
+  (`AwapReplicationLagHigh`) and absent success metrics (`AwapReplicationSuccessMissing`). First
+  response and replay commands are in
+  [`operations-runbook.md`](operations-runbook.md#o41-backup-and-replication-alerts). The mirror is
+  idempotent and re-run after any target outage.
 
 ## Failover procedure
 

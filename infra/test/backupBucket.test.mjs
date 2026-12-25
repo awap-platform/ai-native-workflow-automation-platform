@@ -98,6 +98,7 @@ function run(ctx, extra = {}) {
       PATH: `${ctx.dir}:${process.env.PATH}`,
       FAKE_MC_LOG: ctx.log,
       FAKE_MC_STATE: ctx.state,
+      STATUS_DIR: join(ctx.dir, "status"),
       MINIO_ENDPOINT: "http://minio:9000",
       MINIO_ACCESS_KEY: "access",
       MINIO_SECRET_KEY: "secret",

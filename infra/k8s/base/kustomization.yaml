@@ -11,4 +11,11 @@ resources:
   - ingress.yaml
   - pg-backup-cronjob.yaml
   - minio-replication-cronjob.yaml
+  - prometheus-pushgateway.yaml
   - external-secrets.yaml
+configMapGenerator:
+  - name: awap-backup-metrics-reporter
+    files:
+      - backup-metrics-reporter.mjs
+    options:
+      disableNameSuffixHash: true

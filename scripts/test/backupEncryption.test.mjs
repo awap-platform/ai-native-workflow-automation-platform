@@ -43,6 +43,7 @@ function baseEnv(dir, extra = {}) {
     GNUPGHOME: join(dir, "gnupg"),
     TMPDIR: dir,
     BACKUP_DIR: join(dir, "backup"),
+    STATUS_DIR: join(dir, "status"),
     BACKUP_ENCRYPTION_KEY: KEY,
     DB_URL: "jdbc:postgresql://postgres:5432/awap",
     DB_USER: "awap",
@@ -53,6 +54,7 @@ function baseEnv(dir, extra = {}) {
 
 function setup(dir) {
   mkdirSync(join(dir, "backup"), { recursive: true });
+  mkdirSync(join(dir, "status"), { recursive: true });
   mkdirSync(join(dir, "gnupg"), { recursive: true, mode: 0o700 });
   chmodSync(join(dir, "gnupg"), 0o700);
   shim(dir, "apk", "exit 0");
