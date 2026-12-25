@@ -342,3 +342,28 @@ test("restoreDrillScript.test.mjs passes the observed replication lag into drill
     rmSync(ctx.dir, { recursive: true, force: true });
   }
 });
+
+test("restoreDrillScript.test.mjs stops before Flyway when the restored consistency manifest does not match", () => {
+  const ctx = setupDocker();
+  try {
+    const backup = writeBackup(ctx, "valid.dump");
+    const manifest = join(ctx.dir, "consistency-manifest.json");
+    writeFileSync(
+      manifest,
+      JSON.stringify({
+        schemaVersion: "69",
+        tables: { tenants: { rows: 1, checksum: "a".repeat(32) } },
+      }),
+    );
+    const result = run(ctx, ["--backup-file", backup], {
+      RESTORE_CONSISTENCY_MANIFEST: manifest,
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /restore-consistency: ALERT/);
+    assert.match(result.stderr, /restore-drill: ALERT restored data consistency check failed/);
+    assert.doesNotMatch(logText(ctx), /--entrypoint java/);
+    assert.match(logText(ctx), /rm -f awap-restore-drill-\d+/);
+  } finally {
+    rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});

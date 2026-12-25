@@ -236,7 +236,11 @@ The scheduled workflow uploads `docs/release/evidence/dr-*.json`, `pitr-rpo-*.js
 version, table row counts and md5 row checksums are compared with
 `scripts/restore-consistency.mjs` before Flyway validation, and a missing table, checksum mismatch
 or schema drift stops the drill with an alert. Fast helper tests run in pull request CI through
-`scripts/test/restoreConsistency.test.mjs` and `infra/test/drSuiteContract.test.mjs`.
+`scripts/test/restoreConsistency.test.mjs` and `infra/test/drSuiteContract.test.mjs`; the restore
+drill and backup manifest script suite runs in the `Kubernetes Overlays` job of `.github/workflows/ci.yml`
+(`scripts/test/restore-drill.test.mjs`, `restoreDrillScript.test.mjs`, `restoreDrillEncryption.test.mjs`,
+`restoreWorkflow.test.mjs`, `backupEncryption.test.mjs`, `restoreConsistency.test.mjs`,
+`check-compliance.test.mjs`, `pitr-drill.test.mjs` and `infra/test/pg-backup.test.mjs`).
 
 ## Validation and tests
 
