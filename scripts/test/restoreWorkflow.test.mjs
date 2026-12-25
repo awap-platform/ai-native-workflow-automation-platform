@@ -95,6 +95,11 @@ test("restoreWorkflow.test.mjs fails when ordering, drill command, reminder job 
   assert.match(validateRestoreWorkflow(doc).join("\n"), /must invoke scripts\/restore-drill\.sh/);
 
   doc = workflowDoc();
+  delete doc.jobs["restore-drill"].steps.find((step) => /run restore drill/i.test(step.name ?? "")).env
+    .BACKUP_ENCRYPTION_KEY;
+  assert.match(validateRestoreWorkflow(doc).join("\n"), /decrypt with DRILL_BACKUP_ENCRYPTION_KEY/);
+
+  doc = workflowDoc();
   delete doc.jobs["quarterly-reminder"];
   assert.match(validateRestoreWorkflow(doc).join("\n"), /quarterly-reminder job is missing/);
 

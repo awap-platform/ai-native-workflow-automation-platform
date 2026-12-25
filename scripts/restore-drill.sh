@@ -8,7 +8,7 @@
 # validation) against the 4 hour (14400s) target, and writes JSON + Markdown evidence.
 #
 # Usage:
-#   scripts/restore-drill.sh [--backup-file path/to/dump] [--db-url JDBC_URL]
+#   scripts/restore-drill.sh [--backup-file path/to/dump] [--db-url JDBC_URL] [--require-encrypted]
 #
 # Environment (defaults target the local docker compose stack):
 #   RESTORE_PG_IMAGE   postgres image used for the throwaway container (default postgres:16-alpine)
@@ -22,6 +22,12 @@
 #   RTO_THRESHOLD_SECONDS  acceptance threshold (default 14400)
 #   COMMIT             commit sha for evidence (default current HEAD)
 #   RUN_ID             run id for evidence (default GITHUB_RUN_ID or local)
+#   BACKUP_ENCRYPTION_KEY           passphrase for GPG-encrypted .gpg backups
+#   BACKUP_ENCRYPTION_KEY_FILE      file containing the passphrase (wins over the env value)
+#   BACKUP_ENCRYPTION_KEY_PREVIOUS  previous passphrase accepted during a rotation window
+#   BACKUP_ENCRYPTION_KEY_PREVIOUS_FILE  file containing the previous passphrase
+#   REQUIRE_ENCRYPTED_BACKUP        1 refuses a plaintext dump (same as --require-encrypted)
+#   GPG_CMD            gpg binary override (tests)
 set -eu
 
 RESTORE_PG_IMAGE="${RESTORE_PG_IMAGE:-postgres:16-alpine}"
@@ -40,12 +46,26 @@ RUN_ID="${RUN_ID:-${GITHUB_RUN_ID:-local}}"
 CONTAINER="awap-restore-drill-$$"
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 BACKUP_FILE=""
+REQUIRE_ENCRYPTED_BACKUP="${REQUIRE_ENCRYPTED_BACKUP:-0}"
+GPG_CMD="${GPG_CMD:-gpg}"
+PLAINTEXT_FILE=""
+VALIDATION_FILE=""
 
 usage() {
   if [ -n "${1:-}" ]; then echo "restore-drill: $1" >&2; fi
-  echo "usage: $0 [--backup-file path] [--db-url JDBC_URL]" >&2
+  echo "usage: $0 [--backup-file path] [--db-url JDBC_URL] [--require-encrypted]" >&2
   exit 2
 }
+
+cleanup() {
+  docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+  if [ -n "$PLAINTEXT_FILE" ]; then
+    rm -f "$PLAINTEXT_FILE" >/dev/null 2>&1 || true
+  fi
+}
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -58,6 +78,10 @@ while [ "$#" -gt 0 ]; do
       [ "$#" -ge 2 ] || usage "missing value for --db-url"
       DB_URL="$2"
       shift 2
+      ;;
+    --require-encrypted)
+      REQUIRE_ENCRYPTED_BACKUP=1
+      shift
       ;;
     -h|--help)
       usage
@@ -82,7 +106,7 @@ fi
 
 # If no backup file is supplied, resolve the newest local dump in ./backups (or the working tree).
 if [ -z "$BACKUP_FILE" ]; then
-  BACKUP_FILE=$(find . -maxdepth 2 -type f \( -name '*.dump.gz' -o -name '*.dump' \) 2>/dev/null | sort | tail -n 1 || true)
+  BACKUP_FILE=$(find . -maxdepth 2 -type f \( -name '*.dump.gz.gpg' -o -name '*.dump.gz' -o -name '*.dump' \) 2>/dev/null | sort | tail -n 1 || true)
 fi
 if [ -z "$BACKUP_FILE" ] || [ ! -f "$BACKUP_FILE" ]; then
   echo "restore-drill: ALERT no backup file found (looked in ./backups)" >&2
@@ -93,8 +117,61 @@ if [ ! -s "$BACKUP_FILE" ]; then
   exit 1
 fi
 
+read_key() {
+  # Prints the passphrase for NAME (FILE variant wins). Never logs the value.
+  file_var="${1}_FILE"
+  value_var="$1"
+  eval "file_value=\${$file_var:-}"
+  if [ -n "$file_value" ]; then
+    [ -r "$file_value" ] || { echo "restore-drill: ALERT encryption key file for ${1} is not readable" >&2; return 1; }
+    cat "$file_value"
+  else
+    eval "printf '%s' \"\${$value_var:-}\""
+  fi
+}
+
+decrypt_backup() {
+  key="$1"
+  printf '%s' "$key" | "$GPG_CMD" --batch --yes --pinentry-mode loopback \
+    --passphrase-fd 0 --decrypt --output "$PLAINTEXT_FILE" "$BACKUP_FILE" >/dev/null 2>&1
+}
+
+case "$BACKUP_FILE" in
+  *.gpg)
+    PRIMARY_KEY=$(read_key BACKUP_ENCRYPTION_KEY) || exit 1
+    if [ -z "$PRIMARY_KEY" ]; then
+      echo "restore-drill: ALERT encrypted backup '$BACKUP_FILE' requires BACKUP_ENCRYPTION_KEY" >&2
+      exit 1
+    fi
+    PLAINTEXT_FILE=$(mktemp "${TMPDIR:-/tmp}/restore-drill-XXXXXX.dump")
+    chmod 600 "$PLAINTEXT_FILE"
+    if ! decrypt_backup "$PRIMARY_KEY"; then
+      PREVIOUS_KEY=""
+      if [ -n "${BACKUP_ENCRYPTION_KEY_PREVIOUS:-}" ] || [ -n "${BACKUP_ENCRYPTION_KEY_PREVIOUS_FILE:-}" ]; then
+        PREVIOUS_KEY=$(read_key BACKUP_ENCRYPTION_KEY_PREVIOUS) || exit 1
+      fi
+      if [ -z "$PREVIOUS_KEY" ] || ! decrypt_backup "$PREVIOUS_KEY"; then
+        echo "restore-drill: ALERT could not decrypt backup '$BACKUP_FILE' (wrong encryption key)" >&2
+        exit 1
+      fi
+    fi
+    if [ ! -s "$PLAINTEXT_FILE" ]; then
+      echo "restore-drill: ALERT corrupt backup file '$BACKUP_FILE' (decryption produced an empty file)" >&2
+      exit 1
+    fi
+    VALIDATION_FILE="$PLAINTEXT_FILE"
+    ;;
+  *)
+    if [ "$REQUIRE_ENCRYPTED_BACKUP" = "1" ]; then
+      echo "restore-drill: ALERT plaintext backup '$BACKUP_FILE' refused (encrypted backup required)" >&2
+      exit 1
+    fi
+    VALIDATION_FILE="$BACKUP_FILE"
+    ;;
+esac
+
 # Custom-format verification: pg_restore --list from the same image rejects truncated/garbage files.
-if ! docker run --rm -i "$RESTORE_PG_IMAGE" pg_restore --list < "$BACKUP_FILE" >/dev/null 2>&1; then
+if ! docker run --rm -i "$RESTORE_PG_IMAGE" pg_restore --list < "$VALIDATION_FILE" >/dev/null 2>&1; then
   echo "restore-drill: ALERT corrupt backup file '$BACKUP_FILE' (pg_restore --list failed)" >&2
   exit 1
 fi
@@ -105,13 +182,6 @@ FIXTURE_SIZE_BYTES=$(wc -c < "$BACKUP_FILE" | tr -d ' ')
 # RTO starts before the throwaway restore target is prepared.
 START=$(date +%s)
 echo "restore-drill: restoring '$BACKUP_FILE' into '$DB_URL'"
-
-cleanup() {
-  docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
-}
-trap cleanup EXIT
-trap 'cleanup; exit 130' INT
-trap 'cleanup; exit 143' TERM
 
 # Throwaway Postgres container on a dedicated port, with a matching database name.
 docker run -d --rm --name "$CONTAINER" \
@@ -142,7 +212,7 @@ docker exec "$CONTAINER" psql -U "$DB_USER" -d "$DB" -v ON_ERROR_STOP=1 -q \
   >/dev/null || { echo "restore-drill: ALERT could not prepare the application role" >&2; exit 1; }
 
 # Restore the custom-format archive; any non-zero pg_restore exit fails the drill.
-if ! docker exec -i "$CONTAINER" pg_restore -U "$DB_USER" -d "$DB" --clean --if-exists --no-owner < "$BACKUP_FILE" >/dev/null 2>&1; then
+if ! docker exec -i "$CONTAINER" pg_restore -U "$DB_USER" -d "$DB" --clean --if-exists --no-owner < "$VALIDATION_FILE" >/dev/null 2>&1; then
   echo "restore-drill: ALERT pg_restore failed for '$BACKUP_FILE'" >&2
   exit 1
 fi

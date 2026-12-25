@@ -8,11 +8,11 @@ ciphertext. This runbook covers bootstrap, rotation, verification and rollback.
 
 Vault KV v2 paths:
 
-| Environment | Backend | Infra | DR |
-|---|---|---|---|
-| dev | `secret/awap-dev/backend` | `secret/awap-dev/infra` | `secret/awap-dev/dr` |
-| staging | `secret/awap-staging/backend` | `secret/awap-staging/infra` | `secret/awap-staging/dr` |
-| prod | `secret/awap-prod/backend` | `secret/awap-prod/infra` | `secret/awap-prod/dr` |
+| Environment | Backend | Infra | DR | Backups |
+|---|---|---|---|---|
+| dev | `secret/awap-dev/backend` | `secret/awap-dev/infra` | `secret/awap-dev/dr` | `secret/awap-dev/backups` |
+| staging | `secret/awap-staging/backend` | `secret/awap-staging/infra` | `secret/awap-staging/dr` | `secret/awap-staging/backups` |
+| prod | `secret/awap-prod/backend` | `secret/awap-prod/infra` | `secret/awap-prod/dr` | `secret/awap-prod/backups` |
 
 Required keys:
 
@@ -20,7 +20,8 @@ Required keys:
   `minio-access-key`, `minio-secret-key`;
 - ai: `service-token`, `actor-secret` (issue #401);
 - infra: `minio-root-user`, `minio-root-password`;
-- dr: `minio-endpoint`, `minio-access-key`, `minio-secret-key`.
+- dr: `minio-endpoint`, `minio-access-key`, `minio-secret-key`;
+- backups: `encryption-key` (client-side backup and restore encryption).
 
 ## AI service token and actor secret rotation
 
@@ -58,6 +59,35 @@ Emergency rotation (suspected leak): perform steps 1 and 3 immediately, then **r
 tokens** for the tenant/environment. Access tokens signed by the leaked key remain valid until
 their `exp` unless the key is removed; removing the old key invalidates them immediately (users
 re-login).
+
+## Backup encryption key rotation
+
+The backup CronJob encrypts dumps with `awap-backups-secret-key` (Vault path
+`secret/awap-<env>/backups`, property `encryption-key`, materialised by the ExternalSecret
+`awap-backups-secret-key`). The restore drill accepts the current key and, during a rotation
+window, the previous key (`BACKUP_ENCRYPTION_KEY_PREVIOUS`) so old artifacts remain restorable.
+
+1. Generate a new key with a high-entropy passphrase, for example `openssl rand -base64 48`.
+2. Keep the previous key as `previous-encryption-key` in the same Vault path and expose it to the
+   restore drill only as `BACKUP_ENCRYPTION_KEY_PREVIOUS`; this is the documented re-encryption
+   window (at least the 90 day backup retention period).
+3. Write the new value to `encryption-key` in Vault and force-sync the ExternalSecret:
+
+   ```bash
+   kubectl -n awap-<env> annotate externalsecret awap-backups-secret-key \
+     force-sync="$(date +%s)" --overwrite
+   ```
+
+4. Run one manual backup and restore-drill iteration proving the new key decrypts the newest dump
+   and the previous key still decrypts an older dump.
+5. After the re-encryption window, remove `previous-encryption-key` from Vault and confirm no
+   restore path still needs it.
+
+Escrow and recovery: the encryption key is stored in Vault with the same backup and recovery
+procedure as the other DR secrets. Losing every copy of the key makes existing backups
+unrecoverable, so the quarterly restore drill decrypts with the current key and the key is
+replicated to the DR Vault before the failover runbook is exercised. Never print or commit the
+key; the CronJob and restore drill read it from the environment or a secret file only.
 
 ## Preventing plain-text secrets before commit (issue #606)
 
@@ -127,8 +157,8 @@ Git and never built or deployed).
    `awap-external-secrets` service account in the environment namespace.
 3. Seed every key in the table above from the deployment pipeline. Do not write
    plaintext to Git.
-4. Apply the overlay; ESO creates `awap-backend-secrets`, `awap-infra-secrets`
-   and `awap-dr-secrets` in the namespace.
+4. Apply the overlay; ESO creates `awap-backend-secrets`, `awap-infra-secrets`,
+   `awap-dr-secrets` and `awap-backups-secret-key` in the namespace.
 5. Run the preflight:
 
    ```bash
