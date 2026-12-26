@@ -2,7 +2,7 @@
 FROM node:26-alpine AS base
 # Node 25 and later no longer ship Corepack, so the pinned package manager is installed directly
 # instead of enabled through corepack. Keep the version in step with "packageManager".
-ARG PNPM_VERSION=12.30.1
+ARG PNPM_VERSION=12.31.0
 RUN npm install --global pnpm@${PNPM_VERSION} && pnpm --version
 
 FROM base AS deps
