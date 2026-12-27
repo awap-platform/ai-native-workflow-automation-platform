@@ -307,10 +307,12 @@ function validateCorrectiveActions(meta, sections, file, context, nonconformityS
   const body = sectionText(sections, "Corrective actions");
   const table = parseTable(body);
   const open = [];
+  let rows = 0;
   if (table) {
     validateTableHeader(file, "Corrective actions", table, CORRECTIVE_ACTIONS_HEADER, violations);
     for (const row of table.rows ?? []) {
       const [id, action, nonconformity, owner, dueDate, status, issue] = row;
+      rows += 1;
       if (!/^CA\d+$/.test(id)) {
         violations.push(`${file}: corrective action id "${id}" must look like CA1`);
       }
@@ -338,7 +340,7 @@ function validateCorrectiveActions(meta, sections, file, context, nonconformityS
       }
     }
   }
-  if (open.length === 0 && !hasSentence(body, "No corrective actions recorded.")) {
+  if (rows === 0 && !hasSentence(body, "No corrective actions recorded.")) {
     violations.push(
       `${file}: "Corrective actions" needs at least one row or the explicit statement "No corrective actions recorded."`,
     );
@@ -381,10 +383,12 @@ function validateManagementReview(meta, sections, file, context, violations) {
   const body = sectionText(sections, "Actions");
   const table = parseTable(body);
   const open = [];
+  let rows = 0;
   if (table) {
     validateTableHeader(file, "Actions", table, REVIEW_ACTIONS_HEADER, violations);
     for (const row of table.rows ?? []) {
       const [id, action, owner, dueDate, status, issue] = row;
+      rows += 1;
       if (!/^A\d+$/.test(id)) {
         violations.push(`${file}: action id "${id}" must look like A1`);
       }
@@ -406,7 +410,7 @@ function validateManagementReview(meta, sections, file, context, violations) {
       }
     }
   }
-  if (open.length === 0 && !hasSentence(body, "No actions recorded.")) {
+  if (rows === 0 && !hasSentence(body, "No actions recorded.")) {
     violations.push(`${file}: "Actions" needs at least one row or the explicit statement "No actions recorded."`);
   }
   if (meta.status === "complete" && open.length > 0) {

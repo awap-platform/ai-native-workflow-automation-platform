@@ -50,7 +50,7 @@ tags:
   - name: Admin
     description: Tenant identity administration, operate health and audit console.
   - name: Privacy
-    description: Data subject requests and verified erasure (KVKK Art. 7, GDPR Art. 17).
+    description: Data subject requests, verified erasure and tenant deletion (KVKK Art. 7, GDPR Art. 17).
   - name: Webhooks
     description: Durable webhook delivery queue and dead-letter inspection.
   - name: Copilot
@@ -7517,6 +7517,116 @@ paths:
                 $ref: "#/components/schemas/ProblemDetails"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /api/v1/platform/tenant-deletions/{tenantId}:
+    post:
+      operationId: requestTenantDeletion
+      summary: Request tenant deletion
+      description: >-
+        Opens a tenant deletion request for the tenant (KVKK Art. 7 / GDPR Art. 17). The tenant
+        moves to PENDING_DELETION immediately and its login is refused from then on. Requires
+        USER_MANAGE and SYSTEM_ADMIN; the cooling-off window and the one-time confirmation token
+        are returned once. Audited.
+      tags: [Privacy]
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "201":
+          description: The pending request and the one-time confirmation token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantDeletionCreatedResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The tenant is already pending deletion or deleted.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+    get:
+      operationId: getTenantDeletionStatus
+      summary: Read tenant deletion status
+      description: >-
+        Returns the tenant lifecycle state, the latest deletion request and its evidence row when
+        present. Requires USER_MANAGE and SYSTEM_ADMIN.
+      tags: [Privacy]
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The tenant deletion status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantDeletionStatusResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/platform/tenant-deletions/{tenantId}/confirm:
+    post:
+      operationId: confirmTenantDeletion
+      summary: Confirm and run tenant deletion
+      description: >-
+        Requires the one-time confirmation token and an elapsed cooling-off window, then runs the
+        resumable purge worker inline: sessions revoked, every tenant table deleted in dependency
+        order, every object version in the tenant buckets deleted, the tenant row kept anonymised
+        and one immutable evidence row written. A completed request answers with its existing
+        evidence. Requires USER_MANAGE and SYSTEM_ADMIN. Audited.
+      tags: [Privacy]
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TenantDeletionConfirmRequest"
+      responses:
+        "200":
+          description: The request after the run and the evidence row when complete.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantDeletionOutcomeResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The cooling-off window has not elapsed yet.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
 components:
   securitySchemes:
     bearerAuth:
@@ -7719,6 +7829,92 @@ components:
             $ref: "#/components/schemas/ProblemDetails"
 
   schemas:
+    TenantDeletionRequestView:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenantId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [PENDING, READY, IN_PROGRESS, COMPLETED, FAILED]
+        requestedAt:
+          type: string
+          format: date-time
+        executeAfter:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+        failureReason:
+          type: string
+          nullable: true
+    TenantDeletionEvidenceView:
+      type: object
+      description: Immutable tenant deletion evidence; contains counts only, never tenant data.
+      properties:
+        deletedAt:
+          type: string
+          format: date-time
+        actorId:
+          type: string
+          format: uuid
+        tableCounts:
+          type: object
+          additionalProperties:
+            type: integer
+        objectCounts:
+          type: object
+          additionalProperties:
+            type: integer
+        totalRows:
+          type: integer
+        totalObjects:
+          type: integer
+    TenantDeletionConfirmRequest:
+      type: object
+      required: [confirmationToken]
+      properties:
+        confirmationToken:
+          type: string
+    TenantDeletionCreatedResponse:
+      type: object
+      properties:
+        request:
+          $ref: "#/components/schemas/TenantDeletionRequestView"
+        confirmationToken:
+          type: string
+    TenantDeletionOutcomeResponse:
+      type: object
+      properties:
+        request:
+          $ref: "#/components/schemas/TenantDeletionRequestView"
+        evidence:
+          allOf:
+            - $ref: "#/components/schemas/TenantDeletionEvidenceView"
+          nullable: true
+    TenantDeletionStatusResponse:
+      type: object
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum: [ACTIVE, PENDING_DELETION, DELETED]
+        request:
+          allOf:
+            - $ref: "#/components/schemas/TenantDeletionRequestView"
+          nullable: true
+        evidence:
+          allOf:
+            - $ref: "#/components/schemas/TenantDeletionEvidenceView"
+          nullable: true
     SlaContactPolicyRequest:
       type: object
       properties:

@@ -385,11 +385,10 @@ controls:
     inherited_from: "cloud provider data centre"
   - id: A.7.14
     title: "Secure disposal or re-use of equipment"
-    status: Partial
-    implementation: "docs/compliance-inventory.md"
-    evidence: "-"
+    status: Implemented
+    implementation: "backend/identity/src/main/java/com/awap/tenancy/application/TenantPurgeWorker.java"
+    evidence: "backend/identity/src/test/java/com/awap/tenancy/infrastructure/TenantPurgeIT.java"
     owner: operations
-    issue: "#652"
   - id: A.8.1
     title: "User endpoint devices"
     status: Planned

@@ -97,3 +97,23 @@ and the run is resumed on the next execution. Every step is recorded once in
 `erasure_evidence` row. Access rules: `USER_MANAGE` plus `TENANT_ADMIN` or `SYSTEM_ADMIN`; a foreign
 tenant requires `SYSTEM_ADMIN`; the subject can never verify its own request; mutations are rate
 limited per actor (`awap.privacy.rate-limit.*`) and require the CSRF cookie token.
+
+## Tenant deletion
+
+`POST /api/v1/platform/tenant-deletions/{tenantId}`, `POST .../{tenantId}/confirm` and
+`GET .../{tenantId}` implement tenant-level hard delete and anonymisation (issue 652). Only a
+`SYSTEM_ADMIN` passes the service role check, and the endpoints also require `USER_MANAGE` and the
+CSRF cookie token. A request flips the tenant to `PENDING_DELETION` (login answers
+`AWAP-IDN-0028` from that moment), opens a cooling-off window
+(`awap.privacy.tenant-deletion.cooling-off-hours`, default 24) and returns a one-time confirmation
+token whose digest is the only stored form. Confirmation needs the matching token and the elapsed
+window, then runs the resumable `TenantPurgeWorker` inline; the `TenantPurgeScheduler` pass runs
+confirmed requests every `awap.privacy.tenant-deletion.worker-interval-ms` (default 60 seconds). The purge records a
+step per action: sessions revoked, every tenant table in dependency order through the guarded
+definer function `awap_purge_tenant_table`, every object version under the tenant prefix in the
+promoted and quarantine buckets, and the anonymised tenant row (`deleted-<id>`, `Deleted tenant`,
+inactive, with the plan and timestamps kept as the minimum record). One immutable
+`tenant_deletion_evidence` row holds the counts. The append-only `erasure_evidence` and the
+deletion bookkeeping are retained; `MinioTenantObjectStore` aborts a step on any listing or
+removal error so a partial cleanup is never reported as done. Set
+`awap.privacy.tenant-deletion.worker-enabled=false` to run the purge only inline.

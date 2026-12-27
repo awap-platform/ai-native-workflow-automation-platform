@@ -3466,10 +3466,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/platform/tenant-deletions/{tenantId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read tenant deletion status
+         * @description Returns the tenant lifecycle state, the latest deletion request and its evidence row when present. Requires USER_MANAGE and SYSTEM_ADMIN.
+         */
+        get: operations["getTenantDeletionStatus"];
+        put?: never;
+        /**
+         * Request tenant deletion
+         * @description Opens a tenant deletion request for the tenant (KVKK Art. 7 / GDPR Art. 17). The tenant moves to PENDING_DELETION immediately and its login is refused from then on. Requires USER_MANAGE and SYSTEM_ADMIN; the cooling-off window and the one-time confirmation token are returned once. Audited.
+         */
+        post: operations["requestTenantDeletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/tenant-deletions/{tenantId}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm and run tenant deletion
+         * @description Requires the one-time confirmation token and an elapsed cooling-off window, then runs the resumable purge worker inline: sessions revoked, every tenant table deleted in dependency order, every object version in the tenant buckets deleted, the tenant row kept anonymised and one immutable evidence row written. A completed request answers with its existing evidence. Requires USER_MANAGE and SYSTEM_ADMIN. Audited.
+         */
+        post: operations["confirmTenantDeletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        TenantDeletionRequestView: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            tenantId?: string;
+            /** @enum {string} */
+            status?: "PENDING" | "READY" | "IN_PROGRESS" | "COMPLETED" | "FAILED";
+            /** Format: date-time */
+            requestedAt?: string;
+            /** Format: date-time */
+            executeAfter?: string;
+            /** Format: date-time */
+            completedAt?: string | null;
+            failureReason?: string | null;
+        };
+        /** @description Immutable tenant deletion evidence; contains counts only, never tenant data. */
+        TenantDeletionEvidenceView: {
+            /** Format: date-time */
+            deletedAt?: string;
+            /** Format: uuid */
+            actorId?: string;
+            tableCounts?: {
+                [key: string]: number;
+            };
+            objectCounts?: {
+                [key: string]: number;
+            };
+            totalRows?: number;
+            totalObjects?: number;
+        };
+        TenantDeletionConfirmRequest: {
+            confirmationToken: string;
+        };
+        TenantDeletionCreatedResponse: {
+            request?: components["schemas"]["TenantDeletionRequestView"];
+            confirmationToken?: string;
+        };
+        TenantDeletionOutcomeResponse: {
+            request?: components["schemas"]["TenantDeletionRequestView"];
+            evidence?: components["schemas"]["TenantDeletionEvidenceView"] | null;
+        };
+        TenantDeletionStatusResponse: {
+            /** Format: uuid */
+            tenantId?: string;
+            /** @enum {string} */
+            state?: "ACTIVE" | "PENDING_DELETION" | "DELETED";
+            request?: components["schemas"]["TenantDeletionRequestView"] | null;
+            evidence?: components["schemas"]["TenantDeletionEvidenceView"] | null;
+        };
         SlaContactPolicyRequest: {
             /**
              * Format: uuid
@@ -11608,6 +11701,105 @@ export interface operations {
                 };
             };
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getTenantDeletionStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tenant deletion status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantDeletionStatusResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    requestTenantDeletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pending request and the one-time confirmation token. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantDeletionCreatedResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The tenant is already pending deletion or deleted. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    confirmTenantDeletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TenantDeletionConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description The request after the run and the evidence row when complete. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantDeletionOutcomeResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The cooling-off window has not elapsed yet. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
 }
