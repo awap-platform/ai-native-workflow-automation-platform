@@ -223,11 +223,10 @@ controls:
     owner: platform-security
   - id: A.5.34
     title: "Privacy and protection of PII"
-    status: Partial
-    implementation: "docs/data-processing-inventory.md"
-    evidence: "-"
+    status: Implemented
+    implementation: "docs/compliance/kvkk-gdpr-audit.md"
+    evidence: "scripts/test/kvkkInventory.test.mjs"
     owner: dpo
-    issue: "#651"
   - id: A.5.35
     title: "Independent review of information security"
     status: Partial
@@ -447,11 +446,10 @@ controls:
     owner: operations
   - id: A.8.10
     title: "Information deletion"
-    status: Partial
-    implementation: "docs/data-processing-inventory.md"
-    evidence: "-"
+    status: Implemented
+    implementation: "backend/identity/src/main/java/com/awap/privacy/application/ErasureService.java"
+    evidence: "backend/identity/src/test/java/com/awap/privacy/infrastructure/ErasureIT.java"
     owner: platform-security
-    issue: "#651"
   - id: A.8.11
     title: "Data masking"
     status: Implemented
@@ -460,11 +458,10 @@ controls:
     owner: platform-security
   - id: A.8.12
     title: "Data leakage prevention"
-    status: Partial
-    implementation: "docs/data-processing-inventory.md"
+    status: Planned
+    implementation: "-"
     evidence: "-"
     owner: platform-security
-    issue: "#651"
   - id: A.8.13
     title: "Information backup"
     status: Implemented

@@ -168,6 +168,38 @@ public class KnowledgeSearchService {
     }
   }
 
+  /**
+   * Deletes every indexed chunk of one file for one tenant (subject erasure, issue 651). The tenant
+   * term is part of the filter, so the call can never delete another tenant's documents. A non-2xx
+   * answer or a transport failure is counted and degrades to zero removed documents.
+   */
+  public int deleteDocument(UUID tenantId, UUID fileId) {
+    try {
+      ObjectNode body = objectMapper.createObjectNode();
+      ArrayNode filter = body.putObject("query").putObject("bool").putArray("filter");
+      filter.addObject().putObject("term").put("tenantId", tenantId.toString());
+      filter.addObject().putObject("term").put("fileId", fileId.toString());
+      KnowledgeOpenSearchClient.Response response =
+          client.post(
+              "/" + index + "/_delete_by_query?refresh=true",
+              objectMapper.writeValueAsString(body));
+      if (response.status() / 100 != 2) {
+        meterRegistry.counter("awap.knowledge.delete.failures").increment();
+        return 0;
+      }
+      return objectMapper.readTree(response.body()).path("deleted").asInt(0);
+    } catch (InterruptedException ex) {
+      Thread.currentThread().interrupt();
+      meterRegistry.counter("awap.knowledge.delete.failures").increment();
+      log.warn("Knowledge deletion was interrupted for file {}: {}", fileId, ex.toString());
+      return 0;
+    } catch (Exception ex) {
+      meterRegistry.counter("awap.knowledge.delete.failures").increment();
+      log.warn("Knowledge deletion failed for file {}: {}", fileId, ex.toString());
+      return 0;
+    }
+  }
+
   private ObjectNode source(KnowledgeChunk chunk, float[] vector) {
     ObjectNode source = objectMapper.createObjectNode();
     source.put("tenantId", chunk.tenantId().toString());

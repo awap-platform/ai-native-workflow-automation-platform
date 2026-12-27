@@ -35,11 +35,11 @@ _Generated from `docs/compliance/iso27001-controls.yaml` by `scripts/check-iso-c
 
 | Control family | Controls | Implemented | Partial | Planned | Inherited | Open gaps |
 |---|---|---|---|---|---|---|
-| A.5 Organisational controls | 37 | 19 | 8 | 10 | 0 | #651, #656, #663, #665 |
+| A.5 Organisational controls | 37 | 20 | 7 | 10 | 0 | #656, #663, #665 |
 | A.6 People controls | 8 | 0 | 1 | 7 | 0 | #663 |
 | A.7 Physical controls | 14 | 0 | 1 | 3 | 10 | #652 |
-| A.8 Technological controls | 34 | 26 | 2 | 6 | 0 | #651 |
-| **Total** | **93** | **45** | **12** | **26** | **10** | #651, #652, #656, #663, #665 |
+| A.8 Technological controls | 34 | 27 | 0 | 7 | 0 | - |
+| **Total** | **93** | **47** | **9** | **27** | **10** | #652, #656, #663, #665 |
 <!-- iso27001-controls:end -->
 
 ## Internal audit and management review

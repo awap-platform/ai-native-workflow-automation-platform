@@ -49,6 +49,8 @@ tags:
     description: Tenant incident records, severity classification, deadlines and timeline.
   - name: Admin
     description: Tenant identity administration, operate health and audit console.
+  - name: Privacy
+    description: Data subject requests and verified erasure (KVKK Art. 7, GDPR Art. 17).
   - name: Webhooks
     description: Durable webhook delivery queue and dead-letter inspection.
   - name: Copilot
@@ -7352,6 +7354,169 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
 
+  /api/v1/admin/data-subject-requests:
+    post:
+      operationId: createDataSubjectRequest
+      summary: Open a data subject request
+      description: >-
+        Opens an erasure or access request for a user of the tenant (KVKK Art. 7 / GDPR Art. 17).
+        Requires USER_MANAGE and a tenant or system administrator role; a request for another
+        tenant requires SYSTEM_ADMIN. The actor is rate limited. Audited.
+      tags: [Privacy]
+      parameters:
+        - name: tenantId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateDataSubjectRequest"
+      responses:
+        "201":
+          description: The request in the REQUESTED state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataSubjectRequestResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/admin/data-subject-requests/{requestId}:
+    get:
+      operationId: getDataSubjectRequest
+      summary: Read a data subject request
+      description: >-
+        Returns the request status and timestamps. Requires USER_MANAGE and a tenant or system
+        administrator role; a foreign tenant requires SYSTEM_ADMIN.
+      tags: [Privacy]
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: tenantId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The data subject request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataSubjectRequestResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/admin/data-subject-requests/{requestId}/verify:
+    post:
+      operationId: verifyDataSubjectRequest
+      summary: Verify a data subject request
+      description: >-
+        Moves a requested request to VERIFIED and records the verifier. A blank verifier is
+        refused and the data subject cannot verify its own request. Rate limited per actor. Audited.
+      tags: [Privacy]
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: tenantId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The verified request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataSubjectRequestResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The request is not in the REQUESTED state or the verifier is the subject.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/admin/data-subject-requests/{requestId}/execute:
+    post:
+      operationId: executeDataSubjectRequest
+      summary: Execute a verified erasure request
+      description: >-
+        Runs the resumable erasure across the documented tables, side effects and evidence row.
+        A completed request answers with its existing evidence without touching a table again; a
+        step failure leaves the request in PARTIAL_FAILURE and can be retried. Refuses execution
+        before verification. Rate limited per actor. Audited.
+      tags: [Privacy]
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: tenantId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The request after the run and the evidence row when complete.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErasureResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The request was not verified before execution.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 components:
   securitySchemes:
     bearerAuth:
@@ -9475,6 +9640,84 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/NotificationPreferenceEntry"
+
+    CreateDataSubjectRequest:
+      type: object
+      required: [subjectId, type]
+      properties:
+        subjectId:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [ERASURE, ACCESS]
+    DataSubjectRequestResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenantId:
+          type: string
+          format: uuid
+        subjectId:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [ERASURE, ACCESS]
+        status:
+          type: string
+          enum: [REQUESTED, VERIFIED, IN_PROGRESS, COMPLETED, PARTIAL_FAILURE]
+        requestedBy:
+          type: string
+          format: uuid
+        requestedAt:
+          type: string
+          format: date-time
+        verifiedBy:
+          type: string
+          format: uuid
+          nullable: true
+        verifiedAt:
+          type: string
+          format: date-time
+          nullable: true
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+        failureReason:
+          type: string
+          nullable: true
+    ErasureEvidenceResponse:
+      type: object
+      description: Immutable erasure evidence; contains the opaque subject reference and counts only.
+      properties:
+        subjectReference:
+          type: string
+        erasedAt:
+          type: string
+          format: date-time
+        actorId:
+          type: string
+          format: uuid
+        tableCounts:
+          type: object
+          additionalProperties:
+            type: integer
+        totalRows:
+          type: integer
+    ErasureResponse:
+      type: object
+      properties:
+        request:
+          $ref: "#/components/schemas/DataSubjectRequestResponse"
+        evidence:
+          allOf:
+            - $ref: "#/components/schemas/ErasureEvidenceResponse"
+          nullable: true
+          description: The evidence row, or null while the request is not complete.
 
     DeviceTokenRequest:
       type: object

@@ -35,9 +35,6 @@ sub_processors:
     purpose: knowledge retrieval embeddings for explicitly allowlisted tenants only
     transfer: HTTPS to the operator-configured endpoint
 gaps:
-  - id: G1
-    statement: Verified right-to-be-forgotten erasure and anonymisation is not implemented; the only deletion is the soft-delete flag of AdminConsoleService.deleteUser.
-    issue: "#651"
   - id: G2
     statement: Tenant-level hard delete, session revocation and object storage cleanup are not implemented.
     issue: "#652"
@@ -80,7 +77,7 @@ and the content the customer itself enters into form fields.
 Each category was checked against the code path or configuration key recorded in the Evidence
 column of the inventory:
 
-- **Identity data**: `users` and `sso_identities` back the row (`User.java`, `SsoIdentity.java`); the soft-delete flag exists, the hard erase and anonymisation do not (gap G1).
+- **Identity data**: `users` and `sso_identities` back the row (`User.java`, `SsoIdentity.java`); the soft-delete flag exists and the verified erasure flow (`ErasureService.java`) hard deletes the user row and the SSO identities with an evidence row.
 - **Authentication telemetry**: refresh tokens are stored hashed with rotation family revocation (`RefreshToken.java`) and covered by `RefreshTokenRotationServiceTest`.
 - **Audit trail**: append-only `organization_audit_events`, platform rows purged after 400 days by `AuditRetentionScheduler` with `awap.audit.platform-retention-days`; no TENANT-row purge job exists, which matches the tenant-policy claim.
 - **Workflow data**: `form_submissions` and `tasks` exist (`FormSubmission.java`, `TaskComment.java`); no automatic retention purge exists, gap G4.
@@ -138,10 +135,15 @@ operator processes on documented instructions under [dpa-template.md](../dpa-tem
 - Implemented today: `AdminConsoleService.deleteUser` marks the user row deleted, revokes nothing
   else by itself, and emits `UserDeletedEvent`; `SsoIdentity` rows are removed by the SSO account
   service on unlink; notification deliveries and outbox events are purged by their schedulers.
-- Not implemented: a verified data subject request record, the execution service that hard deletes
-  or anonymises the subject across `users`, `sso_identities`, task comments, notifications, copilot
-  sessions and audit fields, the immutable erasure evidence row, and cache or search index
-  invalidation (gap G1, issue #651).
+- Implemented (issue #651): the `data_subject_requests` and erasure evidence tables, the
+  `DataSubjectRequestService` verification step and the `ErasureService` execution with its
+  resumable steps. A verified erasure hard deletes the subject's user row, refresh tokens, SSO
+  identities and copilot turns, anonymises task comments, copilot sessions and notification
+  deliveries, redacts the subject's audit rows through the `awap_redact_subject_audit` definer
+  function, evicts the notification preference cache and deletes the subject's knowledge index
+  documents. One immutable `erasure_evidence` row records the opaque subject reference and
+  per-table counts. Endpoints live under `/api/v1/admin/data-subject-requests` with admin role
+  checks, tenant scope, CSRF and a per actor rate limit.
 - Not implemented: the tenant lifecycle state, the resumable purge worker, the object storage
   version cleanup and the session and token revocation that a tenant deletion needs (gap G2, issue
   #652).
@@ -178,7 +180,6 @@ its configuration block and endpoint, both of which the gate compares against th
 
 | Gap | Statement | Tracking issue |
 |---|---|---|
-| G1 | Verified erasure and anonymisation flow missing | #651 |
 | G2 | Tenant hard delete and object cleanup missing | #652 |
 | G3 | Execution-log retention purge missing | #653 |
 | G4 | Workflow, form and task retention purge missing | #654 |
@@ -198,10 +199,15 @@ request that delivers the last one.
 | Response | DPO | within 30 days of receipt, extendable once by 30 days with notice | requester and controller notified with the outcome and the legal retention exceptions applied |
 
 Exceptions (legal retention, audit obligations) are recorded per stage: audit rows keep their
-identifiers and lose personal fields, billing records keep the anonymised tenant reference, and
-backups expire on the 90 day schedule without being restored into a serving cluster. As of this
-audit the workflow is a documented procedure: the request record, verification step and execution
-service are gap G1 and are delivered under issue #651.
+action, entity and timestamp and lose the actor and free-form values through
+`awap_redact_subject_audit`; task comments and copilot sessions keep their aggregate ids and are
+written by the sentinel `ANONYMISED_ACTOR`; notification deliveries keep the row with an opaque
+`erased:<requestId>` recipient; billing records keep the anonymised tenant reference; and backups
+expire on the 90 day schedule without being restored into a serving cluster (restore-side
+enforcement is gap G5). The workflow is implemented as of issue #651: a request is opened, verified
+by an actor other than the subject, executed with a per-step progress record that resumes after a
+failure without double counting, and answered with one immutable evidence row. A completed request
+answers a repeated execution with its existing evidence and touches no table again.
 
 ## Review
 

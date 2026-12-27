@@ -3386,6 +3386,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/data-subject-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open a data subject request
+         * @description Opens an erasure or access request for a user of the tenant (KVKK Art. 7 / GDPR Art. 17). Requires USER_MANAGE and a tenant or system administrator role; a request for another tenant requires SYSTEM_ADMIN. The actor is rate limited. Audited.
+         */
+        post: operations["createDataSubjectRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/data-subject-requests/{requestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a data subject request
+         * @description Returns the request status and timestamps. Requires USER_MANAGE and a tenant or system administrator role; a foreign tenant requires SYSTEM_ADMIN.
+         */
+        get: operations["getDataSubjectRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/data-subject-requests/{requestId}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify a data subject request
+         * @description Moves a requested request to VERIFIED and records the verifier. A blank verifier is refused and the data subject cannot verify its own request. Rate limited per actor. Audited.
+         */
+        post: operations["verifyDataSubjectRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/data-subject-requests/{requestId}/execute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Execute a verified erasure request
+         * @description Runs the resumable erasure across the documented tables, side effects and evidence row. A completed request answers with its existing evidence without touching a table again; a step failure leaves the request in PARTIAL_FAILURE and can be retried. Refuses execution before verification. Rate limited per actor. Audited.
+         */
+        post: operations["executeDataSubjectRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4383,6 +4463,52 @@ export interface components {
             tenantId?: string;
             defaults?: components["schemas"]["NotificationPreferenceEntry"][];
             preferences?: components["schemas"]["NotificationPreferenceEntry"][];
+        };
+        CreateDataSubjectRequest: {
+            /** Format: uuid */
+            subjectId: string;
+            /** @enum {string} */
+            type: "ERASURE" | "ACCESS";
+        };
+        DataSubjectRequestResponse: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            tenantId?: string;
+            /** Format: uuid */
+            subjectId?: string;
+            /** @enum {string} */
+            type?: "ERASURE" | "ACCESS";
+            /** @enum {string} */
+            status?: "REQUESTED" | "VERIFIED" | "IN_PROGRESS" | "COMPLETED" | "PARTIAL_FAILURE";
+            /** Format: uuid */
+            requestedBy?: string;
+            /** Format: date-time */
+            requestedAt?: string;
+            /** Format: uuid */
+            verifiedBy?: string | null;
+            /** Format: date-time */
+            verifiedAt?: string | null;
+            /** Format: date-time */
+            completedAt?: string | null;
+            failureReason?: string | null;
+        };
+        /** @description Immutable erasure evidence; contains the opaque subject reference and counts only. */
+        ErasureEvidenceResponse: {
+            subjectReference?: string;
+            /** Format: date-time */
+            erasedAt?: string;
+            /** Format: uuid */
+            actorId?: string;
+            tableCounts?: {
+                [key: string]: number;
+            };
+            totalRows?: number;
+        };
+        ErasureResponse: {
+            request?: components["schemas"]["DataSubjectRequestResponse"];
+            /** @description The evidence row, or null while the request is not complete. */
+            evidence?: components["schemas"]["ErasureEvidenceResponse"] | null;
         };
         DeviceTokenRequest: {
             /** @enum {string} */
@@ -11348,6 +11474,140 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+        };
+    };
+    createDataSubjectRequest: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDataSubjectRequest"];
+            };
+        };
+        responses: {
+            /** @description The request in the REQUESTED state. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSubjectRequestResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getDataSubjectRequest: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+            };
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The data subject request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSubjectRequestResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    verifyDataSubjectRequest: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+            };
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The verified request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSubjectRequestResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The request is not in the REQUESTED state or the verifier is the subject. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    executeDataSubjectRequest: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+            };
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request after the run and the evidence row when complete. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErasureResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The request was not verified before execution. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
         };
     };
 }

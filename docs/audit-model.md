@@ -75,6 +75,16 @@ nothing and still look successful. The cutoff is strictly exclusive, the counter
 `awap.audit.retention.purged{scope="PLATFORM"}` reports what was removed, and a zero-row run publishes
 nothing.
 
+## Subject erasure redaction (issue 651)
+
+The trail stays append-only for the application role. A verified data subject erasure is the single
+permitted redaction: `awap_redact_subject_audit(tenant, subject)`, a `SECURITY DEFINER` function
+owned by the migration role with a pinned search path, clears `actor_id`, `old_value` and
+`new_value` of the subject's rows while `action`, `entity_type`, `entity_id` and `created_at` stay
+for the legal retention obligation. The function counts only rows that still carry a value, so a
+resumed erasure does not recount an already redacted row. The caller plane is the erasure service;
+`awap_app` holds no UPDATE policy on the table.
+
 ## Migration notes
 
 `V70__audit_event_scope.sql` adds the column nullable, backfills in 1 000-row batches with
