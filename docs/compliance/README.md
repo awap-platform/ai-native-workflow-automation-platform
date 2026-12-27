@@ -56,3 +56,33 @@ finding, and `2` when the checklist or the ISMS document cannot be read or is no
 The schema version is the `schema: 1` key. A field that is not listed in the table above fails the
 gate with `unknown field` instead of being silently ignored, so bump the schema and extend
 `scripts/lib/iso-controls.mjs` together with the tests when the shape changes.
+
+## KVKK/GDPR compliance audit record
+
+`kvkk-gdpr-audit.md` is the compliance audit record for the processing inventory in
+[data-processing-inventory.md](../data-processing-inventory.md). It carries the sub-processor list
+and the open gaps in its front matter, plus the required sections (scope, inventory verification,
+legal basis, retention verification, access logs and masking, deletion and anonymisation,
+sub-processors, transfers, open gaps, the data subject request workflow and the review).
+
+`scripts/check-kvkk-audit.mjs` validates both files together:
+
+- every processing inventory row needs a legal basis (a GDPR article or a KVKK clause), a retention
+  entry and at least one evidence token: a backticked repository path, a backticked dotted
+  configuration key present in `backend/identity/src/main/resources/application.yml`, or a tracking
+  issue (`#123`);
+- every configured provider under `awap.notification.providers`, `awap.ai.openai` and
+  `awap.knowledge.embedding` must appear in the `sub_processors` list with a provider, purpose and
+  transfer mechanism;
+- every gap needs a statement and a tracking issue, and the `status` must match whether gaps are
+  open;
+- the record must not contain an e-mail address or an access token, and its `reviewed_at` date must
+  stay inside `review_cycle_days`.
+
+Changing the cycle, adding a section or closing a gap is the same pull request that changes the
+inventory or the code it describes; run the gate and its suite before pushing:
+
+```sh
+node scripts/check-kvkk-audit.mjs
+node --test scripts/test/kvkkInventory.test.mjs
+```

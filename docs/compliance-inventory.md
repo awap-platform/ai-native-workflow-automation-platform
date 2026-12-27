@@ -48,6 +48,10 @@ implemented by:
 - `ScriptSandboxSecurityMatrixTest` — allowed/denied construct matrix plus a deterministic fuzz loop.
 - `scripts/check-compliance.sh` — fails when a file referenced by this inventory is missing or a
   control-map claim lacks an implementation reference.
+- `scripts/check-kvkk-audit.mjs` — every processing inventory row has a legal basis, a retention
+  entry and an evidence token that resolves to a repository path, a configuration key or a tracking
+  issue; the KVKK/GDPR audit record is complete and current and every configured provider is listed
+  as a sub-processor.
 - `scripts/check-iso-controls.mjs` — every ISO 27001 Annex A control row is validated against the
   repository (status, implementation and evidence paths, owner, open tracking issue for a Partial
   row) and the family summary in the ISMS must match the checklist source.
@@ -65,6 +69,7 @@ implemented by:
 | Multi-channel notifications | A.13.2 | Art. 32 | Slack and Teams webhook adapters with host allowlist, retry/DLQ and tenant-scoped destinations in [`notification-providers.md`](notification-providers.md) | `SlackChannelAdapterTest`, `TeamsChannelAdapterTest` |
 | DR targets (RPO ≤ 15 min, RTO ≤ 4 h) | A.17.1 | Art. 32 | [`dr-runbook.md`](dr-runbook.md): PITR + daily dump + encrypted MinIO replication + quarterly drill + DR overlay and failover script | [`restore-drill.sh`](../scripts/restore-drill.sh), [`dr-failover.sh`](../scripts/dr-failover.sh), `.github/workflows/restore-drill.yml` |
 | ISMS documentation | A.5, A.18 | — | [`iso-27001-isms.md`](iso-27001-isms.md); control checklist in [`compliance/iso27001-controls.yaml`](compliance/iso27001-controls.yaml) ([how to update](compliance/README.md)); audit and management review records under [`audit/`](audit/README.md) | `scripts/check-docs-drift.mjs`, `scripts/check-iso-controls.mjs`, `scripts/check-audit-records.mjs` |
+| KVKK/GDPR processing audit | A.5.34, A.18.1 | Art. 5, Art. 6, Art. 30 / KVKK Art. 7 | [`compliance/kvkk-gdpr-audit.md`](compliance/kvkk-gdpr-audit.md) with the evidence column of [`data-processing-inventory.md`](data-processing-inventory.md); data subject request workflow in the audit record | `scripts/check-kvkk-audit.mjs` |
 | Data processing inventory & retention | A.8.2 | Art. 5, Art. 17 / KVKK Art. 7 | [`data-processing-inventory.md`](data-processing-inventory.md) | purge schedulers, retention tests |
 | DPA readiness | A.18.1 | Art. 28 | [`dpa-template.md`](dpa-template.md) | executed per customer |
 | Penetration test & security assessment | A.14.2 | Art. 32 | [`penetration-test-report.md`](penetration-test-report.md) | weekly ZAP, CodeQL, Trivy, CI gates |

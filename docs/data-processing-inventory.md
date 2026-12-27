@@ -11,18 +11,29 @@ storage location and retention/erasure behaviour.
 
 ## Processing inventory
 
-| Data category | Examples | Purpose | Legal basis (GDPR / KVKK) | Storage | Retention | Erasure / anonymisation |
-|---|---|---|---|---|---|---|
-| Identity data | e-mail, full name, role, password hash | Authentication, authorisation, audit | Art. 6(1)(b) / KVKK 5(2)(c) | `users`, `sso_identities` | Account lifetime | Soft delete then purge; SSO sentinel password; identity links removed on erasure |
-| Authentication telemetry | failed-login counts, lockout expiry, refresh-token hashes | Account security | Art. 6(1)(f) / KVKK 5(2)(f) | `users`, `refresh_tokens` | Token TTL (7 d) + rotation family revocation | Token rows revoked/purged; no raw tokens stored |
-| Audit trail | actor id, action, entity, timestamps | Accountability, security investigations | Art. 6(1)(c)/(f) | `organization_audit_events` | 400 days platform rows; tenant policy | Immutable; personal fields minimised and masked |
-| Workflow data | form submissions, task comments, attachments | Contract execution of customer processes | Art. 6(1)(b) | `form_submissions`, `tasks`, object storage | Per-tenant retention policy | Tenant purge cascades; soft-deleted data archived then physically deleted |
-| Notifications | recipient address/token, delivery status, rendered body | Service messaging | Art. 6(1)(b) | `notification_deliveries` | 30 d read / 180 d unread (`NOTIFICATION_READ_RETENTION_DAYS`, `NOTIFICATION_UNREAD_RETENTION_DAYS`) | Purge schedulers; suppression list append-only |
-| Execution logs | node outcomes, correlation ids | Debugging, replay | Art. 6(1)(b)/(f) | `execution_logs` | Outbox retention window (7 d default) | Purged with tenant erasure |
-| Copilot sessions | prompt/answer turns, optional redacted context | AI assistance | Art. 6(1)(b) | `copilot_sessions`, `copilot_turns` | Configured retention job (`CopilotRetentionJob`) | Redacted content removed by retention job |
-| Backups | PostgreSQL dumps/WAL, object versions | Disaster recovery | Art. 6(1)(f) / Art. 32 | MinIO `awap-postgres-backups` | 90 days | Encrypted; backups older than the erasure window are not restored into serving clusters |
+| Data category | Examples | Purpose | Legal basis (GDPR / KVKK) | Storage | Retention | Erasure / anonymisation | Evidence |
+|---|---|---|---|---|---|---|---|
+| Identity data | e-mail, full name, role, password hash | Authentication, authorisation, audit | Art. 6(1)(b) / KVKK 5(2)(c) | `users`, `sso_identities` | Account lifetime | Soft delete then purge; SSO sentinel password; identity links removed on erasure | `backend/identity/src/main/java/com/awap/identity/domain/User.java`, `backend/identity/src/main/java/com/awap/identity/domain/SsoIdentity.java` |
+| Authentication telemetry | failed-login counts, lockout expiry, refresh-token hashes | Account security | Art. 6(1)(f) / KVKK 5(2)(f) | `users`, `refresh_tokens` | Token TTL (7 d) + rotation family revocation | Token rows revoked/purged; no raw tokens stored | `backend/identity/src/main/java/com/awap/identity/domain/RefreshToken.java`, `backend/identity/src/test/java/com/awap/identity/application/RefreshTokenRotationServiceTest.java` |
+| Audit trail | actor id, action, entity, timestamps | Accountability, security investigations | Art. 6(1)(c)/(f) | `organization_audit_events` | 400 days platform rows; tenant policy | Immutable; personal fields minimised and masked | `backend/identity/src/main/java/com/awap/organization/domain/OrganizationAuditEvent.java`, `backend/identity/src/main/java/com/awap/organization/application/AuditRetentionScheduler.java`, `awap.audit.platform-retention-days` |
+| Workflow data | form submissions, task comments, attachments | Contract execution of customer processes | Art. 6(1)(b) | `form_submissions`, `tasks`, object storage | Per-tenant retention policy | Tenant purge cascades; soft-deleted data archived then physically deleted | `backend/identity/src/main/java/com/awap/form/domain/FormSubmission.java`, `backend/identity/src/main/java/com/awap/task/domain/TaskComment.java`, #654 |
+| Notifications | recipient address/token, delivery status, rendered body | Service messaging | Art. 6(1)(b) | `notification_deliveries` | 30 d read / 180 d unread (`NOTIFICATION_READ_RETENTION_DAYS`, `NOTIFICATION_UNREAD_RETENTION_DAYS`) | Purge schedulers; suppression list append-only | `backend/identity/src/main/java/com/awap/notification/application/NotificationDeliveryPurgeScheduler.java`, `awap.notification.read-retention-days`, `awap.notification.unread-retention-days` |
+| Execution logs | node outcomes, correlation ids | Debugging, replay | Art. 6(1)(b)/(f) | `execution_logs` | Outbox retention window (7 d default) | Purged with tenant erasure | `backend/identity/src/main/java/com/awap/engine/domain/ExecutionLog.java`, #653 |
+| Copilot sessions | prompt/answer turns, optional redacted context | AI assistance | Art. 6(1)(b) | `copilot_sessions`, `copilot_turns` | Configured retention job (`CopilotRetentionJob`) | Redacted content removed by retention job | `backend/identity/src/main/java/com/awap/ai/application/CopilotRetentionJob.java`, `backend/identity/src/main/java/com/awap/ai/domain/CopilotSession.java` |
+| Backups | PostgreSQL dumps/WAL, object versions | Disaster recovery | Art. 6(1)(f) / Art. 32 | MinIO `awap-postgres-backups` | 90 days | Encrypted; backups older than the erasure window are not restored into serving clusters | `infra/k8s/base/pg-backup-cronjob.yaml`, #655 |
+
+The Evidence column names the code path, configuration key or tracking issue behind each row; it is
+validated by `scripts/check-kvkk-audit.mjs`, together with the audit record in
+[compliance/kvkk-gdpr-audit.md](compliance/kvkk-gdpr-audit.md). Rows without a working
+implementation cite the open gap issue instead (execution-log purge #653, workflow retention purge
+#654, erasure window in restored backups #655).
 
 ## Right to be forgotten (KVKK Art. 7 / GDPR Art. 17)
+
+The request workflow (intake, identity verification, execution, response timeline and owners) is
+documented in the audit record at [compliance/kvkk-gdpr-audit.md](compliance/kvkk-gdpr-audit.md).
+This inventory describes the target behaviour; the current implementation gap is tracked in #651
+(verified erasure and anonymisation flow) and #652 (tenant-level hard delete).
 
 1. A verified erasure request is scoped to the tenant and the data subject.
 2. Row-level tenant policies (`tenant_id` + RLS) scope every delete; the application erasure path
@@ -30,7 +41,7 @@ storage location and retention/erasure behaviour.
 3. Soft-deleted rows are physically removed by the retention scheduler; audit rows are retained
    only where a legal obligation exists and contain minimised/masked fields.
 4. Backups are encrypted and expire on the 90-day schedule; restore drills never restore a backup
-   older than the erasure window into a serving cluster.
+   older than the erasure window into a serving cluster (enforcement tracked in #655).
 
 ## Retention and deletion operations
 
@@ -47,3 +58,17 @@ storage location and retention/erasure behaviour.
 
 Data remains in the configured region (see [capacity-planning.md](capacity-planning.md)); the DR
 replica region is recorded in the customer DPA. Standard contractual clauses apply where required.
+The configured sub-processors and the transfer mechanism per processor are listed and validated in
+the audit record ([compliance/kvkk-gdpr-audit.md](compliance/kvkk-gdpr-audit.md)).
+
+## Verification
+
+```sh
+node scripts/check-kvkk-audit.mjs
+node --test scripts/test/kvkkInventory.test.mjs
+```
+
+The gate fails when an inventory row has no legal basis or retention entry, when an evidence path or
+configuration key does not resolve, when a configured external provider is missing from the
+sub-processor list, when a gap has no tracking issue, or when the audit review left its documented
+cycle.

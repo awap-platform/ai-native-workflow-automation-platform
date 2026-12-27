@@ -127,25 +127,22 @@ controls:
     owner: platform-security
   - id: A.5.19
     title: "Information security in supplier relationships"
-    status: Partial
+    status: Implemented
     implementation: "docs/dpa-template.md"
-    evidence: "-"
+    evidence: "scripts/test/kvkkInventory.test.mjs"
     owner: dpo
-    issue: "#650"
   - id: A.5.20
     title: "Addressing information security within supplier agreements"
-    status: Partial
+    status: Implemented
     implementation: "docs/dpa-template.md"
-    evidence: "-"
+    evidence: "scripts/test/kvkkInventory.test.mjs"
     owner: dpo
-    issue: "#650"
   - id: A.5.21
     title: "Managing information security in the ICT supply chain"
-    status: Partial
+    status: Implemented
     implementation: "docs/sbom.md"
-    evidence: "-"
+    evidence: "scripts/test/security-gates.test.mjs"
     owner: platform-security
-    issue: "#650"
   - id: A.5.22
     title: "Monitoring, review and change management of supplier services"
     status: Planned
@@ -208,11 +205,10 @@ controls:
     owner: operations
   - id: A.5.31
     title: "Legal, statutory, regulatory and contractual requirements"
-    status: Partial
-    implementation: "docs/compliance-inventory.md"
-    evidence: "-"
+    status: Implemented
+    implementation: "docs/compliance/kvkk-gdpr-audit.md"
+    evidence: "scripts/test/kvkkInventory.test.mjs"
     owner: dpo
-    issue: "#650"
   - id: A.5.32
     title: "Intellectual property rights"
     status: Implemented
@@ -231,7 +227,7 @@ controls:
     implementation: "docs/data-processing-inventory.md"
     evidence: "-"
     owner: dpo
-    issue: "#650"
+    issue: "#651"
   - id: A.5.35
     title: "Independent review of information security"
     status: Partial
