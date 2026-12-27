@@ -34,7 +34,13 @@ The request workflow (intake, identity verification, execution, response timelin
 documented in the audit record at [compliance/kvkk-gdpr-audit.md](compliance/kvkk-gdpr-audit.md).
 The verified erasure flow (issue #651) is implemented in
 `backend/identity/src/main/java/com/awap/privacy/` and exposed under
-`/api/v1/admin/data-subject-requests`; the tenant-level hard delete is still tracked in #652.
+`/api/v1/admin/data-subject-requests`. The tenant-level hard delete (issue #652) is implemented in
+`backend/identity/src/main/java/com/awap/tenancy/` and exposed under
+`/api/v1/platform/tenant-deletions`: a confirmed request (one-time token, cooling-off window)
+flips the tenant to `PENDING_DELETION` so login is refused, then the resumable purge worker
+revokes the sessions, deletes every tenant table in dependency order through the guarded definer
+function, deletes every object version in the tenant buckets and keeps the anonymised tenant row
+plus one immutable evidence row.
 
 1. A verified erasure request is scoped to the tenant and the data subject.
 2. Row-level tenant policies (`tenant_id` + RLS) scope every delete; the application erasure path
@@ -54,6 +60,7 @@ The verified erasure flow (issue #651) is implemented in
 | `CopilotRetentionJob` | copilot session turns | AI retention configuration |
 | `SsoStateService.purgeExpired` | expired SSO authorization state | hourly schedule |
 | `SamlSsoService.purgeExpiredReplays` | expired SAML replay-guard rows | hourly schedule |
+| `TenantPurgeWorker` | confirmed tenant deletions: sessions, every tenant table, object versions, anonymised tenant row | `awap.privacy.tenant-deletion.cooling-off-hours` (24), `worker-interval-ms` (60000), `worker-enabled` (true) |
 
 ## Cross-border transfer
 

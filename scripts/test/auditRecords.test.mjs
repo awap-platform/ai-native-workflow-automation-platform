@@ -312,6 +312,26 @@ test("auditRecords fails when a corrective action has no owner, due date or trac
   assert.match(joined, /corrective action X9 status must be open or closed/);
 });
 
+test("auditRecords validates a complete internal audit record whose actions are all closed", () => {
+  const violations = validate(
+    { ...AUDIT_META, status: "complete" },
+    auditSections({
+      Findings: FINDINGS.replace("| medium | open |", "| medium | closed |"),
+      Nonconformities: NONCONFORMITIES.replace("| F1 | open |", "| F1 | closed |"),
+      "Corrective actions": CORRECTIVE_ACTIONS.replace("| open | #649 |", "| closed | #649 |"),
+    }),
+  );
+  assert.deepEqual(violations, []);
+});
+
+test("auditRecords validates a complete management review whose actions are all closed", () => {
+  const violations = validate(
+    { ...REVIEW_META, status: "complete" },
+    reviewSections({ Actions: REVIEW_ACTIONS.replace("| open | #649 |", "| closed | #649 |") }),
+  );
+  assert.deepEqual(violations, []);
+});
+
 test("auditRecords enforces the status consistency rules of a record", () => {
   const completeWithOpen = validate(
     { ...AUDIT_META, status: "complete" },

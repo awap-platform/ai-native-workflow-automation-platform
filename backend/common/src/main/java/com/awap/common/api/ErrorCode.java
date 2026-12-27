@@ -39,6 +39,7 @@ public enum ErrorCode {
   SSO_PROVIDER_MISCONFIGURED("AWAP-IDN-0026", "The SSO provider credential is not configured."),
   DATA_SUBJECT_REQUEST_RATE_LIMITED(
       "AWAP-IDN-0027", "Too many data subject request actions. Retry later."),
+  TENANT_DELETION_PENDING("AWAP-IDN-0028", "This tenant is pending deletion."),
   WORKFLOW_INVALID_DEFINITION("AWAP-ENG-0001", "The workflow definition is invalid."),
   WORKFLOW_NOT_PUBLISHED("AWAP-ENG-0002", "The workflow definition is not published."),
   WORKFLOW_STATE_CONFLICT("AWAP-ENG-0003", "The workflow state transition is not allowed."),

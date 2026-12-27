@@ -35,9 +35,6 @@ sub_processors:
     purpose: knowledge retrieval embeddings for explicitly allowlisted tenants only
     transfer: HTTPS to the operator-configured endpoint
 gaps:
-  - id: G2
-    statement: Tenant-level hard delete, session revocation and object storage cleanup are not implemented.
-    issue: "#652"
   - id: G3
     statement: Execution logs have no retention purge job of their own.
     issue: "#653"
@@ -144,11 +141,48 @@ operator processes on documented instructions under [dpa-template.md](../dpa-tem
   documents. One immutable `erasure_evidence` row records the opaque subject reference and
   per-table counts. Endpoints live under `/api/v1/admin/data-subject-requests` with admin role
   checks, tenant scope, CSRF and a per actor rate limit.
-- Not implemented: the tenant lifecycle state, the resumable purge worker, the object storage
-  version cleanup and the session and token revocation that a tenant deletion needs (gap G2, issue
-  #652).
+- Implemented (issue #652): the `tenants.deletion_state` lifecycle (`ACTIVE`, `PENDING_DELETION`,
+  `DELETED`), the platform-admin endpoints under `/api/v1/platform/tenant-deletions`, the
+  `TenantDeletionService` confirmation step with a one-time confirmation-token digest and the
+  cooling-off window (`awap.privacy.tenant-deletion.cooling-off-hours`, default 24 hours), the
+  resumable `TenantPurgeWorker` and the `TenantPurgeScheduler` pass over confirmed requests
+  (`awap.privacy.tenant-deletion.worker-interval-ms`, default 60 seconds). Every endpoint requires `USER_MANAGE` and the service requires `SYSTEM_ADMIN`. A tenant
+  pending deletion is refused at login (`AWAP-IDN-0028`) from the request on. The purge revokes the
+  tenant sessions, deletes every table with a tenant id in dependency order through the guarded
+  definer function `awap_purge_tenant_table` (including the append-only incident timeline), deletes
+  every object version under the tenant prefix in the promoted and quarantine buckets, and keeps
+  the minimum anonymised tenant record. One immutable `tenant_deletion_evidence` row plus the
+  per-step `tenant_purge_steps` rows record counts only, never tenant data.
 - Anonymisation rule: a retained row keeps its aggregate identifiers and timestamps and replaces
   personal fields with a sentinel value; the row is never copied into the evidence record.
+
+## Tenant deletion and retained record
+
+A tenant deletion is a two-stage platform operation:
+
+1. Request: a `SYSTEM_ADMIN` calls `POST /api/v1/platform/tenant-deletions/{tenantId}`. The tenant
+   flips to `PENDING_DELETION` (its login is refused from this moment), a request row opens with a
+   cooling-off window, and the one-time confirmation token is returned once; only its one-way
+   digest is stored.
+2. Confirm: `POST /api/v1/platform/tenant-deletions/{tenantId}/confirm` requires the matching token
+   and an elapsed cooling-off window, then runs the purge inline (the same worker that the
+   scheduler runs every minute for confirmed requests). `GET .../{tenantId}` reports the state,
+   the latest request and the evidence.
+
+The purge runs as recorded, resumable steps: revoke sessions, every tenant table in dependency
+order, the object store, the anonymised tenant record. A failing step leaves the request `FAILED`
+with the step name and the next run resumes from the next unfinished step without counting a row
+twice. The retained minimum record is the tenant row itself: id, plan, timestamps and the anonymised
+`deleted-<id>` slug and `Deleted tenant` name; the append-only `erasure_evidence` and
+`tenant_deletion_evidence` rows are retained as legal evidence. Everything that has a `tenant_id`
+column, except the tenant row and those two evidence tables and the deletion bookkeeping, is
+deleted; the `erasure_evidence` table holds counts only. A completed request answers a repeated
+confirmation with its existing evidence and touches nothing again. Backups of the deleted tenant
+expire on the 90 day schedule; restore-side enforcement remains gap G5. Proof lives in
+`TenantPurgeIT` (PostgreSQL), `TenantPurgeRepositoryTest` (repository SQL),
+`MinioTenantObjectStoreTest` and `TenantObjectCleanupIT` (object versions), and
+`TenantDeletionServiceTest`, `TenantPurgeWorkerTest`, `TenantPurgeSchedulerTest`,
+`TenantDeletionControllerTest` and `TenantDeletionLoginTest`.
 
 ## Sub-processors
 
@@ -180,7 +214,6 @@ its configuration block and endpoint, both of which the gate compares against th
 
 | Gap | Statement | Tracking issue |
 |---|---|---|
-| G2 | Tenant hard delete and object cleanup missing | #652 |
 | G3 | Execution-log retention purge missing | #653 |
 | G4 | Workflow, form and task retention purge missing | #654 |
 | G5 | Erasure window not enforced on restore | #655 |

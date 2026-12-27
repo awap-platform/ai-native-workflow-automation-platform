@@ -63,6 +63,10 @@ public class Tenant {
   @Column(name = "verified_at")
   private Instant verifiedAt;
 
+  @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+  @Column(name = "deletion_state", nullable = false, length = 20)
+  private TenantDeletionState deletionState = TenantDeletionState.ACTIVE;
+
   protected Tenant() {}
 
   /** The user that created the tenant; used as the SLA notification owner fallback. */
@@ -111,6 +115,11 @@ public class Tenant {
     tenant.active = false;
     tenant.verifiedAt = null;
     return tenant;
+  }
+
+  /** True while a tenant deletion is pending: login refuses the tenant from the request on. */
+  public boolean isPendingDeletion() {
+    return deletionState == TenantDeletionState.PENDING_DELETION;
   }
 
   public TenantSignupStatus getSignupStatus() {

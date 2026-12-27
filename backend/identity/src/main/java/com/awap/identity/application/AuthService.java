@@ -115,6 +115,14 @@ public class AuthService {
     userRepository.resetFailedLogin(user.getId());
     // Issue #424: a pending signup must not log in, even with the correct password. The check runs
     // after the password so it cannot be used to probe whether a tenant exists.
+    // Issue #652: a tenant pending deletion is refused from the request on; the check runs after
+    // the password so it cannot be used to probe whether a tenant exists.
+    if (tenant.isPendingDeletion() || tenant.isDeleted()) {
+      throw new AwapException(
+          ErrorCode.TENANT_DELETION_PENDING,
+          HttpStatus.FORBIDDEN,
+          "This tenant is pending deletion and cannot sign in.");
+    }
     if (tenant.isPendingVerification()) {
       throw new AwapException(
           ErrorCode.TENANT_NOT_VERIFIED,
