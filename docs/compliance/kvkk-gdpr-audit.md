@@ -1,0 +1,214 @@
+---
+type: kvkk-gdpr-compliance-audit
+id: KVKK-GDPR-2026
+reviewed_at: 2026-12-20
+owner: dpo
+review_cycle_days: 365
+status: open-gaps
+sub_processors:
+  - id: email
+    provider: SMTP relay configured per deployment (NOTIFICATION_SMTP_HOST)
+    purpose: transactional notification e-mail
+    transfer: SMTP with STARTTLS to the relay the operator configures
+  - id: sms
+    provider: SMS gateway configured per deployment (NOTIFICATION_SMS_ENDPOINT)
+    purpose: SMS notification delivery
+    transfer: HTTPS to the gateway the operator configures
+  - id: push
+    provider: push gateway configured per deployment (NOTIFICATION_PUSH_ENDPOINT)
+    purpose: mobile push notification delivery
+    transfer: HTTPS to the gateway the operator configures
+  - id: slack
+    provider: Slack incoming webhook
+    purpose: chat notifications to a tenant channel
+    transfer: HTTPS webhook to an allowlisted Slack host
+  - id: teams
+    provider: Microsoft Teams workflow webhook
+    purpose: chat notifications to a tenant channel
+    transfer: HTTPS webhook to an allowlisted Teams host
+  - id: openai
+    provider: OpenAI-compatible LLM endpoint (AI_OPENAI_BASE_URL)
+    purpose: AI copilot completion and extraction when the operator enables it
+    transfer: HTTPS to the operator-configured endpoint; prompts pass the guardrail redaction first
+  - id: embedding
+    provider: OpenAI-compatible embedding endpoint (KNOWLEDGE_EMBEDDING_ENDPOINT)
+    purpose: knowledge retrieval embeddings for explicitly allowlisted tenants only
+    transfer: HTTPS to the operator-configured endpoint
+gaps:
+  - id: G1
+    statement: Verified right-to-be-forgotten erasure and anonymisation is not implemented; the only deletion is the soft-delete flag of AdminConsoleService.deleteUser.
+    issue: "#651"
+  - id: G2
+    statement: Tenant-level hard delete, session revocation and object storage cleanup are not implemented.
+    issue: "#652"
+  - id: G3
+    statement: Execution logs have no retention purge job of their own.
+    issue: "#653"
+  - id: G4
+    statement: Workflow, form and task data have no automated retention purge.
+    issue: "#654"
+  - id: G5
+    statement: The erasure window is not enforced when a backup is restored into a serving cluster.
+    issue: "#655"
+  - id: G6
+    statement: Retention and erasure behaviour has no dedicated automated test coverage.
+    issue: "#658"
+---
+
+# KVKK/GDPR compliance audit record KVKK-GDPR-2026
+
+Compliance audit of the personal-data processing recorded in
+[data-processing-inventory.md](../data-processing-inventory.md) against KVKK and GDPR obligations.
+The audit is refreshed once per documented review cycle (365 days); each gap below is tracked in an
+open issue and closed in the pull request that delivers it. Roles are named, never people, and every
+example is synthetic.
+
+## Scope
+
+- The processing inventory rows in `data-processing-inventory.md`: identity data, authentication
+  telemetry, audit trail, workflow data, notifications, execution logs, copilot sessions and backups.
+- The retention schedulers, purge configuration and Flyway migrations that implement them, plus the
+  logging and audit masking rules in `CLAUDE.md` and `docs/audit-model.md`.
+- The external providers the application can be configured to call, derived from
+  `backend/identity/src/main/resources/application.yml`.
+
+Out of scope: customer-controlled configuration of the external endpoints, customer IdP agreements
+and the content the customer itself enters into form fields.
+
+## Inventory verification
+
+Each category was checked against the code path or configuration key recorded in the Evidence
+column of the inventory:
+
+- **Identity data**: `users` and `sso_identities` back the row (`User.java`, `SsoIdentity.java`); the soft-delete flag exists, the hard erase and anonymisation do not (gap G1).
+- **Authentication telemetry**: refresh tokens are stored hashed with rotation family revocation (`RefreshToken.java`) and covered by `RefreshTokenRotationServiceTest`.
+- **Audit trail**: append-only `organization_audit_events`, platform rows purged after 400 days by `AuditRetentionScheduler` with `awap.audit.platform-retention-days`; no TENANT-row purge job exists, which matches the tenant-policy claim.
+- **Workflow data**: `form_submissions` and `tasks` exist (`FormSubmission.java`, `TaskComment.java`); no automatic retention purge exists, gap G4.
+- **Notifications**: read retention 30 days and unread retention 180 days come from `awap.notification.read-retention-days` and `awap.notification.unread-retention-days`, enforced by `NotificationDeliveryPurgeScheduler`.
+- **Execution logs**: `execution_logs` exists (`ExecutionLog.java`); the claimed purge window is not implemented, gap G3.
+- **Copilot sessions**: `copilot_sessions` and `copilot_turns` exist (`CopilotSession.java`); `CopilotRetentionJob` removes turns on a configuration-driven schedule but has no dedicated test, gap G6.
+- **Backups**: encrypted nightly dump and WAL archive in `infra/k8s/base/pg-backup-cronjob.yaml` with 90 day retention; restore-side erasure window enforcement is missing, gap G5.
+
+## Legal basis
+
+| Data category | Legal basis | Assessment |
+|---|---|---|
+| Identity data | Art. 6(1)(b) / KVKK 5(2)(c) | Basis matches the contractual need to authenticate and authorise the tenant's users. |
+| Authentication telemetry | Art. 6(1)(f) / KVKK 5(2)(f) | Legitimate interest in account security; token hashes only, no raw tokens. |
+| Audit trail | Art. 6(1)(c)/(f) | Legal obligation and legitimate interest; minimised fields, raw signup address never stored. |
+| Workflow data | Art. 6(1)(b) | Processing on customer instruction under the DPA. |
+| Notifications | Art. 6(1)(b) | Delivery of requested service messages; recipient data kept to the delivery record. |
+| Execution logs | Art. 6(1)(b)/(f) | Debugging and replay under the customer instruction. |
+| Copilot sessions | Art. 6(1)(b) | Optional AI assistance; prompts are redacted before any provider call. |
+| Backups | Art. 6(1)(f) / Art. 32 | Integrity and availability; encrypted at rest, restored only through the drill. |
+
+No category is processed without a recorded basis. The customer remains the controller and the
+operator processes on documented instructions under [dpa-template.md](../dpa-template.md).
+
+## Retention verification
+
+| Control | Verified against | Result |
+|---|---|---|
+| Notification purge windows | `awap.notification.read-retention-days` (30), `awap.notification.unread-retention-days` (180), `NotificationDeliveryPurgeSchedulerTest` | Holds |
+| Platform audit retention | `awap.audit.platform-retention-days` (400), `AuditRetentionSchedulerTest`, `AuditRetentionPolicyTest` | Holds for PLATFORM rows; TENANT rows follow the tenant policy |
+| Outbox retention | `awap.outbox.retention-days` (7), `OutboxPurgeSchedulerTest` | Holds; archive before delete |
+| Copilot session retention | `CopilotRetentionJob` | Implemented, untested (G6) |
+| Execution-log retention | none | Gap G3, the 7 day claim in the inventory is aspirational |
+| Workflow, form and task retention | none | Gap G4 |
+| Backup retention | `infra/k8s/base/pg-backup-cronjob.yaml` 90 days with object lock | Holds; restore-side erasure window is G5 |
+
+## Access logs and masking
+
+- Application logs pass through `PiiMasker` and the masking console appender; `PiiMaskerTest` and
+  `PiiMaskingConsoleAppenderTest` assert that e-mail addresses, bearer tokens and password values
+  are masked before they reach the log line.
+- Analytics events pass `AnalyticsPiiRedactor` before they leave the service.
+- The audit trail is append-only: `awap_app` has no UPDATE or DELETE policy on
+  `organization_audit_events`, and the platform purge only runs through a `SECURITY DEFINER` helper
+  (`docs/audit-model.md`, proved by `AuditScopePostgresIT` and `PlatformAuditReaderTest`).
+- Row-level tenant policies scope every read and write; cross-tenant access is exercised by
+  `TenantIsolationITest`.
+- Access to the audit export is limited to the tenant admin role and a `SYSTEM_ADMIN` scoped to one
+  tenant; export size is capped at 10 000 rows.
+- Gap: log retention itself (how long container logs live) is a deployment setting and is not
+  covered by this repository; the operators record it in the customer DPA.
+
+## Deletion and anonymisation
+
+- Implemented today: `AdminConsoleService.deleteUser` marks the user row deleted, revokes nothing
+  else by itself, and emits `UserDeletedEvent`; `SsoIdentity` rows are removed by the SSO account
+  service on unlink; notification deliveries and outbox events are purged by their schedulers.
+- Not implemented: a verified data subject request record, the execution service that hard deletes
+  or anonymises the subject across `users`, `sso_identities`, task comments, notifications, copilot
+  sessions and audit fields, the immutable erasure evidence row, and cache or search index
+  invalidation (gap G1, issue #651).
+- Not implemented: the tenant lifecycle state, the resumable purge worker, the object storage
+  version cleanup and the session and token revocation that a tenant deletion needs (gap G2, issue
+  #652).
+- Anonymisation rule: a retained row keeps its aggregate identifiers and timestamps and replaces
+  personal fields with a sentinel value; the row is never copied into the evidence record.
+
+## Sub-processors
+
+Every provider the application can be configured to call is listed in the `sub_processors` block of
+this record and validated against `application.yml`:
+
+| Provider id | Provider | Purpose | Transfer mechanism |
+|---|---|---|---|
+| email | SMTP relay configured per deployment | Notification e-mail | SMTP with STARTTLS |
+| sms | SMS gateway configured per deployment | SMS notifications | HTTPS |
+| push | Push gateway configured per deployment | Mobile push notifications | HTTPS |
+| slack | Slack incoming webhook | Chat notifications | HTTPS webhook to an allowlisted host |
+| teams | Microsoft Teams workflow webhook | Chat notifications | HTTPS webhook to an allowlisted host |
+| openai | OpenAI-compatible LLM endpoint | Copilot completion and extraction (opt-in) | HTTPS, guarded prompts |
+| embedding | OpenAI-compatible embedding endpoint | Knowledge embeddings for allowlisted tenants | HTTPS |
+
+The customer DPA names the sub-processor the operator configures for each deployment; no provider
+is enabled by default.
+
+## Transfers
+
+Data stays in the configured region (see [capacity-planning.md](../capacity-planning.md)); the DR
+replica region is recorded in the customer DPA. Transfers to a sub-processor outside the region rely
+on the standard contractual clauses named in the DPA, and the mechanism per provider is the one in
+the Sub-processors table. No transfer to a provider that is not listed is possible: a provider needs
+its configuration block and endpoint, both of which the gate compares against this record.
+
+## Open gaps
+
+| Gap | Statement | Tracking issue |
+|---|---|---|
+| G1 | Verified erasure and anonymisation flow missing | #651 |
+| G2 | Tenant hard delete and object cleanup missing | #652 |
+| G3 | Execution-log retention purge missing | #653 |
+| G4 | Workflow, form and task retention purge missing | #654 |
+| G5 | Erasure window not enforced on restore | #655 |
+| G6 | No dedicated retention and erasure test coverage | #658 |
+
+The audit keeps `status: open-gaps` until every gap is closed; the status changes in the pull
+request that delivers the last one.
+
+## Data subject request workflow
+
+| Stage | Owner | Timeline | Output |
+|---|---|---|---|
+| Intake | tenant admin for tenant data, DPO for cross-tenant requests | day 0 | request accepted with tenant, subject identifier, type (erasure or access) and status; recorded as a data subject request row |
+| Verification | tenant admin, or DPO when the requester is not a tenant user | within 3 business days | `verified_by` actor and verification time recorded; an unverified request is never executed and a self-verified request is refused |
+| Execution | platform-security | within 15 days of verification | erasure or anonymisation, or an access export, executed by the erasure or export service; one immutable evidence row with counts and timestamps |
+| Response | DPO | within 30 days of receipt, extendable once by 30 days with notice | requester and controller notified with the outcome and the legal retention exceptions applied |
+
+Exceptions (legal retention, audit obligations) are recorded per stage: audit rows keep their
+identifiers and lose personal fields, billing records keep the anonymised tenant reference, and
+backups expire on the 90 day schedule without being restored into a serving cluster. As of this
+audit the workflow is a documented procedure: the request record, verification step and execution
+service are gap G1 and are delivered under issue #651.
+
+## Review
+
+- Auditor: DPO, with the Platform Security evidence review recorded in
+  [audit/records/IA-2026-Q4.md](../audit/records/IA-2026-Q4.md).
+- Reviewed: 2026-12-20 against the committed repository state.
+- Next review: within 365 days (by 2027-12-20); the gate fails when the review date leaves the
+  documented cycle.
+- Re-run the validation with `node scripts/check-kvkk-audit.mjs` and
+  `node --test scripts/test/kvkkInventory.test.mjs`.
