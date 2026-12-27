@@ -139,11 +139,16 @@ public class NotificationPreferenceService {
               UUID.randomUUID(), tenantId, null, category, channel, entry.enabled(), now));
     }
     repository.replaceForTenant(tenantId, rows, now);
-    cache.remove(tenantId);
+    evictTenant(tenantId);
     auditRepository.save(
         new OrganizationAuditEvent(
             tenantId, AUDIT_ENTITY_TYPE, tenantId, AUDIT_ACTION, null, describe(rows), actorId));
     return rows;
+  }
+
+  /** Drops the cached preferences of a tenant; returns true when an entry was cached. */
+  public boolean evictTenant(UUID tenantId) {
+    return cache.remove(tenantId) != null;
   }
 
   private static NotificationChannel parseChannel(String raw) {

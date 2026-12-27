@@ -13,7 +13,7 @@ storage location and retention/erasure behaviour.
 
 | Data category | Examples | Purpose | Legal basis (GDPR / KVKK) | Storage | Retention | Erasure / anonymisation | Evidence |
 |---|---|---|---|---|---|---|---|
-| Identity data | e-mail, full name, role, password hash | Authentication, authorisation, audit | Art. 6(1)(b) / KVKK 5(2)(c) | `users`, `sso_identities` | Account lifetime | Soft delete then purge; SSO sentinel password; identity links removed on erasure | `backend/identity/src/main/java/com/awap/identity/domain/User.java`, `backend/identity/src/main/java/com/awap/identity/domain/SsoIdentity.java` |
+| Identity data | e-mail, full name, role, password hash | Authentication, authorisation, audit | Art. 6(1)(b) / KVKK 5(2)(c) | `users`, `sso_identities` | Account lifetime | Soft delete, then the verified erasure flow hard deletes the user row and the SSO identities and writes an evidence row | `backend/identity/src/main/java/com/awap/identity/domain/User.java`, `backend/identity/src/main/java/com/awap/identity/domain/SsoIdentity.java`, `backend/identity/src/main/java/com/awap/privacy/application/ErasureService.java` |
 | Authentication telemetry | failed-login counts, lockout expiry, refresh-token hashes | Account security | Art. 6(1)(f) / KVKK 5(2)(f) | `users`, `refresh_tokens` | Token TTL (7 d) + rotation family revocation | Token rows revoked/purged; no raw tokens stored | `backend/identity/src/main/java/com/awap/identity/domain/RefreshToken.java`, `backend/identity/src/test/java/com/awap/identity/application/RefreshTokenRotationServiceTest.java` |
 | Audit trail | actor id, action, entity, timestamps | Accountability, security investigations | Art. 6(1)(c)/(f) | `organization_audit_events` | 400 days platform rows; tenant policy | Immutable; personal fields minimised and masked | `backend/identity/src/main/java/com/awap/organization/domain/OrganizationAuditEvent.java`, `backend/identity/src/main/java/com/awap/organization/application/AuditRetentionScheduler.java`, `awap.audit.platform-retention-days` |
 | Workflow data | form submissions, task comments, attachments | Contract execution of customer processes | Art. 6(1)(b) | `form_submissions`, `tasks`, object storage | Per-tenant retention policy | Tenant purge cascades; soft-deleted data archived then physically deleted | `backend/identity/src/main/java/com/awap/form/domain/FormSubmission.java`, `backend/identity/src/main/java/com/awap/task/domain/TaskComment.java`, #654 |
@@ -32,8 +32,9 @@ implementation cite the open gap issue instead (execution-log purge #653, workfl
 
 The request workflow (intake, identity verification, execution, response timeline and owners) is
 documented in the audit record at [compliance/kvkk-gdpr-audit.md](compliance/kvkk-gdpr-audit.md).
-This inventory describes the target behaviour; the current implementation gap is tracked in #651
-(verified erasure and anonymisation flow) and #652 (tenant-level hard delete).
+The verified erasure flow (issue #651) is implemented in
+`backend/identity/src/main/java/com/awap/privacy/` and exposed under
+`/api/v1/admin/data-subject-requests`; the tenant-level hard delete is still tracked in #652.
 
 1. A verified erasure request is scoped to the tenant and the data subject.
 2. Row-level tenant policies (`tenant_id` + RLS) scope every delete; the application erasure path

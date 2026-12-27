@@ -86,3 +86,14 @@ inventory or the code it describes; run the gate and its suite before pushing:
 node scripts/check-kvkk-audit.mjs
 node --test scripts/test/kvkkInventory.test.mjs
 ```
+
+## Data subject requests
+
+`GET/POST /api/v1/admin/data-subject-requests` (and `/{requestId}/verify`, `/{requestId}/execute`)
+implement the workflow documented in `kvkk-gdpr-audit.md` (issue 651). The request lifecycle is
+`REQUESTED -> VERIFIED -> IN_PROGRESS -> COMPLETED`, with `PARTIAL_FAILURE` when a table step fails
+and the run is resumed on the next execution. Every step is recorded once in
+`data_subject_request_steps`, and a completed request answers a repeated execution with its existing
+`erasure_evidence` row. Access rules: `USER_MANAGE` plus `TENANT_ADMIN` or `SYSTEM_ADMIN`; a foreign
+tenant requires `SYSTEM_ADMIN`; the subject can never verify its own request; mutations are rate
+limited per actor (`awap.privacy.rate-limit.*`) and require the CSRF cookie token.
