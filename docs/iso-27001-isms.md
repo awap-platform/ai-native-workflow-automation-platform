@@ -20,24 +20,27 @@ artefact and its automated verification where one exists; gaps are tracked in th
 3. Maintain availability to the stated SLO (99.9% monthly) with tested backup/DR.
 4. Detect, respond to and learn from security incidents within the SLA response tiers.
 
-## Annex A control mapping (summary)
+## Annex A control checklist
 
-| Control family | Implementation reference | Verification |
-|---|---|---|
-| A.5 Policies | This document, `CLAUDE.md`, `docs/repository-governance.md` | `scripts/check-docs-drift.mjs` |
-| A.6 Organisation | Role model and ownership: `docs/role-model.md` | `AdminConsoleControllerWebMvcTest` |
-| A.8 Asset management | Data inventory: `docs/data-processing-inventory.md`, SBOM: `docs/sbom.md` | `scripts/check-compliance.sh`, `scripts/sbom/sbom.mjs` |
-| A.9 Access control | JWT lifecycle, RBAC, tenant RLS, SSO: `docs/sso.md`, `docs/session-lifecycle.md` | `ModularArchitectureTest`, `TenantIsolationIT`, `Sso*Test` |
-| A.10 Cryptography | Argon2id password hashing, HMAC webhooks, TLS, backup encryption | `MigratingPasswordEncoderTest`, `EmailChannelAdapterTest` |
-| A.12 Operations security | `docs/operations-runbook.md`, `docs/incident-response-runbook.md` | CI gates, runbook reviews |
-| A.12.3 Backup | `infra/k8s/base/pg-backup-cronjob.yaml`, `scripts/restore-drill.sh`, `docs/dr-runbook.md` | `.github/workflows/restore-drill.yml` |
-| A.13 Communications | Notification channels and retries: `docs/notification-providers.md` | `Notification*Test`, `SlackChannelAdapterTest`, `TeamsChannelAdapterTest` |
-| A.13.1 Network security | CSP, CORS allowlist, SSRF guard, network policies | `zap-scan.yml`, `check-secrets.sh`, `docs/csp.md` |
-| A.14 System development | SDLC gates, code review, secret scanning, dependency scan | `.github/workflows/ci.yml`, `codeql.yml`, `scan-staged-secrets.test.mjs` |
-| A.14.2 Security testing | Penetration test record: `docs/penetration-test-report.md`, nightly ZAP scan | `.github/workflows/zap-scan.yml` |
-| A.16 Incident management | `docs/incident-response-runbook.md` (Sev1/Sev2/Sev3, on-call, SLA notification) | Tabletop exercise record |
-| A.17 Business continuity | `docs/dr-runbook.md`, RPO ≤ 15 min / RTO ≤ 4 h targets | `scripts/restore-drill.sh`, `.github/workflows/restore-drill.yml` |
-| A.18 Compliance | `docs/compliance-inventory.md`, `docs/data-processing-inventory.md`, `docs/dpa-template.md` | `scripts/check-compliance.sh` |
+The machine-readable checklist in [compliance/iso27001-controls.yaml](compliance/iso27001-controls.yaml)
+is the single source of truth for the status of each Annex A control. Every entry carries a status,
+an implementation reference, an evidence path and an owner; an Implemented control points at an
+existing test or script, a Partial control links an open tracking issue. The family summary below is
+generated from that file: update the YAML and run `node scripts/check-iso-controls.mjs --render`
+(see [compliance/README.md](compliance/README.md)). `scripts/check-iso-controls.mjs` fails the Docs
+Drift job when an entry is invalid or when this summary drifts from the source file.
+
+<!-- iso27001-controls:start -->
+_Generated from `docs/compliance/iso27001-controls.yaml` by `scripts/check-iso-controls.mjs --render`. Do not edit this table by hand._
+
+| Control family | Controls | Implemented | Partial | Planned | Inherited | Open gaps |
+|---|---|---|---|---|---|---|
+| A.5 Organisational controls | 37 | 15 | 12 | 10 | 0 | #650, #656, #663, #665 |
+| A.6 People controls | 8 | 0 | 1 | 7 | 0 | #663 |
+| A.7 Physical controls | 14 | 0 | 1 | 3 | 10 | #652 |
+| A.8 Technological controls | 34 | 26 | 2 | 6 | 0 | #651 |
+| **Total** | **93** | **41** | **16** | **26** | **10** | #650, #651, #652, #656, #663, #665 |
+<!-- iso27001-controls:end -->
 
 ## Internal audit and management review
 
