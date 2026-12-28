@@ -18,9 +18,12 @@ permissions:
 
 # One CI run per ref: a new push cancels the superseded run so parallel runs do
 # not compete for the same NVD API key quota during the OWASP cold download.
+# A scheduled run must not cancel the merge-gate run of a push to main: it
+# queues behind the in-progress run on the same ref instead (cancel-in-progress
+# is conditional on the event), which still serialises the NVD quota.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
 jobs:
   pact-consumer:

@@ -170,3 +170,11 @@ test("the budget measures execution time from startedAt, not runner queue time",
   assert.equal(summary.pull_request.p50Minutes, 19);
   assert.deepEqual(violations(summary), []);
 });
+
+test("a scheduled ci.yml run queues behind the push run instead of cancelling it", () => {
+  // 10bc34af: the 09:23 scheduled run cancelled the in-flight push run of the merge commit, so
+  // main's merge gate ended as a cancelled run while the same jobs were green afterwards.
+  const workflow = readFileSync(".github/workflows/ci.yml", "utf8");
+  assert.match(workflow, /concurrency:\n {2}group: ci-\$\{\{ github\.ref \}\}\n/);
+  assert.match(workflow, /cancel-in-progress: \$\{\{ github\.event_name != 'schedule' \}\}/);
+});
