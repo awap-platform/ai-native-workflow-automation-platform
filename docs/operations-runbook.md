@@ -188,7 +188,7 @@ scripts/restore-drill.sh --backup-file backups/awap-20260101T010000Z.dump.gz \
 ```
 
 Record the printed RTO (seconds) after each drill and keep the value in the changelog or an
-incident ticket. The target is RPO ≤ 24h / RTO ≤ 4h.
+incident ticket. The target is RPO ≤ 15 minutes (900 seconds) / RTO ≤ 4 hours (14400 seconds), matching `docs/dr-runbook.md`.
 
 ## O5 — Secrets management
 
@@ -1428,7 +1428,7 @@ The canary itself is driven by the release workflow; this runbook is the
 on-call contract. The full procedure, including the drill, lives in
 [`release-runbook.md`](release-runbook.md#rollback-runbook-rto--30-minutes).
 
-> Status: no live canary or rollback drill has been executed for this change.
+> Status: the local canary and rollback drill executed on 2026-11-24 in the controlled local HTTP harness (`local-http-canary-harness`, not production). Evidence: [`docs/release/evidence/canary-drill.json`](../docs/release/evidence/canary-drill.json) and [`2026-11-24-canary-drill.md`](../docs/release/evidence/2026-11-24-canary-drill.md). A live production canary remains deferred with the risk acceptance recorded in the evidence.
 
 ## O36 — JWT denials and revocation
 

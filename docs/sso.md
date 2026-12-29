@@ -42,9 +42,12 @@ returned by `ssoStartUrl`, so no token ever touches client code.
 - A double click issues exactly one navigation: the clicked button is disabled and a ref guards
   the handler.
 - An empty provider list, an unknown tenant (`404`), a non-array payload and malformed JSON all
-  render the same neutral message, so the page never reveals whether a tenant exists. A `500` or
-  a network failure renders an announced retryable status with a Retry button and never partial
-  buttons.
+  render the same neutral message, so the page never reveals whether a tenant exists. The message
+  is `auth.ssoEmpty` in `frontend/messages/en.json` and `tr.json`: it states that no single
+  sign-on provider is configured for the workspace yet and points to the email/password flow or
+  an administrator, instead of claiming SSO is unavailable. Tenant administrators enable a
+  provider at `/admin/sso`. A `500` or a network failure renders an announced retryable status
+  with a Retry button and never partial buttons.
 - Provider names are rendered as React text children only, so an angle-bracket display name
   cannot inject markup.
 - The backend start endpoint does not accept a `returnTo` parameter; the post-login landing

@@ -269,12 +269,17 @@ release and after any change to the rollout mechanism.
 6. File the drill record in the release ticket, including any step that needed
    clarification.
 
-> Status: the rollback drill was executed on 2026-11-24. Detection took 43 ms,
-> restore completed at 62 ms from the injected fault, and the previous stable
-> deployment served every post-rollback request. The drill also verified the
-> alert route, the fallback channel, zero cross-tenant responses and an
-> immediate feature-flag kill. Reproduce with
-> `node scripts/canary/drill.mjs`; the gate is
+> Status: the rollback drill was executed on 2026-11-24 in the controlled local
+> HTTP canary harness (`environment: local-http-canary-harness`,
+> `liveProduction: false`), not with production traffic. Detection took 37 ms,
+> restore completed at 54 ms from the injected fault (RTO 0.054 s), and the
+> previous stable deployment served every post-rollback request. The drill also
+> verified the alert route, the fallback channel, zero cross-tenant responses and
+> an immediate feature-flag kill. Machine-readable evidence:
+> [`release/evidence/canary-drill.json`](release/evidence/canary-drill.json) and
+> [`2026-11-24-canary-drill.md`](release/evidence/2026-11-24-canary-drill.md).
+> A live production canary is deferred with the risk acceptance recorded in the
+> evidence. Reproduce with `node scripts/canary/drill.mjs`; the gate is
 > `node scripts/check-canary-evidence.mjs`.
 
 ## Image digest pinning (issue #406)

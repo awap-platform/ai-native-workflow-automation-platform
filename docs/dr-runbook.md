@@ -4,7 +4,7 @@
 
 | Metric | Target | Verification |
 |---|---|---|
-| RPO (PostgreSQL) | ≤ 15 minutes | Continuous WAL archiving to object storage; `scripts/restore-drill.sh` reports the restore point |
+| RPO (PostgreSQL) | ≤ 15 minutes | Continuous WAL archiving to object storage; measured by `scripts/pitr-drill.sh` and checked by `scripts/dr-verify.sh`; `scripts/restore-drill.sh` reports the restore point |
 | RTO | ≤ 4 hours | Restore drill measures wall-clock restore time |
 | Drill cadence | Every 3 months (plus automated weekly job) | `.github/workflows/restore-drill.yml`, drill evidence recorded in `docs/release/evidence/` |
 
@@ -18,16 +18,18 @@
   that stages completed segments, while the `wal-shipper` sidecar copies them to the versioned,
   SSE-S3 encrypted MinIO prefix `awap-postgres-backups/wal/` (never pod-local storage alone).
   Staging/prod use the managed PostgreSQL continuous backup / point-in-time recovery feature with
-  the recorded settings below. The 300 second archive timeout bounds the worst-case WAL switch
-  interval and RPO below the 15 minute target.
+  the provider settings below. Those managed provider settings live outside this repository; they
+  are operational requirements verified by `scripts/dr-verify.sh` and the PITR drill evidence, not
+  repository-enforced configuration. The 300 second archive timeout bounds the worst-case WAL
+  switch interval and RPO below the 15 minute target.
 
 ## PITR configuration matrix
 
-| Environment | Mechanism | Settings recorded in repository | RPO bound |
+| Environment | Mechanism | Implementation state / settings | RPO bound |
 |---|---|---|---|
 | dev | in-cluster StatefulSet WAL archive to MinIO | `infra/k8s/platform/dev/postgres.yaml`: `archive_mode=on`, `wal_level=logical`, `archive_timeout=300`, `archive_command` to `/wal-archive`, `wal-shipper` to `awap-postgres-backups/wal/` with versioning and SSE-S3 | 300 s archive timeout, ≤ 15 min target |
-| staging | managed PostgreSQL continuous backup/PITR | provider backup config recorded here: `archive_mode=on`, `archive_timeout=300`, continuous backup/PITR enabled, WAL retention ≥ 7 days, SSE encrypted storage | ≤ 15 min |
-| prod | managed PostgreSQL continuous backup/PITR | provider backup config recorded here: `archive_mode=on`, `archive_timeout=300`, continuous backup/PITR enabled, WAL retention ≥ 14 days, cross-region encrypted storage | ≤ 15 min |
+| staging | managed PostgreSQL continuous backup/PITR | managed provider requirement (configured outside the repository, verified by `scripts/dr-verify.sh`): `archive_mode=on`, `archive_timeout=300`, continuous backup/PITR enabled, WAL retention ≥ 7 days, SSE encrypted storage | ≤ 15 min |
+| prod | managed PostgreSQL continuous backup/PITR | managed provider requirement (configured outside the repository, verified by `scripts/dr-verify.sh`): `archive_mode=on`, `archive_timeout=300`, continuous backup/PITR enabled, WAL retention ≥ 14 days, cross-region encrypted storage | ≤ 15 min |
 
 Verification: `scripts/dr-verify.sh` asserts `archive_mode=on`, `archive_timeout` ≤ 900 and WAL
 archive lag within `WAL_ARCHIVE_LAG_MAX_SECONDS` (default 900). The upload/read-back path is
