@@ -66,6 +66,31 @@ jobs:
           retention-days: 365
           if-no-files-found: warn
 
+      - name: Scan backup metadata against the erasure window
+        if: always()
+        env:
+          ERASURE_WINDOW_JSON: ${{ secrets.DRILL_ERASURE_WINDOW_JSON }}
+        run: |
+          if [ -z "$ERASURE_WINDOW_JSON" ]; then
+            echo "::warning title=Erasure window audit::DRILL_ERASURE_WINDOW_JSON is not configured; skipping the backup age scan."
+            exit 0
+          fi
+          printf '%s' "$ERASURE_WINDOW_JSON" > "$RUNNER_TEMP/erasure-window.json"
+          node scripts/restore-window-audit.mjs \
+            --backup-dir backups \
+            --erasure-window-file "$RUNNER_TEMP/erasure-window.json" \
+            --require-metadata \
+            --metrics-out restore-window-metrics.prom
+
+      - name: Upload erasure window audit metrics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: restore-window-audit-${{ github.run_id }}
+          path: restore-window-metrics.prom
+          retention-days: 365
+          if-no-files-found: ignore
+
   quarterly-reminder:
     name: Quarterly Cadence Reminder
     runs-on: ubuntu-latest

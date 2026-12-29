@@ -20,12 +20,12 @@ storage location and retention/erasure behaviour.
 | Notifications | recipient address/token, delivery status, rendered body | Service messaging | Art. 6(1)(b) | `notification_deliveries` | 30 d read / 180 d unread (`NOTIFICATION_READ_RETENTION_DAYS`, `NOTIFICATION_UNREAD_RETENTION_DAYS`) | Purge schedulers; suppression list append-only | `backend/identity/src/main/java/com/awap/notification/application/NotificationDeliveryPurgeScheduler.java`, `awap.notification.read-retention-days`, `awap.notification.unread-retention-days` |
 | Execution logs | node outcomes, correlation ids | Debugging, replay | Art. 6(1)(b)/(f) | `execution_logs` | 7 days (`EXECUTION_LOG_RETENTION_DAYS`), archived to tenant-scoped JSONL before deletion | Purged in bounded batches per active tenant; legal-hold rows skipped; tenant deletion cascades | `backend/identity/src/main/java/com/awap/engine/application/ExecutionLogRetentionScheduler.java`, `awap.execution-log.retention.days`, `backend/identity/src/test/java/com/awap/engine/infrastructure/ExecutionLogRetentionIT.java` |
 | Copilot sessions | prompt/answer turns, optional redacted context | AI assistance | Art. 6(1)(b) | `copilot_sessions`, `copilot_turns` | Configured retention job (`CopilotRetentionJob`) | Redacted content removed by retention job | `backend/identity/src/main/java/com/awap/ai/application/CopilotRetentionJob.java`, `backend/identity/src/main/java/com/awap/ai/domain/CopilotSession.java` |
-| Backups | PostgreSQL dumps/WAL, object versions | Disaster recovery | Art. 6(1)(f) / Art. 32 | MinIO `awap-postgres-backups` | 90 days | Encrypted; backups older than the erasure window are not restored into serving clusters | `infra/k8s/base/pg-backup-cronjob.yaml`, #655 |
+| Backups | PostgreSQL dumps/WAL, object versions | Disaster recovery | Art. 6(1)(f) / Art. 32 | MinIO `awap-postgres-backups` | 90 days | Encrypted; restore and PITR targets before the latest completed erasure are refused by `restore-window-check.mjs` and `RestoreWindowCheck`, unless an audited override with a mandatory re-erasure follow-up is recorded | `infra/k8s/base/pg-backup-cronjob.yaml`, `scripts/restore-window-check.mjs`, `backend/identity/src/main/java/com/awap/dr/application/RestoreWindowCheck.java` |
 
 The Evidence column names the code path, configuration key or tracking issue behind each row; it is
 validated by `scripts/check-kvkk-audit.mjs`, together with the audit record in
 [compliance/kvkk-gdpr-audit.md](compliance/kvkk-gdpr-audit.md). Rows without a working
-implementation cite the open gap issue instead (erasure window in restored backups #655).
+implementation cite the open gap issue instead.
 
 ## Right to be forgotten (KVKK Art. 7 / GDPR Art. 17)
 
@@ -46,8 +46,9 @@ plus one immutable evidence row.
    removes or anonymises the subject's rows and dependent records.
 3. Soft-deleted rows are physically removed by the retention scheduler; audit rows are retained
    only where a legal obligation exists and contain minimised/masked fields.
-4. Backups are encrypted and expire on the 90-day schedule; restore drills never restore a backup
-   older than the erasure window into a serving cluster (enforcement tracked in #655).
+4. Backups are encrypted and expire on the 90-day schedule; restore and PITR targets before the
+   latest completed erasure are refused by `scripts/restore-window-check.mjs` and the backend
+   `RestoreWindowCheck`, unless an audited override records a mandatory re-erasure follow-up.
 
 ## Retention and deletion operations
 

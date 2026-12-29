@@ -102,6 +102,41 @@ script test harness is `scripts/test/restoreDrillScript.test.mjs` (argument pars
 code 2, backup resolution, custom-format validation, restore failure, readiness/start failures,
 validation success/failure, host mapping, cleanup on success/INT/TERM and password secrecy).
 
+## Erasure window enforcement on restore (issue 655)
+
+A restore or PITR target before a tenant's latest completed erasure would resurrect deleted data.
+The erasure watermark is the maximum of `erasure_evidence.erased_at` and
+`tenant_deletion_evidence.deleted_at` for the tenant (both append-only).
+
+- Query the watermark for the restore tooling:
+  `curl -fsS -H "Authorization: Bearer $TOKEN" "https://awap.example.com/api/v1/platform/erasure-window/$TENANT_ID" > erasure-window.json`
+  (requires `SYSTEM_ADMIN`; response `{tenantId, minimumRestorePoint}`).
+- `scripts/restore-drill.sh` calls `scripts/restore-window-check.mjs` before decryption and restore.
+  The restore timestamp comes from `RESTORE_TIMESTAMP` (strict UTC `Z` instant), a
+  `<backup>.metadata.json` sidecar (`restorePoint` or `createdAt`), or the backup file timestamp.
+  With `ERASURE_WINDOW_FILE` set, a target before `minimumRestorePoint` fails the drill with
+  `restore-drill: ALERT restore window check failed` before anything is restored.
+- Fail-closed metadata: set `ERASURE_WINDOW_REQUIRED=1` for production restores. When the tenant has
+  prior erasure requests and no completed erasure evidence is recorded, the check refuses the
+  restore (`ERASURE_METADATA_MISSING`) instead of assuming there was no erasure.
+- Audited override (disaster recovery only): set `RESTORE_WINDOW_ALLOW_OVERRIDE=1`,
+  `RESTORE_WINDOW_OVERRIDE_ACTOR`, `RESTORE_WINDOW_OVERRIDE_REASON` and
+  `RESTORE_WINDOW_OVERRIDE_AUDIT_FILE`. The decision is allowed only after the audit JSONL record is
+  appended, and it carries a `PENDING` re-erasure follow-up id. The backend equivalent
+  (`ErasureWindowService.check` with `RestoreOverrideRepository`) writes the append-only
+  `restore_override_audit` row and the `re_erasure_followups` row; an override without the follow-up
+  or whose audit write fails is refused. The mandatory re-erasure must be executed for the tenant
+  and the follow-up marked `COMPLETED` (`RestoreOverrideRepository.markFollowUpCompleted`) before the
+  incident is closed.
+- Verification job: `scripts/restore-window-audit.mjs --backup-dir backups --erasure-window-file
+  erasure-window.json --require-metadata --metrics-out restore-window-metrics.prom` scans backup
+  metadata age against the erasure window, reports every violation and emits
+  `awap_restore_window_violations_total` and `awap_restore_window_backups_scanned_total`. The
+  `Restore Drill` workflow runs it after the drill when the optional
+  `DRILL_ERASURE_WINDOW_JSON` secret is configured and uploads the gauges.
+- Tests: `RestoreWindowCheckTest`, `ErasureWindowIT`, `ErasureWindowControllerTest`,
+  `scripts/test/restore-drill.test.mjs` and `scripts/test/restoreDrillScript.test.mjs`.
+
 ## Scheduled mandatory restore drill and quarterly cadence (issue 639)
 
 `.github/workflows/restore-drill.yml` is a mandatory gate: no step uses `continue-on-error`, so a

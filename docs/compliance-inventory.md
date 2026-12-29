@@ -23,7 +23,7 @@ implements in code and configuration, with a focus on retention and right-to-era
 | Outbox archive | JSONL on disk | Follows tenant erasure SLA | Deleted with tenant data on right-to-erasure request. |
 | Workflow data (instances, submissions, tasks, comments, attachments) | `workflow_instances`, `form_submissions`, `tasks`, `task_comments`, `task_attachments` | 365 days default per class, tenant override 1 to 3650 days | Archived to tenant-scoped JSONL then deleted in bounded batches by [`WorkflowDataRetentionScheduler.java`](../backend/identity/src/main/java/com/awap/retention/application/WorkflowDataRetentionScheduler.java); active workflows, open tasks, held rows and deleting tenants are skipped. |
 | Execution logs | `execution_logs` | 7 days (`EXECUTION_LOG_RETENTION_DAYS`, configurable 1 day to 10 years) | Archived to tenant-scoped JSONL then deleted in bounded batches by [`ExecutionLogRetentionScheduler.java`](../backend/identity/src/main/java/com/awap/engine/application/ExecutionLogRetentionScheduler.java); legal-hold rows stay and tenants pending deletion are left to the tenant purge worker. |
-| PostgreSQL backups | MinIO `awap-postgres-backups` | 90 days (GOVERNANCE object lock default retention) | Versioned with object lock; deleted after retention; restore drill validates recoverability. |
+| PostgreSQL backups | MinIO `awap-postgres-backups` | 90 days (GOVERNANCE object lock default retention) | Versioned with object lock; deleted after retention; restore drill validates recoverability and refuses any restore or PITR target before the latest completed erasure unless an audited override with a re-erasure follow-up is recorded. |
 | Object storage (documents/files) | MinIO buckets with versioning | Per-tenant policy | Soft delete + version archive; hard delete on erasure. |
 
 ## Execution-log retention (policy → code mapping)
@@ -67,6 +67,29 @@ Implemented by `WorkflowDataRetentionScheduler` (issue #654):
 5. Proof: `WorkflowDataRetentionSchedulerTest`, `RetentionPolicyTest`,
    `RetentionDryRunControllerTest`, `JsonlRetentionArchiverTest` and the PostgreSQL suite
    `WorkflowDataRetentionIT`.
+
+## Erasure window on restore (policy → code mapping)
+
+Implemented by issue #655:
+
+1. The minimum allowed restore point is the latest completed erasure per tenant, read from the
+   append-only `erasure_evidence` and `tenant_deletion_evidence` tables
+   (`ErasureWindowRepository`). `GET /api/v1/platform/erasure-window/{tenantId}` exposes it to a
+   `SYSTEM_ADMIN`.
+2. `scripts/restore-window-check.mjs` (called by `scripts/restore-drill.sh` before decryption or
+   restore) resolves the restore point from an explicit UTC timestamp, a `<backup>.metadata.json`
+   sidecar or the backup file timestamp, and refuses a restore before the latest erasure with a
+   clear alert. Missing metadata fails closed when erasure metadata is required.
+3. The audited override path writes an append-only `restore_override_audit` row and a `PENDING`
+   `re_erasure_followups` row (`RestoreOverrideRepository`); a decision whose override lacks the
+   follow-up or whose audit write fails is refused. The restore CLI appends the same audit fields
+   to `RESTORE_WINDOW_OVERRIDE_AUDIT_FILE`.
+4. `scripts/restore-window-audit.mjs` scans backup metadata age against the erasure window,
+   reports violations and emits the `awap_restore_window_violations_total` and
+   `awap_restore_window_backups_scanned_total` gauges; the restore drill workflow runs it when
+   `DRILL_ERASURE_WINDOW_JSON` is configured.
+5. Proof: `RestoreWindowCheckTest`, `ErasureWindowIT`, `ErasureWindowControllerTest`,
+   `scripts/test/restore-drill.test.mjs` and `scripts/test/restoreDrillScript.test.mjs`.
 
 ## Verification
 

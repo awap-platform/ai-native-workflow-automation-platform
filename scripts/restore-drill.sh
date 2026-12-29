@@ -119,6 +119,46 @@ if [ ! -s "$BACKUP_FILE" ]; then
   exit 1
 fi
 
+# Erasure window gate (issue 655): refuse a restore target before the latest completed erasure
+# unless an audited override is configured. Restore tooling reads the sidecar metadata, the file
+# timestamp or an explicit UTC restore timestamp, and fails closed when metadata is required.
+if [ "${RESTORE_WINDOW_CHECK:-1}" != "0" ]; then
+  set -- "$SCRIPT_DIR/restore-window-check.mjs" --backup-file "$BACKUP_FILE"
+  if [ -n "${RESTORE_TIMESTAMP:-}" ]; then
+    set -- "$@" --restore-timestamp "$RESTORE_TIMESTAMP"
+  fi
+  if [ -n "${RESTORE_METADATA_FILE:-}" ]; then
+    set -- "$@" --metadata-file "$RESTORE_METADATA_FILE"
+  fi
+  if [ -n "${ERASURE_WINDOW_FILE:-}" ]; then
+    set -- "$@" --erasure-window-file "$ERASURE_WINDOW_FILE"
+  fi
+  if [ -n "${TENANT_ID:-}" ]; then
+    set -- "$@" --tenant "$TENANT_ID"
+  fi
+  if [ "${ERASURE_WINDOW_REQUIRED:-0}" = "1" ]; then
+    set -- "$@" --require-metadata
+  fi
+  if [ "${RESTORE_WINDOW_ALLOW_OVERRIDE:-0}" = "1" ]; then
+    set -- "$@" --allow-override
+    if [ -n "${RESTORE_WINDOW_OVERRIDE_ACTOR:-}" ]; then
+      set -- "$@" --override-actor "$RESTORE_WINDOW_OVERRIDE_ACTOR"
+    fi
+    if [ -n "${RESTORE_WINDOW_OVERRIDE_REASON:-}" ]; then
+      set -- "$@" --override-reason "$RESTORE_WINDOW_OVERRIDE_REASON"
+    fi
+    if [ -n "${RESTORE_WINDOW_OVERRIDE_AUDIT_FILE:-}" ]; then
+      set -- "$@" --override-audit-file "$RESTORE_WINDOW_OVERRIDE_AUDIT_FILE"
+    fi
+  fi
+  if ! WINDOW_DECISION=$(node "$@" 2>&1); then
+    printf '%s\n' "$WINDOW_DECISION" >&2
+    echo "restore-drill: ALERT restore window check failed (restore point crosses a recorded erasure or erasure metadata is missing)" >&2
+    exit 1
+  fi
+  echo "restore-drill: restore window check passed: $WINDOW_DECISION"
+fi
+
 read_key() {
   # Prints the passphrase for NAME (FILE variant wins). Never logs the value.
   file_var="${1}_FILE"
