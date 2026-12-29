@@ -521,3 +521,76 @@ tests:
       - eval_time: 3m
         alertname: AwapReplicationRunSlow
         exp_alerts: []
+
+  # ------------------------------------------------------- SLO burn rates (issue #659)
+  # 10% backend HTTP errors over both the 5m and 1h windows -> burn rate 100 > 14.4 -> fast alert.
+  - interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_count{job="awap-backend",status="200"}'
+        values: '0+90x30'
+      - series: 'http_server_requests_seconds_count{job="awap-backend",status="500"}'
+        values: '0+10x30'
+    promql_expr_test:
+      - expr: awap:slo:backend_http_availability:ratio
+        eval_time: 10m
+        exp_samples:
+          - labels: 'awap:slo:backend_http_availability:ratio{}'
+            value: 0.9
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AwapSloAvailabilityBurnRateFast
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: "Fast error-budget burn on backend HTTP availability"
+              description: "The 5m and 1h error ratios exceed 14.4x the 99.9% availability error budget; pause deploys and follow runbook O42."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o42--slo-catalogue-and-error-budget-policy"
+
+  # 1% steady backend HTTP errors for more than 6h -> burn rate 10 > 6 on 30m and 6h -> slow alert.
+  - interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_count{job="awap-backend",status="200"}'
+        values: '0+99x400'
+      - series: 'http_server_requests_seconds_count{job="awap-backend",status="500"}'
+        values: '0+1x400'
+    alert_rule_test:
+      - eval_time: 390m
+        alertname: AwapSloAvailabilityBurnRateSlow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "Slow error-budget burn on backend HTTP availability"
+              description: "The 30m and 6h error ratios exceed 6x the 99.9% availability error budget; review recent changes and the SLO dashboard."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o42--slo-catalogue-and-error-budget-policy"
+
+  # Baseline error ratio of 0.1% burns at 1x the budget -> both burn alerts stay silent.
+  - interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_count{job="awap-backend",status="200"}'
+        values: '0+999x400'
+      - series: 'http_server_requests_seconds_count{job="awap-backend",status="500"}'
+        values: '0+1x400'
+    alert_rule_test:
+      - eval_time: 390m
+        alertname: AwapSloAvailabilityBurnRateFast
+        exp_alerts: []
+      - eval_time: 390m
+        alertname: AwapSloAvailabilityBurnRateSlow
+        exp_alerts: []
+
+  # A five-minute 10% spike raises the 5m burn above 14.4 but the 1h ratio stays at 8.3x -> no fast alert.
+  - interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_count{job="awap-backend",status="200"}'
+        values: '0+6000x70'
+      - series: 'http_server_requests_seconds_count{job="awap-backend",status="500"}'
+        values: '0x61 600 1200 1800 2400 3000 3000 3000 3000 3000'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: AwapSloAvailabilityBurnRateFast
+        exp_alerts: []
+      - eval_time: 65m
+        alertname: AwapSloAvailabilityBurnRateSlow
+        exp_alerts: []

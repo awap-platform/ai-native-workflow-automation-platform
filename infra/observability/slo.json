@@ -1,0 +1,406 @@
+{
+  "schema": 1,
+  "reviewed_at": "2026-12-29",
+  "owner": "platform-sre",
+  "review_cadence": "monthly",
+  "error_budget_policy": {
+    "freeze_on_exhausted": true,
+    "rollback_on_fast_burn": true,
+    "description": "When the remaining error budget reaches zero or a burn-rate alert fires, freeze non-emergency releases and roll back the canary until the budget and burn rate recover."
+  },
+  "services": [
+    {
+      "id": "backend_http_availability",
+      "service": "backend HTTP API",
+      "title": "Backend HTTP availability",
+      "owner": "platform-sre",
+      "description": "Backend HTTP availability",
+      "rationale": "99.9% monthly availability target already documented in the SLA and measured baseline; immediate alerting protects user-facing requests.",
+      "objective": {
+        "target": 99.9,
+        "unit": "percent",
+        "comparator": ">="
+      },
+      "window": "30d",
+      "sli": {
+        "type": "ratio",
+        "metric": "http_server_requests_seconds_count",
+        "good_query": "sum(rate(http_server_requests_seconds_count{job=\"awap-backend\",status!~\"5..\"}[5m]))",
+        "total_query": "sum(rate(http_server_requests_seconds_count{job=\"awap-backend\"}[5m]))"
+      },
+      "recording_rules": [
+        "awap:slo:backend_http_availability:ratio",
+        "awap:slo:backend_http_error_budget_remaining:ratio",
+        "awap:slo:backend_http_burn_rate:5m",
+        "awap:slo:backend_http_burn_rate:1h",
+        "awap:slo:backend_http_burn_rate:30m",
+        "awap:slo:backend_http_burn_rate:6h"
+      ],
+      "alerts": [
+        "AwapHighErrorRate",
+        "AwapInstanceDown",
+        "AwapJwtDeniedSpike",
+        "AwapJwtDenylistUnavailable",
+        "AwapMetricsTargetMissing",
+        "AwapReleaseCanaryFailureRate",
+        "AwapSloAvailabilityBurnRateFast",
+        "AwapSloAvailabilityBurnRateSlow"
+      ],
+      "runbook_url": "docs/operations-runbook.md#o3--slo-alerts"
+    },
+    {
+      "id": "backend_http_latency",
+      "service": "backend HTTP API",
+      "title": "Backend HTTP latency",
+      "owner": "platform-sre",
+      "description": "Backend HTTP latency",
+      "rationale": "95% of backend HTTP requests complete within the 2s p95 budget; the existing latency alert remains the threshold signal.",
+      "objective": {
+        "target": 99.0,
+        "unit": "percent",
+        "comparator": ">="
+      },
+      "window": "30d",
+      "sli": {
+        "type": "latency",
+        "metric": "http_server_requests_seconds_bucket",
+        "threshold_ms": 2000,
+        "query": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"awap-backend\"}[5m])))"
+      },
+      "recording_rules": [
+        "awap:slo:backend_http_latency_p95:5m"
+      ],
+      "alerts": [
+        "AwapHighLatency",
+        "AwapReleaseCanaryLatencyP95"
+      ],
+      "runbook_url": "docs/operations-runbook.md#o3--slo-alerts"
+    },
+    {
+      "id": "frontend_web_vitals",
+      "service": "frontend web application",
+      "title": "Frontend Core Web Vitals",
+      "owner": "frontend-team",
+      "description": "Frontend Core Web Vitals",
+      "rationale": "Core Web Vitals are the user-perceived performance contract; RUM p75 thresholds map to the existing release-gate criteria.",
+      "objective": {
+        "target": 99.0,
+        "unit": "percent",
+        "comparator": ">="
+      },
+      "window": "7d",
+      "sli": {
+        "type": "histogram",
+        "metric": "awap_rum_vital_milliseconds",
+        "query": "histogram_quantile(0.75, sum by (le) (rate(awap_rum_vital_milliseconds_bucket{metric=\"LCP\"}[5m])))",
+        "threshold_ms": 2500
+      },
+      "recording_rules": [],
+      "alerts": [
+        "AwapRumClsP75High",
+        "AwapRumIngestDropping",
+        "AwapRumInpP75Slow",
+        "AwapRumLcpP75Critical",
+        "AwapRumLcpP75Slow",
+        "AwapRumSamplesMissing"
+      ],
+      "runbook_url": "docs/operations-runbook.md#rum-vitals-alerts"
+    },
+    {
+      "id": "ai_layer_latency",
+      "service": "AI layer",
+      "title": "AI layer latency",
+      "owner": "ai-platform",
+      "description": "AI layer latency",
+      "rationale": "95% of AI requests complete within the 5s budget; AI latency is tracked separately from platform latency by design.",
+      "objective": {
+        "target": 99.0,
+        "unit": "percent",
+        "comparator": ">="
+      },
+      "window": "7d",
+      "sli": {
+        "type": "latency",
+        "metric": "awap_ai_request_duration_seconds",
+        "threshold_ms": 5000,
+        "query": "histogram_quantile(0.95, sum by (le) (rate(awap_ai_request_duration_seconds_bucket{job=\"awap-backend\"}[5m])))"
+      },
+      "recording_rules": [],
+      "alerts": [
+        "AwapAiJobQueueWaitHigh",
+        "AwapAiLatencyHigh"
+      ],
+      "runbook_url": "docs/operations-runbook.md#o34--ai-latency-and-async-jobs-issue-290"
+    },
+    {
+      "id": "ai_layer_error_ratio",
+      "service": "AI layer",
+      "title": "AI layer error ratio",
+      "owner": "ai-platform",
+      "description": "AI layer error ratio",
+      "rationale": "AI error ratio stays below 1% over the window; provider failures fall back or surface as explicit outcomes.",
+      "objective": {
+        "target": 99.0,
+        "unit": "percent",
+        "comparator": ">="
+      },
+      "window": "7d",
+      "sli": {
+        "type": "ratio",
+        "metric": "awap_ai_request_duration_seconds_count",
+        "good_query": "sum(rate(awap_ai_request_duration_seconds_count{job=\"awap-backend\",outcome!~\"ERROR|TIMEOUT\"}[5m]))",
+        "total_query": "sum(rate(awap_ai_request_duration_seconds_count{job=\"awap-backend\"}[5m]))"
+      },
+      "recording_rules": [
+        "awap:slo:ai_error_ratio:5m"
+      ],
+      "alerts": [
+        "AwapAiErrorRateHigh"
+      ],
+      "runbook_url": "docs/operations-runbook.md#o34--ai-latency-and-async-jobs-issue-290"
+    },
+    {
+      "id": "notification_delivery",
+      "service": "notification delivery",
+      "title": "Notification delivery success",
+      "owner": "messaging-team",
+      "description": "Notification delivery success",
+      "rationale": "99% of notification deliveries succeed over a 7 day window; retries and DLQs are the failure surface.",
+      "objective": {
+        "target": 99.0,
+        "unit": "percent",
+        "comparator": ">="
+      },
+      "window": "7d",
+      "sli": {
+        "type": "ratio",
+        "metric": "awap_notification_deliveries_total",
+        "good_query": "sum(rate(awap_notification_deliveries_total{job=\"awap-backend\",result=\"success\"}[5m]))",
+        "total_query": "sum(rate(awap_notification_deliveries_total{job=\"awap-backend\"}[5m]))"
+      },
+      "recording_rules": [
+        "awap:slo:notification_delivery_ratio:5m"
+      ],
+      "alerts": [
+        "AwapDocumentSseConnectionsHigh",
+        "AwapFileInfected",
+        "AwapFilePromoteFailures",
+        "AwapFileScanFailures",
+        "AwapNotificationDlqGrowth",
+        "AwapNotificationLeaseConflicts",
+        "AwapNotificationRetryDeadLettered",
+        "AwapNotificationRetryLagHigh",
+        "AwapNotificationTemplateRenderFailures",
+        "AwapWebhookDeadGrowth"
+      ],
+      "runbook_url": "docs/operations-runbook.md#o11--notification-retries-issue-119"
+    },
+    {
+      "id": "outbox_freshness",
+      "service": "outbox relay",
+      "title": "Outbox freshness",
+      "owner": "platform-sre",
+      "description": "Outbox freshness",
+      "rationale": "99% of outbox rows are claimed and published within 60 seconds; the pending gauge and claim age expose relay stalls.",
+      "objective": {
+        "target": 99.0,
+        "unit": "percent",
+        "comparator": ">="
+      },
+      "window": "7d",
+      "sli": {
+        "type": "freshness",
+        "metric": "awap_outbox_claim_age_seconds_max",
+        "threshold_ms": 60000,
+        "query": "max(awap_outbox_claim_age_seconds_max{job=\"awap-backend\"})"
+      },
+      "recording_rules": [
+        "awap:slo:outbox_claim_age_seconds:max"
+      ],
+      "alerts": [
+        "AwapCdcDuplicateRateHigh",
+        "AwapCdcSlotInactive",
+        "AwapCdcSlotLagHigh",
+        "AwapDlqMessages",
+        "AwapDlqMessagesCritical",
+        "AwapDlqQuarantine",
+        "AwapLegacyDlqMessages",
+        "AwapOutboxBacklogStuck",
+        "AwapOutboxClaimAgeHigh",
+        "AwapOutboxLegacyRows",
+        "AwapOutboxPublishFailures",
+        "AwapOutboxQuarantinedRows",
+        "AwapOutboxStaleClaims",
+        "AwapReleaseCanaryDlqGrowth"
+      ],
+      "runbook_url": "docs/operations-runbook.md#o3--slo-alerts"
+    },
+    {
+      "id": "backup_and_dr_freshness",
+      "service": "backup and DR jobs",
+      "title": "Backup and replication freshness",
+      "owner": "operations",
+      "description": "Backup and replication freshness",
+      "rationale": "Backup and replication jobs must complete within their schedule; backup failures and stale successes are not silent.",
+      "objective": {
+        "target": 99.0,
+        "unit": "percent",
+        "comparator": ">="
+      },
+      "window": "7d",
+      "sli": {
+        "type": "freshness",
+        "metric": "awap_backup_last_success_timestamp_seconds",
+        "threshold_ms": 86400000,
+        "query": "time() - awap_backup_last_success_timestamp_seconds"
+      },
+      "recording_rules": [],
+      "alerts": [
+        "AwapBackupJobFailed",
+        "AwapBackupMetricsMissing",
+        "AwapBackupMissing",
+        "AwapReplicationJobFailed",
+        "AwapReplicationLagHigh",
+        "AwapReplicationRunSlow",
+        "AwapReplicationSuccessMissing"
+      ],
+      "runbook_url": "docs/operations-runbook.md#o41-backup-and-replication-alerts"
+    },
+    {
+      "id": "workflow_and_data_integrity",
+      "service": "workflow and data pipeline",
+      "title": "Workflow and data pipeline integrity",
+      "owner": "platform-sre",
+      "description": "Workflow and data pipeline integrity",
+      "rationale": "Workflow, DLQ, replay, analytics and metering failures are bounded through the existing threshold alerts and the error-budget freeze policy.",
+      "objective": {
+        "target": 99.0,
+        "unit": "percent",
+        "comparator": ">="
+      },
+      "window": "30d",
+      "sli": {
+        "type": "ratio",
+        "metric": "awap_workflow_success_total",
+        "good_query": "sum(rate(awap_workflow_success_total{job=\"awap-backend\"}[5m]))",
+        "total_query": "sum(rate(awap_workflow_success_total{job=\"awap-backend\"}[5m])) + sum(rate(awap_workflow_failure_total{job=\"awap-backend\"}[5m]))"
+      },
+      "recording_rules": [],
+      "alerts": [
+        "AwapAnalyticsSinkCircuitOpen",
+        "AwapAnalyticsSinkDeadLetters",
+        "AwapAnalyticsSinkDroppingEvents",
+        "AwapAnalyticsSinkQueueDepthHigh",
+        "AwapExpressionAbandonedThreads",
+        "AwapIdempotencyRaceErrors",
+        "AwapNodeRetryExhausted",
+        "AwapNodeTimeoutAbandonedWorkers",
+        "AwapNodeTimeoutExecutorRejections",
+        "AwapNodeTimeoutFailures",
+        "AwapNodeTimeouts",
+        "AwapReplayDivergence",
+        "AwapReplayRejected",
+        "AwapSagaCompensationFailures",
+        "AwapSagaCompensationRetriesHigh",
+        "AwapScriptAbandoned",
+        "AwapScriptDurationSlow",
+        "AwapUsageMeteringFailures",
+        "AwapUsageQuotaExceeded",
+        "AwapUsageQuotaNearLimit",
+        "AwapUsageReconciliationDrift",
+        "AwapUsageReconciliationStale",
+        "AwapWorkflowExpressionValidationFailures",
+        "AwapWorkflowFailureRateHigh"
+      ],
+      "runbook_url": "docs/operations-runbook.md#o3--slo-alerts"
+    }
+  ],
+  "alert_map": {
+    "AwapAiErrorRateHigh": "ai_layer_error_ratio",
+    "AwapAiJobQueueWaitHigh": "ai_layer_latency",
+    "AwapAiLatencyHigh": "ai_layer_latency",
+    "AwapAnalyticsSinkCircuitOpen": "workflow_and_data_integrity",
+    "AwapAnalyticsSinkDeadLetters": "workflow_and_data_integrity",
+    "AwapAnalyticsSinkDroppingEvents": "workflow_and_data_integrity",
+    "AwapAnalyticsSinkQueueDepthHigh": "workflow_and_data_integrity",
+    "AwapBackupJobFailed": "backup_and_dr_freshness",
+    "AwapBackupMetricsMissing": "backup_and_dr_freshness",
+    "AwapBackupMissing": "backup_and_dr_freshness",
+    "AwapCdcDuplicateRateHigh": "outbox_freshness",
+    "AwapCdcSlotInactive": "outbox_freshness",
+    "AwapCdcSlotLagHigh": "outbox_freshness",
+    "AwapDlqMessages": "outbox_freshness",
+    "AwapDlqMessagesCritical": "outbox_freshness",
+    "AwapDlqQuarantine": "outbox_freshness",
+    "AwapDocumentSseConnectionsHigh": "notification_delivery",
+    "AwapExpressionAbandonedThreads": "workflow_and_data_integrity",
+    "AwapFileInfected": "notification_delivery",
+    "AwapFilePromoteFailures": "notification_delivery",
+    "AwapFileScanFailures": "notification_delivery",
+    "AwapHighErrorRate": "backend_http_availability",
+    "AwapHighLatency": "backend_http_latency",
+    "AwapIdempotencyRaceErrors": "workflow_and_data_integrity",
+    "AwapInstanceDown": "backend_http_availability",
+    "AwapJwtDeniedSpike": "backend_http_availability",
+    "AwapJwtDenylistUnavailable": "backend_http_availability",
+    "AwapLegacyDlqMessages": "outbox_freshness",
+    "AwapMetricsTargetMissing": "backend_http_availability",
+    "AwapNodeRetryExhausted": "workflow_and_data_integrity",
+    "AwapNodeTimeoutAbandonedWorkers": "workflow_and_data_integrity",
+    "AwapNodeTimeoutExecutorRejections": "workflow_and_data_integrity",
+    "AwapNodeTimeoutFailures": "workflow_and_data_integrity",
+    "AwapNodeTimeouts": "workflow_and_data_integrity",
+    "AwapNotificationDlqGrowth": "notification_delivery",
+    "AwapNotificationLeaseConflicts": "notification_delivery",
+    "AwapNotificationRetryDeadLettered": "notification_delivery",
+    "AwapNotificationRetryLagHigh": "notification_delivery",
+    "AwapNotificationTemplateRenderFailures": "notification_delivery",
+    "AwapOutboxBacklogStuck": "outbox_freshness",
+    "AwapOutboxClaimAgeHigh": "outbox_freshness",
+    "AwapOutboxLegacyRows": "outbox_freshness",
+    "AwapOutboxPublishFailures": "outbox_freshness",
+    "AwapOutboxQuarantinedRows": "outbox_freshness",
+    "AwapOutboxStaleClaims": "outbox_freshness",
+    "AwapReleaseCanaryDlqGrowth": "outbox_freshness",
+    "AwapReleaseCanaryFailureRate": "backend_http_availability",
+    "AwapReleaseCanaryLatencyP95": "backend_http_latency",
+    "AwapReplayDivergence": "workflow_and_data_integrity",
+    "AwapReplayRejected": "workflow_and_data_integrity",
+    "AwapReplicationJobFailed": "backup_and_dr_freshness",
+    "AwapReplicationLagHigh": "backup_and_dr_freshness",
+    "AwapReplicationRunSlow": "backup_and_dr_freshness",
+    "AwapReplicationSuccessMissing": "backup_and_dr_freshness",
+    "AwapRumClsP75High": "frontend_web_vitals",
+    "AwapRumIngestDropping": "frontend_web_vitals",
+    "AwapRumInpP75Slow": "frontend_web_vitals",
+    "AwapRumLcpP75Critical": "frontend_web_vitals",
+    "AwapRumLcpP75Slow": "frontend_web_vitals",
+    "AwapRumSamplesMissing": "frontend_web_vitals",
+    "AwapSagaCompensationFailures": "workflow_and_data_integrity",
+    "AwapSagaCompensationRetriesHigh": "workflow_and_data_integrity",
+    "AwapScriptAbandoned": "workflow_and_data_integrity",
+    "AwapScriptDurationSlow": "workflow_and_data_integrity",
+    "AwapSloAvailabilityBurnRateFast": "backend_http_availability",
+    "AwapSloAvailabilityBurnRateSlow": "backend_http_availability",
+    "AwapUsageMeteringFailures": "workflow_and_data_integrity",
+    "AwapUsageQuotaExceeded": "workflow_and_data_integrity",
+    "AwapUsageQuotaNearLimit": "workflow_and_data_integrity",
+    "AwapUsageReconciliationDrift": "workflow_and_data_integrity",
+    "AwapUsageReconciliationStale": "workflow_and_data_integrity",
+    "AwapWebhookDeadGrowth": "notification_delivery",
+    "AwapWorkflowExpressionValidationFailures": "workflow_and_data_integrity",
+    "AwapWorkflowFailureRateHigh": "workflow_and_data_integrity"
+  },
+  "recording_rules": [
+    "awap:slo:ai_error_ratio:5m",
+    "awap:slo:backend_http_availability:ratio",
+    "awap:slo:backend_http_burn_rate:1h",
+    "awap:slo:backend_http_burn_rate:30m",
+    "awap:slo:backend_http_burn_rate:5m",
+    "awap:slo:backend_http_burn_rate:6h",
+    "awap:slo:backend_http_error_budget_remaining:ratio",
+    "awap:slo:backend_http_latency_p95:5m",
+    "awap:slo:notification_delivery_ratio:5m",
+    "awap:slo:outbox_claim_age_seconds:max"
+  ]
+}
