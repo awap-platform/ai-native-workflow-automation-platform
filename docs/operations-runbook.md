@@ -1686,7 +1686,12 @@ notification request then takes the standard outbox, dedupe, retry and DLQ pipel
 ## O15 — On-call, incident response and DR
 
 - Severity tiers (Sev1/Sev2/Sev3), paging and escalation are defined in
-  [`incident-response-runbook.md`](incident-response-runbook.md).
+  [`incident-response-runbook.md`](incident-response-runbook.md). The on-call rotation,
+  escalation path, handover notes and alert routes are versioned in
+  [`infra/oncall/rotation.json`](../infra/oncall/rotation.json) (schema
+  [`rotation.schema.json`](../infra/oncall/rotation.schema.json)) and validated by
+  `scripts/validate-oncall-rotation.mjs`; the weekly handover reminder runs from
+  `.github/workflows/oncall-handover.yml`.
 - Backup/PITR, cross-region replication and failover are defined in
   [`dr-runbook.md`](dr-runbook.md).
 - Capacity planning and autoscaling policies are in [`capacity-planning.md`](capacity-planning.md);

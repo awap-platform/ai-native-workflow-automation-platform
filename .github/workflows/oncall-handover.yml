@@ -1,0 +1,37 @@
+name: On-call Handover Reminder
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "45 8 * * 1" # Monday 08:45 UTC, 15 minutes before the 09:00 handover
+
+permissions:
+  contents: read
+
+jobs:
+  handover-reminder:
+    name: Handover Reminder
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Validate the on-call rotation and routing config
+        run: |
+          node scripts/validate-oncall-rotation.mjs
+          node --test scripts/test/oncallRotation.test.mjs
+      - name: Generate the handover reminder
+        env:
+          ONCALL_REMINDER_WEBHOOK_URL: ${{ secrets.ONCALL_REMINDER_WEBHOOK_URL }}
+        run: |
+          node scripts/oncall-handover-reminder.mjs --date "$(date -u +%F)" --format markdown --output handover-reminder.md
+          node scripts/oncall-handover-reminder.mjs --date "$(date -u +%F)" --format json --output handover-reminder.json
+      - name: Upload the handover reminder evidence
+        uses: actions/upload-artifact@v7
+        with:
+          name: oncall-handover-reminder-${{ github.run_id }}
+          path: |
+            handover-reminder.md
+            handover-reminder.json
+          retention-days: 90

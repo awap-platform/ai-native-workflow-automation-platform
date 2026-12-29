@@ -1,5 +1,8 @@
-# Alertmanager routing (issue #661). Backup, restore and replication alerts carry a service label
-# so grouped notifications are deduplicated per service and alertname instead of one page per rule.
+# Alertmanager routing (issues #661 and #662). Backup, restore and replication alerts carry a
+# service label so grouped notifications are deduplicated per service and alertname. Critical and
+# warning alerts route to the paging provider receiver; default is the on-call channel fallback.
+# Destinations are declared in infra/oncall/rotation.json and validated by
+# scripts/validate-oncall-rotation.mjs.
 route:
   receiver: default
   group_by:
@@ -8,5 +11,39 @@ route:
   group_wait: 30s
   group_interval: 5m
   repeat_interval: 4h
+  routes:
+    - matchers:
+        - severity="critical"
+      receiver: oncall-primary
+      continue: true
+    - matchers:
+        - severity="critical"
+      receiver: oncall-channel
+      continue: true
+    - matchers:
+        - severity="warning"
+      receiver: oncall-primary
+      continue: true
+    - matchers:
+        - severity="warning"
+      receiver: oncall-channel
+      continue: true
 receivers:
   - name: default
+    webhook_configs:
+      - url: "http://oncall-bridge:9095/channel/oncall"
+  - name: oncall-primary
+    webhook_configs:
+      - url: "http://oncall-bridge:9095/page/primary"
+  - name: oncall-secondary
+    webhook_configs:
+      - url: "http://oncall-bridge:9095/page/secondary"
+  - name: oncall-channel
+    webhook_configs:
+      - url: "http://oncall-bridge:9095/channel/oncall"
+  - name: engineering-lead
+    webhook_configs:
+      - url: "http://oncall-bridge:9095/page/engineering-lead"
+  - name: security-owner
+    webhook_configs:
+      - url: "http://oncall-bridge:9095/page/security-owner"
