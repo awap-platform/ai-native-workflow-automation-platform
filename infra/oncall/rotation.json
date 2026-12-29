@@ -1,0 +1,216 @@
+{
+  "schema_version": 1,
+  "owner": "Platform SRE lead",
+  "rotation": {
+    "timezone": "UTC",
+    "week_start_day": "Monday",
+    "handover_time_utc": "09:00",
+    "window_start": "2026-12-28",
+    "weeks": 12
+  },
+  "schedule": [
+    {
+      "week_start": "2026-12-28",
+      "primary": "primary-a",
+      "secondary": "secondary-a"
+    },
+    {
+      "week_start": "2027-01-04",
+      "primary": "primary-b",
+      "secondary": "secondary-b"
+    },
+    {
+      "week_start": "2027-01-11",
+      "primary": "primary-a",
+      "secondary": "secondary-a"
+    },
+    {
+      "week_start": "2027-01-18",
+      "primary": "primary-b",
+      "secondary": "secondary-b"
+    },
+    {
+      "week_start": "2027-01-25",
+      "primary": "primary-a",
+      "secondary": "secondary-a"
+    },
+    {
+      "week_start": "2027-02-01",
+      "primary": "primary-b",
+      "secondary": "secondary-b"
+    },
+    {
+      "week_start": "2027-02-08",
+      "primary": "primary-a",
+      "secondary": "secondary-a"
+    },
+    {
+      "week_start": "2027-02-15",
+      "primary": "primary-b",
+      "secondary": "secondary-b"
+    },
+    {
+      "week_start": "2027-02-22",
+      "primary": "primary-a",
+      "secondary": "secondary-a"
+    },
+    {
+      "week_start": "2027-03-01",
+      "primary": "primary-b",
+      "secondary": "secondary-b"
+    },
+    {
+      "week_start": "2027-03-08",
+      "primary": "primary-a",
+      "secondary": "secondary-a"
+    },
+    {
+      "week_start": "2027-03-15",
+      "primary": "primary-b",
+      "secondary": "secondary-b"
+    }
+  ],
+  "contacts": {
+    "primary-a": {
+      "role": "Primary on-call engineer (rotation A)",
+      "destination": "oncall-primary",
+      "channel": "#awap-oncall",
+      "handover_note": "Review open incidents, active alerts and in-flight releases before handover."
+    },
+    "secondary-a": {
+      "role": "Secondary on-call engineer (rotation A)",
+      "destination": "oncall-secondary",
+      "channel": "#awap-oncall",
+      "handover_note": "Confirm backup and restore drill status and cover primary escalations."
+    },
+    "primary-b": {
+      "role": "Primary on-call engineer (rotation B)",
+      "destination": "oncall-primary",
+      "channel": "#awap-oncall",
+      "handover_note": "Review SLO burn, open incidents and weekend changes before taking the pager."
+    },
+    "secondary-b": {
+      "role": "Secondary on-call engineer (rotation B)",
+      "destination": "oncall-secondary",
+      "channel": "#awap-oncall",
+      "handover_note": "Check the alert backlog and confirm the paging test was received."
+    },
+    "engineering-lead": {
+      "role": "Engineering lead escalation contact",
+      "destination": "engineering-lead",
+      "channel": "#awap-leads",
+      "handover_note": "Escalation contact for Sev1 and Sev2 incidents; no personal contact details in the repository."
+    },
+    "security-owner": {
+      "role": "Security owner escalation contact",
+      "destination": "security-owner",
+      "channel": "#awap-security",
+      "handover_note": "Escalation contact for Sev1 security incidents and data-loss events."
+    }
+  },
+  "escalation": {
+    "owner": "Platform SRE lead",
+    "paths": {
+      "sev1": [
+        "primary",
+        "secondary",
+        "engineering-lead",
+        "security-owner"
+      ],
+      "sev2": [
+        "primary",
+        "secondary",
+        "engineering-lead"
+      ],
+      "sev3": [
+        "primary"
+      ]
+    },
+    "employee_handover_required": true
+  },
+  "destinations": {
+    "oncall-primary": {
+      "type": "paging",
+      "provider": "paging-webhook",
+      "target": "primary",
+      "channel": "#awap-oncall"
+    },
+    "oncall-secondary": {
+      "type": "paging",
+      "provider": "paging-webhook",
+      "target": "secondary",
+      "channel": "#awap-oncall"
+    },
+    "engineering-lead": {
+      "type": "paging",
+      "provider": "paging-webhook",
+      "target": "engineering-lead",
+      "channel": "#awap-leads"
+    },
+    "security-owner": {
+      "type": "paging",
+      "provider": "paging-webhook",
+      "target": "security-owner",
+      "channel": "#awap-security"
+    },
+    "oncall-channel": {
+      "type": "channel",
+      "target": "oncall",
+      "channel": "#awap-oncall"
+    }
+  },
+  "alert_routes": [
+    {
+      "name": "critical-paging",
+      "matchers": {
+        "severity": "critical"
+      },
+      "destination": "oncall-primary",
+      "fallback": "oncall-channel"
+    },
+    {
+      "name": "warning-paging",
+      "matchers": {
+        "severity": "warning"
+      },
+      "destination": "oncall-primary",
+      "fallback": "oncall-channel"
+    },
+    {
+      "name": "critical-backup-escalation",
+      "matchers": {
+        "severity": "critical",
+        "service": "backup"
+      },
+      "destination": "oncall-primary",
+      "escalation_destination": "engineering-lead",
+      "fallback": "oncall-channel"
+    }
+  ],
+  "paging_provider": {
+    "name": "alertmanager-webhook",
+    "config_file": "infra/prometheus/alertmanager.yml",
+    "webhook_secret_ref": "ONCALL_PAGING_WEBHOOK_URL",
+    "fallback_channel": "#awap-oncall",
+    "test_alert": {
+      "alertname": "AwapPagingTest",
+      "schedule": "0 9 * * 1",
+      "expected_ack_minutes": 15,
+      "description": "Weekly synthetic paging test after handover; verify the primary acknowledges in the provider and record the result in the handover note."
+    }
+  },
+  "handover": {
+    "day": "Monday",
+    "time_utc": "09:00",
+    "channel": "#awap-oncall",
+    "reminder_cron": "45 8 * * 1",
+    "recipients": [
+      "outgoing-primary",
+      "outgoing-secondary",
+      "incoming-primary",
+      "incoming-secondary",
+      "channel"
+    ],
+    "notes": "Remind the outgoing and incoming primary and secondary owners and post the summary to the channel."
+  }
+}
