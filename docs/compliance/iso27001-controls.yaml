@@ -229,11 +229,10 @@ controls:
     owner: dpo
   - id: A.5.35
     title: "Independent review of information security"
-    status: Partial
+    status: Implemented
     implementation: "docs/penetration-test-report.md"
-    evidence: "-"
+    evidence: "scripts/test/penetrationReport.test.mjs"
     owner: platform-security
-    issue: "#656"
   - id: A.5.36
     title: "Compliance with policies, rules and standards for information security"
     status: Implemented

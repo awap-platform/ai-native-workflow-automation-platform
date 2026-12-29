@@ -35,11 +35,11 @@ _Generated from `docs/compliance/iso27001-controls.yaml` by `scripts/check-iso-c
 
 | Control family | Controls | Implemented | Partial | Planned | Inherited | Open gaps |
 |---|---|---|---|---|---|---|
-| A.5 Organisational controls | 37 | 20 | 7 | 10 | 0 | #656, #663, #665 |
+| A.5 Organisational controls | 37 | 21 | 6 | 10 | 0 | #663, #665 |
 | A.6 People controls | 8 | 0 | 1 | 7 | 0 | #663 |
 | A.7 Physical controls | 14 | 1 | 0 | 3 | 10 | - |
 | A.8 Technological controls | 34 | 27 | 0 | 7 | 0 | - |
-| **Total** | **93** | **48** | **8** | **27** | **10** | #656, #663, #665 |
+| **Total** | **93** | **49** | **7** | **27** | **10** | #663, #665 |
 <!-- iso27001-controls:end -->
 
 ## Internal audit and management review
@@ -76,7 +76,7 @@ _Generated from `docs/compliance/iso27001-controls.yaml` by `scripts/check-iso-c
 | R2 | IdP client secret leakage | Secret references only in DB, env/Vault injection, never logged | Platform | Quarterly |
 | R3 | DR target drift (RPO/RTO) | Quarterly restore drill evidence and measured RTO/RPO | Operations | Quarterly |
 | R4 | Legal basis/DPA per customer | DPA template and sub-processor inventory maintained | DPO | Annual |
-| R5 | Penetration-test open findings | Tracked in `docs/penetration-test-report.md` with retest date | Security | Quarterly |
+| R5 | Penetration-test open findings | External penetration test AWAP-PT-2026-01 completed 2026-12-15; outcome: 0 critical, 0 high, 2 medium, 2 low findings; all fixed and retested 2026-12-22; tracked in `docs/penetration-test-report.md`; next test 2027-12-15 | Security | Annual |
 
 ## Document control
 
