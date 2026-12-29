@@ -27,6 +27,8 @@ by the dashboard/alert tests in CI.
 | `awap.workflow.expression.validations` | `awap_workflow_expression_validations_total` | `WorkflowExpressionValidationService` | – (designer inline feedback) | `AwapWorkflowExpressionValidationFailures` |
 | `awap.outbox.pending` | `awap_outbox_pending` | `OutboxRelayService` (gauge) | Outbox backlog, relay rate and DLQ | `AwapOutboxBacklogStuck` |
 | `awap.outbox.events` | `awap_outbox_events_total` | `OutboxRelayService` | Outbox backlog, relay rate and DLQ | – |
+| `awap.executionlog.retention.purged` | `awap_executionlog_retention_purged_total` | `ExecutionLogRetentionScheduler` (tag `tenant`) | – | – |
+| `awap.executionlog.retention.archive_failed` | `awap_executionlog_retention_archive_failed_total` | `ExecutionLogRetentionScheduler` (tag `tenant`) | – | – |
 | `awap.dlq.messages` | `awap_dlq_messages_total` | `DlqConsumer` | Outbox backlog, relay rate and DLQ | `AwapWebhookDeadGrowth` |
 | `awap.document.sse.connections` | `awap_document_sse_connections` | `DocumentScanMetrics` (gauge) | Document scan stream health | `AwapDocumentSseConnectionsHigh` |
 | `awap.document.sse.connected` | `awap_document_sse_connected_total` | `DocumentScanMetrics` | Document scan stream health | – |

@@ -35,9 +35,6 @@ sub_processors:
     purpose: knowledge retrieval embeddings for explicitly allowlisted tenants only
     transfer: HTTPS to the operator-configured endpoint
 gaps:
-  - id: G3
-    statement: Execution logs have no retention purge job of their own.
-    issue: "#653"
   - id: G4
     statement: Workflow, form and task data have no automated retention purge.
     issue: "#654"
@@ -79,7 +76,7 @@ column of the inventory:
 - **Audit trail**: append-only `organization_audit_events`, platform rows purged after 400 days by `AuditRetentionScheduler` with `awap.audit.platform-retention-days`; no TENANT-row purge job exists, which matches the tenant-policy claim.
 - **Workflow data**: `form_submissions` and `tasks` exist (`FormSubmission.java`, `TaskComment.java`); no automatic retention purge exists, gap G4.
 - **Notifications**: read retention 30 days and unread retention 180 days come from `awap.notification.read-retention-days` and `awap.notification.unread-retention-days`, enforced by `NotificationDeliveryPurgeScheduler`.
-- **Execution logs**: `execution_logs` exists (`ExecutionLog.java`); the claimed purge window is not implemented, gap G3.
+- **Execution logs**: `execution_logs` exists (`ExecutionLog.java`) and is archived then purged in bounded batches by `ExecutionLogRetentionScheduler` past the `awap.execution-log.retention.days` window (default 7 days); legal-hold rows are excluded and deleting tenants are left to the tenant purge worker.
 - **Copilot sessions**: `copilot_sessions` and `copilot_turns` exist (`CopilotSession.java`); `CopilotRetentionJob` removes turns on a configuration-driven schedule but has no dedicated test, gap G6.
 - **Backups**: encrypted nightly dump and WAL archive in `infra/k8s/base/pg-backup-cronjob.yaml` with 90 day retention; restore-side erasure window enforcement is missing, gap G5.
 
@@ -107,7 +104,7 @@ operator processes on documented instructions under [dpa-template.md](../dpa-tem
 | Platform audit retention | `awap.audit.platform-retention-days` (400), `AuditRetentionSchedulerTest`, `AuditRetentionPolicyTest` | Holds for PLATFORM rows; TENANT rows follow the tenant policy |
 | Outbox retention | `awap.outbox.retention-days` (7), `OutboxPurgeSchedulerTest` | Holds; archive before delete |
 | Copilot session retention | `CopilotRetentionJob` | Implemented, untested (G6) |
-| Execution-log retention | none | Gap G3, the 7 day claim in the inventory is aspirational |
+| Execution-log retention | `awap.execution-log.retention.days` (7), `ExecutionLogRetentionSchedulerTest`, `ExecutionLogRetentionIT` | Holds; archive before delete, legal-hold rows excluded, deleting tenants skipped |
 | Workflow, form and task retention | none | Gap G4 |
 | Backup retention | `infra/k8s/base/pg-backup-cronjob.yaml` 90 days with object lock | Holds; restore-side erasure window is G5 |
 
@@ -214,7 +211,6 @@ its configuration block and endpoint, both of which the gate compares against th
 
 | Gap | Statement | Tracking issue |
 |---|---|---|
-| G3 | Execution-log retention purge missing | #653 |
 | G4 | Workflow, form and task retention purge missing | #654 |
 | G5 | Erasure window not enforced on restore | #655 |
 | G6 | No dedicated retention and erasure test coverage | #658 |

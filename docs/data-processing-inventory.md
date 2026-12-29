@@ -18,15 +18,15 @@ storage location and retention/erasure behaviour.
 | Audit trail | actor id, action, entity, timestamps | Accountability, security investigations | Art. 6(1)(c)/(f) | `organization_audit_events` | 400 days platform rows; tenant policy | Immutable; personal fields minimised and masked | `backend/identity/src/main/java/com/awap/organization/domain/OrganizationAuditEvent.java`, `backend/identity/src/main/java/com/awap/organization/application/AuditRetentionScheduler.java`, `awap.audit.platform-retention-days` |
 | Workflow data | form submissions, task comments, attachments | Contract execution of customer processes | Art. 6(1)(b) | `form_submissions`, `tasks`, object storage | Per-tenant retention policy | Tenant purge cascades; soft-deleted data archived then physically deleted | `backend/identity/src/main/java/com/awap/form/domain/FormSubmission.java`, `backend/identity/src/main/java/com/awap/task/domain/TaskComment.java`, #654 |
 | Notifications | recipient address/token, delivery status, rendered body | Service messaging | Art. 6(1)(b) | `notification_deliveries` | 30 d read / 180 d unread (`NOTIFICATION_READ_RETENTION_DAYS`, `NOTIFICATION_UNREAD_RETENTION_DAYS`) | Purge schedulers; suppression list append-only | `backend/identity/src/main/java/com/awap/notification/application/NotificationDeliveryPurgeScheduler.java`, `awap.notification.read-retention-days`, `awap.notification.unread-retention-days` |
-| Execution logs | node outcomes, correlation ids | Debugging, replay | Art. 6(1)(b)/(f) | `execution_logs` | Outbox retention window (7 d default) | Purged with tenant erasure | `backend/identity/src/main/java/com/awap/engine/domain/ExecutionLog.java`, #653 |
+| Execution logs | node outcomes, correlation ids | Debugging, replay | Art. 6(1)(b)/(f) | `execution_logs` | 7 days (`EXECUTION_LOG_RETENTION_DAYS`), archived to tenant-scoped JSONL before deletion | Purged in bounded batches per active tenant; legal-hold rows skipped; tenant deletion cascades | `backend/identity/src/main/java/com/awap/engine/application/ExecutionLogRetentionScheduler.java`, `awap.execution-log.retention.days`, `backend/identity/src/test/java/com/awap/engine/infrastructure/ExecutionLogRetentionIT.java` |
 | Copilot sessions | prompt/answer turns, optional redacted context | AI assistance | Art. 6(1)(b) | `copilot_sessions`, `copilot_turns` | Configured retention job (`CopilotRetentionJob`) | Redacted content removed by retention job | `backend/identity/src/main/java/com/awap/ai/application/CopilotRetentionJob.java`, `backend/identity/src/main/java/com/awap/ai/domain/CopilotSession.java` |
 | Backups | PostgreSQL dumps/WAL, object versions | Disaster recovery | Art. 6(1)(f) / Art. 32 | MinIO `awap-postgres-backups` | 90 days | Encrypted; backups older than the erasure window are not restored into serving clusters | `infra/k8s/base/pg-backup-cronjob.yaml`, #655 |
 
 The Evidence column names the code path, configuration key or tracking issue behind each row; it is
 validated by `scripts/check-kvkk-audit.mjs`, together with the audit record in
 [compliance/kvkk-gdpr-audit.md](compliance/kvkk-gdpr-audit.md). Rows without a working
-implementation cite the open gap issue instead (execution-log purge #653, workflow retention purge
-#654, erasure window in restored backups #655).
+implementation cite the open gap issue instead (workflow retention purge #654, erasure window in
+restored backups #655).
 
 ## Right to be forgotten (KVKK Art. 7 / GDPR Art. 17)
 
@@ -56,6 +56,7 @@ plus one immutable evidence row.
 |---|---|---|
 | `NotificationDeliveryPurgeScheduler` | notification deliveries by read/unread window | `awap.notification.read-retention-days`, `unread-retention-days` |
 | `OutboxPurgeScheduler` | outbox events after archive | `awap.outbox.retention-days`, `OUTBOX_ARCHIVE_PATH` |
+| `ExecutionLogRetentionScheduler` | execution logs per active tenant, in bounded batches after archive; legal-hold rows skipped | `awap.execution-log.retention.days` (7), `batch-size` (500), `archive-enabled`, `archive-path`, `enabled`, `cron` |
 | `AuditRetentionScheduler` | platform audit rows | `awap.audit.platform-retention-days` (400) |
 | `CopilotRetentionJob` | copilot session turns | AI retention configuration |
 | `SsoStateService.purgeExpired` | expired SSO authorization state | hourly schedule |
