@@ -56,6 +56,13 @@ Dashboard: `AWAP platform overview` (`infra/grafana/provisioning/dashboards/awap
 `tenant` and `channel` template variables. Panel/metric mapping:
 [`docs/observability-metrics.md`](../docs/observability-metrics.md).
 
+SLO panels (issue #660), every one linked to a catalogue entry in
+[`infra/observability/slo.json`](../infra/observability/slo.json) and backed by the recording rules
+from issue #659: `SLO: backend HTTP availability ratio`, `SLO: backend HTTP availability remaining error budget`,
+`SLO: backend HTTP availability burn rate short window (5m)`, `SLO: backend HTTP availability burn rate long window (1h)` and
+`SLO: backend HTTP latency p95 per service`. The operations proof renders the dashboard against a
+live Prometheus with these recording rules loaded and fails if any SLO panel returns no series.
+
 Dashboard and alert definitions are validated in CI: the JSON is parsed and every referenced metric
 must exist in [`infra/grafana/metric-catalog.json`](../infra/grafana/metric-catalog.json), and
 `promtool check rules` validates the alert file.

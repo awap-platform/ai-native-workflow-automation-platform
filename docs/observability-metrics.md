@@ -50,6 +50,10 @@ by the dashboard/alert tests in CI.
 | `awap.ai.llm.store.unavailable` | `awap_ai_llm_store_unavailable_total` | AI layer `prometheus_metrics` | – | `AwapAiErrorRateHigh` |
 | HTTP observations | `http_server_requests_seconds_count` | Spring Boot | Outbox backlog, relay rate and DLQ (5xx) | `AwapHighErrorRate`, `AwapHighLatency` |
 
+SLO recording rules (issues #659 and #660) turn these counters and histograms into the
+`awap:slo:*` series behind the five `SLO:` dashboard panels; each panel carries a `sloId` that
+must exist in [`infra/observability/slo.json`](../infra/observability/slo.json).
+
 Scrape jobs (issue #409): local Compose uses `job="awap-backend"` (`backend:8080`),
 `job="awap-ai-layer"` (`ai-layer:8000/metrics`) and `job="awap-frontend-rum"`. Production renders
 `infra/k8s/overlays/prod/prometheus.prod.yml` as the `awap-prometheus-config` ConfigMap, with the
@@ -136,8 +140,9 @@ so a broken template or a removed runbook link fails CI as well.
 3. **No CDC exporter existed.** `cdc-alert-rules.yml` needed `postgres_exporter`, which was not
    part of the stack. A `postgres-exporter` service with `--collector.replication_slot` is
    provisioned and scraped as `awap-postgres-exporter`.
-4. **Every panel query returns data with representative series.** The script resolves all nine
-   panels (twenty-four target queries) plus the sentinel-empty variants — 29 checks in total.
+4. **Every panel query returns data with representative series.** The script loads the alert
+   rules so the SLO recording rules evaluate and resolves all twenty panels (thirty target
+   queries) plus the sentinel-empty variants with the scrape and CDC checks, 44 checks in total.
 5. **Counter resets stay safe.** Every dashboard target uses `rate()`/`increase()`, so the
    restart-induced counter reset test from #130 is covered by construction.
 6. **The retry-lag panel is legitimately empty when nothing retried.** The synthetic scenario

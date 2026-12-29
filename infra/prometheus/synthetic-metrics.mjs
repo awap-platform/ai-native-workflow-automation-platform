@@ -46,6 +46,8 @@ const BACKEND_COUNTERS = [
 const BACKEND_GAUGES = [
   // Panel "Outbox backlog, relay rate and DLQ".
   ["awap_outbox_pending", {}, 42],
+  // Issue #659/#660: SLO outbox freshness recording rule.
+  ["awap_outbox_claim_age_seconds_max", {}, 0.5],
 ];
 
 const BACKEND_HISTOGRAMS = [
@@ -114,6 +116,19 @@ function gaugeSamples(tick) {
   return BACKEND_GAUGES.map(([name, labels, value]) => sample(name, labels, value));
 }
 
+// Issue #660: the SLO latency recording rule uses the Spring Boot HTTP histogram buckets. The
+// counter series above already provide the count needed by the availability/error-ratio rules.
+function httpBucketSamples(tick) {
+  const buckets = [0.1, 0.5, 1, 2, 5, "+Inf"];
+  return buckets.map((le, index) =>
+    sample(
+      "http_server_requests_seconds_bucket",
+      { status: "200", uri: "/api", le },
+      (index + 1) * tick,
+    ),
+  );
+}
+
 function histogramSamples(tick) {
   const lines = [];
   for (const [name, labels, bounds] of BACKEND_HISTOGRAMS) {
@@ -130,7 +145,7 @@ function histogramSamples(tick) {
 
 /** Returns the `/metrics` body (backend/actuator exposition). */
 export function renderBackendMetrics(tick) {
-  return `${[...counterSamples(tick), ...gaugeSamples(tick), ...histogramSamples(tick)].join("\n")}\n`;
+  return `${[...counterSamples(tick), ...gaugeSamples(tick), ...httpBucketSamples(tick), ...histogramSamples(tick)].join("\n")}\n`;
 }
 
 /** Returns the `/postgres-metrics` body (postgres_exporter exposition). */
