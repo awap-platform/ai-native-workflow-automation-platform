@@ -1686,6 +1686,34 @@ notification request then takes the standard outbox, dedupe, retry and DLQ pipel
   release/rollback procedures are in [`release-runbook.md`](release-runbook.md).
 - SLOs and alert rules are in [`infra/prometheus/alert-rules.yml`](../infra/prometheus/alert-rules.yml).
 
+## O42 — SLO catalogue and error-budget policy
+
+The per-service SLO catalogue lives in [`infra/observability/slo.json`](../infra/observability/slo.json)
+with the rendered table in [`docs/slo-catalogue.md`](slo-catalogue.md). It covers backend HTTP
+availability and latency, frontend Core Web Vitals, AI layer latency and error ratio, notification
+delivery, outbox freshness, backup/DR freshness and workflow/data integrity. Each entry carries an
+SLI metric from [`infra/grafana/metric-catalog.json`](../infra/grafana/metric-catalog.json), an
+objective, a window, an owner and a runbook link. Every alert in
+[`infra/prometheus/alert-rules.yml`](../infra/prometheus/alert-rules.yml) maps to one SLO in the
+`alert_map`; `node infra/observability/validate-slo-catalogue.mjs` fails on an uncatalogued metric,
+an invalid objective or window, a dead runbook anchor, a missing recording rule or an orphan alert.
+
+Multi-window error-budget burn rules (`awap:slo:backend_http_burn_rate:*`) page critical at
+`AwapSloAvailabilityBurnRateFast` (5m and 1h burn above 14.4x the 99.9% budget) and warn at
+`AwapSloAvailabilityBurnRateSlow` (30m and 6h burn above 6x). The availability ratio, remaining
+error budget and latency p95 recording rules feed the SLO panels.
+
+**Review cadence:** the SLO targets, windows, owners and thresholds are reviewed monthly by
+Platform SRE against the measured baseline, and on every material architecture change. A target
+is raised only when the measured four-week baseline supports it; rationale is mandatory in the
+catalogue.
+
+**Error-budget policy:** when the remaining error budget reaches zero, or a fast burn-rate alert
+fires, freeze non-emergency feature releases and roll back the canary (see
+[O35](#o35--release-guard-and-rollback)). Resume releases only after the burn rate is below the
+slow threshold and the root cause has a tracked fix. Slow burn opens an incident-review item and
+allows critical fixes only.
+
 ## O41 Backup and replication alerts
 
 The backup and replication CronJobs push gauges to the `prometheus-pushgateway` service and the

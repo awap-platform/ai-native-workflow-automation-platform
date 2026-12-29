@@ -1,4 +1,82 @@
 groups:
+  # Issue #659: SLO recording rules, error budgets and multi-window burn rates. The SLI metrics
+  # are the existing Micrometer/Spring Boot counters, kept in the metric catalog.
+  - name: awap-slo-recording
+    rules:
+      - record: awap:slo:backend_http_error_ratio:5m
+        expr: |
+          sum(rate(http_server_requests_seconds_count{job="awap-backend",status=~"5.."}[5m]))
+            / clamp_min(sum(rate(http_server_requests_seconds_count{job="awap-backend"}[5m])), 0.001)
+      - record: awap:slo:backend_http_error_ratio:1h
+        expr: |
+          sum(rate(http_server_requests_seconds_count{job="awap-backend",status=~"5.."}[1h]))
+            / clamp_min(sum(rate(http_server_requests_seconds_count{job="awap-backend"}[1h])), 0.001)
+      - record: awap:slo:backend_http_error_ratio:30m
+        expr: |
+          sum(rate(http_server_requests_seconds_count{job="awap-backend",status=~"5.."}[30m]))
+            / clamp_min(sum(rate(http_server_requests_seconds_count{job="awap-backend"}[30m])), 0.001)
+      - record: awap:slo:backend_http_error_ratio:6h
+        expr: |
+          sum(rate(http_server_requests_seconds_count{job="awap-backend",status=~"5.."}[6h]))
+            / clamp_min(sum(rate(http_server_requests_seconds_count{job="awap-backend"}[6h])), 0.001)
+      - record: awap:slo:backend_http_availability:ratio
+        expr: 1 - awap:slo:backend_http_error_ratio:5m
+      - record: awap:slo:backend_http_error_budget_remaining:ratio
+        expr: clamp_min(1 - (awap:slo:backend_http_error_ratio:1h / 0.001), 0)
+      - record: awap:slo:backend_http_burn_rate:5m
+        expr: awap:slo:backend_http_error_ratio:5m / 0.001
+      - record: awap:slo:backend_http_burn_rate:1h
+        expr: awap:slo:backend_http_error_ratio:1h / 0.001
+      - record: awap:slo:backend_http_burn_rate:30m
+        expr: awap:slo:backend_http_error_ratio:30m / 0.001
+      - record: awap:slo:backend_http_burn_rate:6h
+        expr: awap:slo:backend_http_error_ratio:6h / 0.001
+      - record: awap:slo:backend_http_latency_p95:5m
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_server_requests_seconds_bucket{job="awap-backend"}[5m])))
+      - record: awap:slo:ai_error_ratio:5m
+        expr: |
+          sum(rate(awap_ai_request_duration_seconds_count{job="awap-backend",outcome=~"ERROR|TIMEOUT"}[5m]))
+            / clamp_min(sum(rate(awap_ai_request_duration_seconds_count{job="awap-backend"}[5m])), 0.001)
+      - record: awap:slo:notification_delivery_ratio:5m
+        expr: |
+          sum(rate(awap_notification_deliveries_total{job="awap-backend",result="success"}[5m]))
+            / clamp_min(
+                sum(rate(awap_notification_deliveries_total{job="awap-backend"}[5m])),
+                0.001
+              )
+      - record: awap:slo:outbox_claim_age_seconds:max
+        expr: max(awap_outbox_claim_age_seconds_max{job="awap-backend"})
+
+  # Issue #659: multi-window burn-rate alerts with severity tiers. Fast burn pages critical; slow
+  # burn warns and tracks a steady budget drain. Existing threshold alerts remain in awap-slo.
+  - name: awap-slo-burn
+    rules:
+      - alert: AwapSloAvailabilityBurnRateFast
+        expr: |
+          awap:slo:backend_http_burn_rate:5m > 14.4
+            and awap:slo:backend_http_burn_rate:1h > 14.4
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Fast error-budget burn on backend HTTP availability"
+          description: "The 5m and 1h error ratios exceed 14.4x the 99.9% availability error budget; pause deploys and follow runbook O42."
+          runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o42--slo-catalogue-and-error-budget-policy"
+
+      - alert: AwapSloAvailabilityBurnRateSlow
+        expr: |
+          awap:slo:backend_http_burn_rate:30m > 6
+            and awap:slo:backend_http_burn_rate:6h > 6
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Slow error-budget burn on backend HTTP availability"
+          description: "The 30m and 6h error ratios exceed 6x the 99.9% availability error budget; review recent changes and the SLO dashboard."
+          runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o42--slo-catalogue-and-error-budget-policy"
+
   # Release guard (UI/UX phase 10): these alerts implement the automatic rollback
   # thresholds in infra/release/canary-policy.json. Any firing alert during the
   # 30-minute canary observation window sends the rollout back to the previous
