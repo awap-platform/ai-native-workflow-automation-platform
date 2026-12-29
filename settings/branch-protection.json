@@ -26,7 +26,8 @@
       "Release Checks",
       "Backend mutation",
       "Docs Drift",
-      "File Size Budget"
+      "File Size Budget",
+      "ZAP Scan"
     ]
   },
   "enforce_admins": true,

@@ -560,7 +560,7 @@ controls:
     title: "Security testing in development and acceptance"
     status: Implemented
     implementation: ".github/workflows/zap-scan.yml"
-    evidence: "scripts/test/security-gates.test.mjs"
+    evidence: "scripts/test/zapWorkflow.test.mjs"
     owner: platform-security
   - id: A.8.30
     title: "Outsourced development"

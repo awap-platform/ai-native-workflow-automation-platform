@@ -42,6 +42,7 @@ reason on stderr.
 | `scripts/sbom/sbom.mjs licenses` | the merged BOM + the license policy | no denied license | a denied license | the BOM or the policy cannot be read |
 | `scripts/ci/check-sbom-completeness.mjs` | the merged BOM + an inventory generated from `backend/pom.xml` and the Dockerfile `FROM` stages | every reactor module and every layer is present | a module or a layer is missing, or an allowlist entry is expired | the BOM or the expectation is missing, empty, not JSON, has no `components`/`modules` |
 | `scripts/trivy-regression-report.mjs` | merged Trivy JSON | no finding at or above `--fail-on` | a matching CVE | report missing, empty, truncated, or `Results` absent/empty |
+| `scripts/zap-gate.mjs` | ZAP JSON report + `.github/zap/accepted-findings.json` | no new High or Medium finding and no expired or malformed baseline entry | a new High or Medium finding, an expired or malformed baseline entry, or a baseline match violation | report or baseline missing, empty, not JSON, lacks a site array or has an unknown risk level |
 
 The four negative fixtures per script (missing, empty, malformed, wrong schema) live in
 `scripts/test/gate-contract.test.mjs` and run in the `Observability Checks` job; each script also
@@ -51,6 +52,12 @@ keeps its own behavioural suite.
   `Results` with **at least one entry**, and the workflow requires both the SBOM and filesystem
   reports to be non-empty before merging them. An empty `Results` array is exit `2`
   (`--allow-empty-results true` exists for the rare intentional case and is not used in CI).
+- **ZAP** (`scripts/zap-gate.mjs`): the ZAP baseline scan runs on every PR, push to main and the
+  weekly schedule against the Docker Compose stack with bounded timeouts, and fails the merge gate
+  on any new High or Medium finding. Accepted findings live in
+  `.github/zap/accepted-findings.json` with owner, reason and expiry; an expired or malformed entry
+  fails the gate, and the report, summary and tested URL list are uploaded unconditionally with
+  unconditional teardown. The job name `ZAP Scan` is a required branch-protection check.
 - **Coverage** (`scripts/check-changed-line-coverage.mjs`, baseline/ratchet scripts): an empty or
   mismatched JaCoCo report is `2`; there is a dedicated guard test per consumer.
 - **SBOM, OpenAPI, capability matrix, release policy, canary evidence**: same contract; a missing

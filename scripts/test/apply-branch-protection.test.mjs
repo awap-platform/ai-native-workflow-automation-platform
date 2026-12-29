@@ -282,6 +282,7 @@ test("the committed policy snapshot matches --expected", async () => {
     "Backend mutation",
     "Docs Drift",
     "File Size Budget",
+    "ZAP Scan",
   ]);
 });
 

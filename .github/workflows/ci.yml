@@ -757,6 +757,7 @@ jobs:
         run: |
           node scripts/ci/check-workflow-safety.mjs
           node --test scripts/test/security-gates.test.mjs
+          node --test scripts/test/zapWorkflow.test.mjs
       - name: Merge the SBOM and filesystem reports
         run: |
           jq -s '.[0].Results = ((.[0].Results // []) + (.[1].Results // [])) | .[0]' \
