@@ -4,7 +4,7 @@ id: KVKK-GDPR-2026
 reviewed_at: 2026-12-20
 owner: dpo
 review_cycle_days: 365
-status: open-gaps
+status: current
 sub_processors:
   - id: email
     provider: SMTP relay configured per deployment (NOTIFICATION_SMTP_HOST)
@@ -34,10 +34,7 @@ sub_processors:
     provider: OpenAI-compatible embedding endpoint (KNOWLEDGE_EMBEDDING_ENDPOINT)
     purpose: knowledge retrieval embeddings for explicitly allowlisted tenants only
     transfer: HTTPS to the operator-configured endpoint
-gaps:
-  - id: G6
-    statement: Retention and erasure behaviour has no dedicated automated test coverage.
-    issue: "#658"
+gaps: []
 ---
 
 # KVKK/GDPR compliance audit record KVKK-GDPR-2026
@@ -71,7 +68,7 @@ column of the inventory:
 - **Workflow data**: `form_submissions`, `tasks`, `task_comments` and `task_attachments` are archived then purged in bounded batches by `WorkflowDataRetentionScheduler` past the per-tenant per-class window (`tenant_retention_policies`, default 365 days); active workflows, open tasks, held rows and tenants pending deletion are excluded, and the dry-run and update endpoints live under `/api/v1/admin/retention`.
 - **Notifications**: read retention 30 days and unread retention 180 days come from `awap.notification.read-retention-days` and `awap.notification.unread-retention-days`, enforced by `NotificationDeliveryPurgeScheduler`.
 - **Execution logs**: `execution_logs` exists (`ExecutionLog.java`) and is archived then purged in bounded batches by `ExecutionLogRetentionScheduler` past the `awap.execution-log.retention.days` window (default 7 days); legal-hold rows are excluded and deleting tenants are left to the tenant purge worker.
-- **Copilot sessions**: `copilot_sessions` and `copilot_turns` exist (`CopilotSession.java`); `CopilotRetentionJob` removes turns on a configuration-driven schedule but has no dedicated test, gap G6.
+- **Copilot sessions**: `copilot_sessions` and `copilot_turns` exist (`CopilotSession.java`); `CopilotRetentionJob` removes turns on a configuration-driven schedule and `CopilotSessionServiceTest` covers the purge.
 - **Backups**: encrypted nightly dump and WAL archive in `infra/k8s/base/pg-backup-cronjob.yaml` with 90 day retention; restore and PITR targets before the latest completed erasure are refused by `scripts/restore-window-check.mjs`, and the backend exposes the minimum restore point from the append-only evidence tables with an audited override plus mandatory re-erasure follow-up.
 
 ## Legal basis
@@ -97,7 +94,7 @@ operator processes on documented instructions under [dpa-template.md](../dpa-tem
 | Notification purge windows | `awap.notification.read-retention-days` (30), `awap.notification.unread-retention-days` (180), `NotificationDeliveryPurgeSchedulerTest` | Holds |
 | Platform audit retention | `awap.audit.platform-retention-days` (400), `AuditRetentionSchedulerTest`, `AuditRetentionPolicyTest` | Holds for PLATFORM rows; TENANT rows follow the tenant policy |
 | Outbox retention | `awap.outbox.retention-days` (7), `OutboxPurgeSchedulerTest` | Holds; archive before delete |
-| Copilot session retention | `CopilotRetentionJob` | Implemented, untested (G6) |
+| Copilot session retention | `CopilotRetentionJob`, `CopilotSessionServiceTest` | Holds; expired turns are purged |
 | Execution-log retention | `awap.execution-log.retention.days` (7), `ExecutionLogRetentionSchedulerTest`, `ExecutionLogRetentionIT` | Holds; archive before delete, legal-hold rows excluded, deleting tenants skipped |
 | Workflow, form and task retention | `awap.retention.workflow-data.batch-size` (500), `tenant_retention_policies`, `WorkflowDataRetentionSchedulerTest`, `WorkflowDataRetentionIT` | Holds; archive before delete, active work and holds skipped, dry-run matches purge |
 | Backup retention | `infra/k8s/base/pg-backup-cronjob.yaml` 90 days with object lock, `scripts/restore-window-check.mjs`, `ErasureWindowIT` | Holds; pre-erasure restore points refused unless audited override with a re-erasure follow-up |
@@ -204,12 +201,12 @@ its configuration block and endpoint, both of which the gate compares against th
 
 ## Open gaps
 
-| Gap | Statement | Tracking issue |
-|---|---|---|
-| G6 | No dedicated retention and erasure test coverage | #658 |
+No open gaps. The former coverage gap G6 closed with the compliance test matrix in
+[compliance/README.md](README.md#compliance-test-matrix) and the compliance integration suites
+`ErasureComplianceIT`, `RetentionComplianceIT`, `ComplianceAuthorizationIT` and `PurgeResumeIT`.
 
-The audit keeps `status: open-gaps` until every gap is closed; the status changes in the pull
-request that delivers the last one.
+The audit keeps `status: current` while no gap is open; opening a gap flips it back to `open-gaps`
+in the same pull request.
 
 ## Data subject request workflow
 

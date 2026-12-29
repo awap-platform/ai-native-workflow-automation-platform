@@ -32,6 +32,30 @@ proves that the family summary in [iso-27001-isms.md](../iso-27001-isms.md) stil
 Paths are repository-relative. An absolute path, a parent traversal or a URL is rejected so the
 checklist can never cite customer or personal data outside the repository.
 
+## Compliance test matrix
+
+Every compliance guard has a branch-to-test table entry and a named production mutation that must
+turn the test red (issue #658).
+
+| Guard / branch | Tests | Production mutation that must fail a test |
+|---|---|---|
+| Erasure verification gate (unverified request changes no rows) | `ErasureComplianceIT.unverifiedRequestChangesNoRows`, `ComplianceAuthorizationIT.rejectsAnAccessRequestExecutionAndAnUnverifiedRequest` | Remove the `verified()`/status check before `execute` |
+| Erasure tenant filter and cross-subject scope | `ErasureComplianceIT.crossTenantAndCrossSubjectRequestsChangeOnlyTheirTarget` | Remove `tenant_id` or subject predicate from a `SubjectErasureRepository` statement |
+| Erasure per-table delete, anonymise and retain behaviour | `ErasureComplianceIT.erasesASeededSubjectAndAssertsDeletedAnonymisedAndRetainedRowsPerTable` | Drop a step from `ErasureStep` or stop anonymising task comments/notifications |
+| Erasure role check, foreign tenant and rate limit | `ComplianceAuthorizationIT.returns403ForNonAdminAndForeignTenantWithoutChangingRows`, `ComplianceAuthorizationIT.returns429PastTheRateLimitAndAllowsADifferentActor` | Remove `requireTenantAdmin`/`requireTenantScope` or the `ErasureRequestRateLimiter.check` call |
+| Erasure retained-row exception and personal marker cleanup | `ErasureComplianceIT.erasesASeededSubjectAndAssertsDeletedAnonymisedAndRetainedRowsPerTable`, `ErasureIT.redactsOnlyTheRequestedTenantAuditRows` | Delete `organization_audit_events` or skip `redactAuditEvents`/`evictCaches` |
+| Erasure resumable failure without double counting | `ErasureComplianceIT.resumesAFailedStepWithoutDoubleCountingAndClearsThePersonalMarker`, `ErasureIT.resumesAfterAFailedStepWithoutDoubleCountingAndKeepsTheEvidenceSingle` | Ignore `completedSteps` when resuming |
+| Retention fixed-clock boundary (expiry check) | `RetentionComplianceIT.purgesExpiredRowsAndKeepsRowsInsideTheActiveWindowAndAtTheFixedBoundary`, `RetentionPolicyTest`, `ExecutionLogRetentionPolicyTest` | Change the cutoff predicate from `<` to `<=` |
+| Active workflow and open-task protection | `RetentionComplianceIT.leavesActiveWorkflowsLegalHoldRowsOtherTenantsAndDeletingTenantsUntouched` | Remove the open-task `NOT EXISTS` predicate from the eligibility and delete helpers |
+| Legal-hold check | `RetentionComplianceIT.leavesActiveWorkflowsLegalHoldRowsOtherTenantsAndDeletingTenantsUntouched`, `ExecutionLogRetentionIT` | Remove `retention_hold = FALSE`/`legal_hold = FALSE` from claim/delete |
+| Deleting-tenant skip and archiving before delete | `RetentionComplianceIT.leavesActiveWorkflowsLegalHoldRowsOtherTenantsAndDeletingTenantsUntouched`, `PurgeResumeIT.resumesAFailedWorkflowDataPurgeWithoutDoubleCounting`, `PurgeResumeIT.resumesAFailedExecutionLogPurgeWithoutDoubleCounting` | Remove `awap_active_tenant_ids` deletion filter or delete before archive |
+| Retained evidence and tenant purge rows | `ErasureComplianceIT.erasesASeededSubjectAndAssertsDeletedAnonymisedAndRetainedRowsPerTable`, `TenantPurgeIT` | Drop the append-only trigger or delete `erasure_evidence` during tenant purge |
+| ISO checklist validator | `IsoChecklistValidatorTest`, `scripts/test/isoChecklist.test.mjs` | Remove dead-path or Partial-issue validation |
+| Inventory legal basis, evidence token and path resolution | `InventoryValidatorTest`, `scripts/test/kvkkInventory.test.mjs` | Stop resolving evidence tokens or skip the legal-basis check |
+| Compliance claim requires a resolvable implementation path | `InventoryValidatorTest.InventoryValidatorTest fails for a claim without an implementation path`, `scripts/test/check-compliance.test.mjs` | Stop checking claim rows for an implementation link |
+| Audit record validator | `scripts/test/auditRecords.test.mjs` | Remove the currency or evidence-path check |
+| Inventory table coverage fixture | `InventoryValidatorTest.every processing inventory storage table has an erasure compliance fixture entry` | Add an inventory storage table without adding it to the erasure fixture |
+
 ## Updating the checklist
 
 1. Edit `iso27001-controls.yaml`: set the status, paths, owner and issue of each control you change.
