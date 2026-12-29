@@ -1167,6 +1167,7 @@ jobs:
           node --test "scripts/test/zapWorkflow.test.mjs"
           node --test "scripts/test/oncallRotation.test.mjs"
           node --test "scripts/test/incidentAutomation.test.mjs"
+          node --test "scripts/test/docConsistency.test.mjs"
           node scripts/check-docs-drift.mjs
           node scripts/validate-oncall-rotation.mjs
           node scripts/check-incidents.mjs

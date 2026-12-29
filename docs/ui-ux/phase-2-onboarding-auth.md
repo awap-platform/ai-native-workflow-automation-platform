@@ -157,7 +157,7 @@ Four steps: **Workspace → Administrator → Security → Summary**.
 ## Definition of done
 
 - [x] Register wizard with per-step validation, password policy, consent and summary.
-- [x] Login card with brand, SSO placeholders, language/theme, error/rate-limit/expired states.
+- [x] Login card with brand, SSO provider section with enabled providers and an accurate empty-provider message, language/theme, error/rate-limit/expired states.
 - [x] Tenant picker with auto-select, multi-tenant cards, empty/403/500 states.
 - [x] Invitation acceptance for new and existing users.
 - [x] Password strength + show/hide + Caps Lock.

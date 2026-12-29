@@ -130,7 +130,7 @@ describe("LoginCard SSO", () => {
     renderWithTenant("acme");
 
     expect(await screen.findByTestId("sso-empty")).toHaveTextContent(
-      "Single sign-on is not available for this workspace. Use your email and password instead.",
+      "No single sign-on provider is configured for this workspace yet. Use your email and password, or ask an administrator to enable one.",
     );
     expect(screen.queryByRole("region", { name: /single sign-on/i })).not.toBeInTheDocument();
   });

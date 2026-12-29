@@ -91,7 +91,7 @@
   "auth.ssoSection": "Tek oturum açma",
   "auth.ssoContinue": "{name} ile devam et",
   "auth.ssoLoading": "Tek oturum açma denetleniyor…",
-  "auth.ssoEmpty": "Bu çalışma alanı için tek oturum açma kullanılamıyor. Bunun yerine e-posta ve parolanızla giriş yapın.",
+  "auth.ssoEmpty": "Bu çalışma alanı için henüz yapılandırılmış bir tek oturum açma sağlayıcısı yok. E-posta ve parolanızla giriş yapın veya yöneticinizden bir sağlayıcı etkinleştirmesini isteyin.",
   "auth.ssoError": "Tek oturum açma seçenekleri yüklenemedi.",
   "auth.ssoRetry": "Yeniden dene",
   "auth.passwordManagerHint": "Parola yöneticileri desteklenir; tarayıcınızın otomatik doldurmasını kullanabilirsiniz.",

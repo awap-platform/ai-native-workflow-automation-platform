@@ -253,8 +253,12 @@ make coverage-baseline
 - RUM is wired and unit-tested but no RUM dashboard or alert consumes the
   `rum-vital` log line yet; the integration point is documented in
   [`../observability-rum.md`](../observability-rum.md).
-- The canary was not executed: no traffic was shifted and no live rollback was
-  triggered. The policy, alerts and runbook are implemented and validated.
+- The production canary was not executed: no production traffic was shifted and
+  no live production rollback was triggered. The local HTTP canary and rollback
+  drill executed on 2026-11-24 with evidence in
+  [`../release/evidence/canary-drill.json`](../release/evidence/canary-drill.json)
+  and [`../release/evidence/2026-11-24-canary-drill.md`](../release/evidence/2026-11-24-canary-drill.md);
+  the policy, alerts and runbook are implemented and validated.
 - UAT has not been run; [`../uat-plan.md`](../uat-plan.md) records the tasks,
   threshold and the evidence required.
 - The JavaScript-disabled and older-browser notices are informational; the
