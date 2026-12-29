@@ -16,14 +16,16 @@
  * Prometheus container (Docker required, Linux/CI friendly).
  */
 import { spawn, spawnSync } from "node:child_process";
-import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { evaluateQueryExpectation, failedChecksSummary } from "./lib/query-validation.mjs";
 import { renderBackendMetrics, renderExporterMetrics } from "./synthetic-metrics.mjs";
 
 const DASHBOARD = new URL("../grafana/provisioning/dashboards/awap.json", import.meta.url);
 const EXPECTATIONS = new URL("../grafana/query-expectations.json", import.meta.url);
+const ALERT_RULES = new URL("./alert-rules.yml", import.meta.url);
 const IMAGE = process.env.PROMETHEUS_IMAGE ?? "prom/prometheus:v2.55.0";
 const EXTERNAL_URL = process.env.PROMETHEUS_LIVE_URL;
 const VARIABLE = /\$(tenant|channel)/;
@@ -107,6 +109,8 @@ function writePrometheusConfig(metricsPort) {
     "global:",
     "  scrape_interval: 1s",
     "  evaluation_interval: 1s",
+    "rule_files:",
+    "  - alert-rules.yml",
     "scrape_configs:",
     "  - job_name: awap-backend",
     "    metrics_path: /metrics",
@@ -198,10 +202,13 @@ async function main() {
     if (synthetic) {
       configDir = await mkdtemp(join(tmpdir(), "awap-prometheus-"));
       const configFile = join(configDir, "prometheus.yml");
+      const rulesFile = join(configDir, "alert-rules.yml");
       await writeFile(configFile, writePrometheusConfig(synthetic.port));
+      await copyFile(ALERT_RULES, rulesFile);
       // mkdtemp creates a 0700 directory; the container's `nobody` user must read it.
       await chmod(configDir, 0o755);
       await chmod(configFile, 0o644);
+      await chmod(rulesFile, 0o644);
       prometheus = await startPrometheus(configDir);
     }
     const baseUrl = EXTERNAL_URL ?? prometheus.baseUrl;
@@ -230,6 +237,16 @@ async function main() {
         }
         throw error;
       }
+      await waitFor(
+        async () => {
+          const availability = await query(baseUrl, "awap:slo:backend_http_availability:ratio");
+          const latency = await query(baseUrl, "awap:slo:backend_http_latency_p95:5m");
+          const budget = await query(baseUrl, "awap:slo:backend_http_error_budget_remaining:ratio");
+          return availability.length === 1 && latency.length === 1 && budget.length === 1;
+        },
+        60_000,
+        "SLO recording rules to evaluate",
+      );
     }
 
     // Acceptance: local Prometheus scrapes the backend and the CDC exporter.
@@ -262,13 +279,13 @@ async function main() {
         const label = `panel "${panel.title}" [${target.refId}]`;
         const expr = substitute(target.expr, ALL_VALUE);
         const result = await query(baseUrl, expr);
-        const ok = expected === "empty" ? result.length === 0 : result.length > 0;
-        record(
-          checks,
-          `${label} (${expected})`,
-          ok,
-          `${result.length} series${ok ? "" : ` for: ${expr}`}`,
-        );
+        const outcome = evaluateQueryExpectation({
+          expected,
+          count: result.length,
+          label,
+          expr,
+        });
+        record(checks, `${label} (${expected})`, outcome.ok, outcome.detail);
 
         if (VARIABLE.test(target.expr)) {
           const sentinelResult = await query(baseUrl, substitute(target.expr, sentinel));
@@ -298,7 +315,7 @@ async function main() {
   const failed = checks.filter((check) => !check.ok);
   console.log(`\n${checks.length - failed.length}/${checks.length} checks passed.`);
   if (failed.length > 0) {
-    console.error(`\n${failed.length} check(s) failed.`);
+    console.error(`\n${failedChecksSummary(checks)}`);
     process.exitCode = 1;
   }
 }
