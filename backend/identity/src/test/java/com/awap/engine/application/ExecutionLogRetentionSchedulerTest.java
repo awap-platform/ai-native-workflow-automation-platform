@@ -183,19 +183,19 @@ class ExecutionLogRetentionSchedulerTest {
     assertThatThrownBy(
             () ->
                 new ExecutionLogRetentionScheduler(
-                    repo, batchPurger, meterRegistry, true, 0, 100, true, 10))
+                    repo, batchPurger, meterRegistry, null, true, 0, 100, true, 10))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("must be positive");
     assertThatThrownBy(
             () ->
                 new ExecutionLogRetentionScheduler(
-                    repo, batchPurger, meterRegistry, true, -1, 100, true, 10))
+                    repo, batchPurger, meterRegistry, null, true, -1, 100, true, 10))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("must be positive");
     assertThatThrownBy(
             () ->
                 new ExecutionLogRetentionScheduler(
-                    repo, batchPurger, meterRegistry, true, 7, 100, true, -5))
+                    repo, batchPurger, meterRegistry, null, true, 7, 100, true, -5))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("pause");
   }
@@ -246,6 +246,33 @@ class ExecutionLogRetentionSchedulerTest {
     } finally {
       Thread.interrupted();
     }
+  }
+
+  @Test
+  void usesTheTenantExecutionLogOverrideWhenPresent() {
+    ExecutionLogRetentionOverride policyRepository = mock(ExecutionLogRetentionOverride.class);
+    when(policyRepository.daysFor(TENANT)).thenReturn(3);
+    when(policyRepository.daysFor(OTHER_TENANT)).thenReturn(null);
+    when(repository.findActiveTenantIds()).thenReturn(List.of(TENANT, OTHER_TENANT));
+    when(purger.purgeBatch(eq(TENANT), any(), eq(policy)))
+        .thenReturn(new ExecutionLogBatchPurger.BatchOutcome(0, 0));
+    when(purger.purgeBatch(eq(OTHER_TENANT), any(), eq(policy)))
+        .thenReturn(new ExecutionLogBatchPurger.BatchOutcome(0, 0));
+    ExecutionLogRetentionScheduler tenantAware =
+        new ExecutionLogRetentionScheduler(
+            repository,
+            purger,
+            policy,
+            true,
+            Duration.ZERO,
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            registry,
+            policyRepository);
+
+    tenantAware.purgeExpired();
+
+    verify(purger).purgeBatch(eq(TENANT), eq(NOW.minus(Duration.ofDays(3))), eq(policy));
+    verify(purger).purgeBatch(eq(OTHER_TENANT), eq(NOW.minus(Duration.ofDays(7))), eq(policy));
   }
 
   @Test

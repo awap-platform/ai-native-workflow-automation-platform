@@ -7517,6 +7517,109 @@ paths:
                 $ref: "#/components/schemas/ProblemDetails"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /api/v1/admin/retention/policies:
+    get:
+      operationId: listRetentionPolicies
+      summary: List effective retention policies
+      description: >-
+        Returns the effective retention window per data class for the tenant, merging stored
+        overrides with the documented defaults. Requires USER_MANAGE and a tenant or system
+        administrator role; a foreign tenant requires SYSTEM_ADMIN.
+      tags: [Privacy]
+      parameters:
+        - name: tenantId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The effective retention policies.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RetentionPolicyResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/admin/retention/policies/{dataClass}:
+    put:
+      operationId: updateRetentionPolicy
+      summary: Set a tenant retention override
+      description: >-
+        Upserts the retention window in days for one data class. The window must be between 1 and
+        3650 days. Requires USER_MANAGE and a tenant or system administrator role; the change is
+        audited with the previous and new window.
+      tags: [Privacy]
+      parameters:
+        - name: dataClass
+          in: path
+          required: true
+          schema:
+            type: string
+            enum:
+              - WORKFLOW_INSTANCE
+              - EXECUTION_LOG
+              - FORM_SUBMISSION
+              - TASK
+              - TASK_COMMENT
+              - ATTACHMENT
+        - name: tenantId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RetentionPolicyUpdateRequest"
+      responses:
+        "200":
+          description: The stored retention policy.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RetentionPolicyResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/admin/retention/dry-run:
+    get:
+      operationId: retentionDryRun
+      summary: Count rows eligible for the next retention pass
+      description: >-
+        Returns the eligible row count, effective window and cutoff per data class for the tenant
+        using the same selection predicate as the purge helpers. Requires USER_MANAGE and a tenant
+        or system administrator role; a foreign tenant requires SYSTEM_ADMIN.
+      tags: [Privacy]
+      parameters:
+        - name: tenantId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Dry-run counts per class.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RetentionDryRunResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /api/v1/platform/tenant-deletions/{tenantId}:
     post:
       operationId: requestTenantDeletion
@@ -9837,6 +9940,64 @@ components:
           items:
             $ref: "#/components/schemas/NotificationPreferenceEntry"
 
+    RetentionPolicyUpdateRequest:
+      type: object
+      required: [retentionDays]
+      properties:
+        retentionDays:
+          type: integer
+          minimum: 1
+          maximum: 3650
+    RetentionPolicyResponse:
+      type: object
+      properties:
+        dataClass:
+          type: string
+          enum:
+            - WORKFLOW_INSTANCE
+            - EXECUTION_LOG
+            - FORM_SUBMISSION
+            - TASK
+            - TASK_COMMENT
+            - ATTACHMENT
+        retentionDays:
+          type: integer
+        defaultRetentionDays:
+          type: integer
+    RetentionClassCount:
+      type: object
+      properties:
+        dataClass:
+          type: string
+          enum:
+            - WORKFLOW_INSTANCE
+            - EXECUTION_LOG
+            - FORM_SUBMISSION
+            - TASK
+            - TASK_COMMENT
+            - ATTACHMENT
+        retentionDays:
+          type: integer
+        defaultRetentionDays:
+          type: integer
+        cutoff:
+          type: string
+          format: date-time
+        eligibleCount:
+          type: integer
+    RetentionDryRunResponse:
+      type: object
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        generatedAt:
+          type: string
+          format: date-time
+        classes:
+          type: array
+          items:
+            $ref: "#/components/schemas/RetentionClassCount"
     CreateDataSubjectRequest:
       type: object
       required: [subjectId, type]

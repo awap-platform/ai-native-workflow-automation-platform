@@ -3466,6 +3466,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/retention/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List effective retention policies
+         * @description Returns the effective retention window per data class for the tenant, merging stored overrides with the documented defaults. Requires USER_MANAGE and a tenant or system administrator role; a foreign tenant requires SYSTEM_ADMIN.
+         */
+        get: operations["listRetentionPolicies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/retention/policies/{dataClass}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set a tenant retention override
+         * @description Upserts the retention window in days for one data class. The window must be between 1 and 3650 days. Requires USER_MANAGE and a tenant or system administrator role; the change is audited with the previous and new window.
+         */
+        put: operations["updateRetentionPolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/retention/dry-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count rows eligible for the next retention pass
+         * @description Returns the eligible row count, effective window and cutoff per data class for the tenant using the same selection predicate as the purge helpers. Requires USER_MANAGE and a tenant or system administrator role; a foreign tenant requires SYSTEM_ADMIN.
+         */
+        get: operations["retentionDryRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/platform/tenant-deletions/{tenantId}": {
         parameters: {
             query?: never;
@@ -4556,6 +4616,31 @@ export interface components {
             tenantId?: string;
             defaults?: components["schemas"]["NotificationPreferenceEntry"][];
             preferences?: components["schemas"]["NotificationPreferenceEntry"][];
+        };
+        RetentionPolicyUpdateRequest: {
+            retentionDays: number;
+        };
+        RetentionPolicyResponse: {
+            /** @enum {string} */
+            dataClass?: "WORKFLOW_INSTANCE" | "EXECUTION_LOG" | "FORM_SUBMISSION" | "TASK" | "TASK_COMMENT" | "ATTACHMENT";
+            retentionDays?: number;
+            defaultRetentionDays?: number;
+        };
+        RetentionClassCount: {
+            /** @enum {string} */
+            dataClass?: "WORKFLOW_INSTANCE" | "EXECUTION_LOG" | "FORM_SUBMISSION" | "TASK" | "TASK_COMMENT" | "ATTACHMENT";
+            retentionDays?: number;
+            defaultRetentionDays?: number;
+            /** Format: date-time */
+            cutoff?: string;
+            eligibleCount?: number;
+        };
+        RetentionDryRunResponse: {
+            /** Format: uuid */
+            tenantId?: string;
+            /** Format: date-time */
+            generatedAt?: string;
+            classes?: components["schemas"]["RetentionClassCount"][];
         };
         CreateDataSubjectRequest: {
             /** Format: uuid */
@@ -11701,6 +11786,85 @@ export interface operations {
                 };
             };
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listRetentionPolicies: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The effective retention policies. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionPolicyResponse"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    updateRetentionPolicy: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+            };
+            header?: never;
+            path: {
+                dataClass: "WORKFLOW_INSTANCE" | "EXECUTION_LOG" | "FORM_SUBMISSION" | "TASK" | "TASK_COMMENT" | "ATTACHMENT";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetentionPolicyUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The stored retention policy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionPolicyResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    retentionDryRun: {
+        parameters: {
+            query?: {
+                tenantId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dry-run counts per class. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionDryRunResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     getTenantDeletionStatus: {

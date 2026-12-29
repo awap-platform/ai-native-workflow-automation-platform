@@ -21,6 +21,7 @@ implements in code and configuration, with a focus on retention and right-to-era
 |---|---|---|---|
 | Outbox events | `outbox_events` (partitioned) | 7 days (`OUTBOX_RETENTION_DAYS`) | Archived to JSONL (`OUTBOX_ARCHIVE_PATH`) then deleted by [`JsonlOutboxEventArchiver.java`](../backend/identity/src/main/java/com/awap/engine/application/JsonlOutboxEventArchiver.java). |
 | Outbox archive | JSONL on disk | Follows tenant erasure SLA | Deleted with tenant data on right-to-erasure request. |
+| Workflow data (instances, submissions, tasks, comments, attachments) | `workflow_instances`, `form_submissions`, `tasks`, `task_comments`, `task_attachments` | 365 days default per class, tenant override 1 to 3650 days | Archived to tenant-scoped JSONL then deleted in bounded batches by [`WorkflowDataRetentionScheduler.java`](../backend/identity/src/main/java/com/awap/retention/application/WorkflowDataRetentionScheduler.java); active workflows, open tasks, held rows and deleting tenants are skipped. |
 | Execution logs | `execution_logs` | 7 days (`EXECUTION_LOG_RETENTION_DAYS`, configurable 1 day to 10 years) | Archived to tenant-scoped JSONL then deleted in bounded batches by [`ExecutionLogRetentionScheduler.java`](../backend/identity/src/main/java/com/awap/engine/application/ExecutionLogRetentionScheduler.java); legal-hold rows stay and tenants pending deletion are left to the tenant purge worker. |
 | PostgreSQL backups | MinIO `awap-postgres-backups` | 90 days (GOVERNANCE object lock default retention) | Versioned with object lock; deleted after retention; restore drill validates recoverability. |
 | Object storage (documents/files) | MinIO buckets with versioning | Per-tenant policy | Soft delete + version archive; hard delete on erasure. |
@@ -44,6 +45,28 @@ Execution-log retention is implemented by `ExecutionLogRetentionScheduler` (issu
    on an archive failure.
 5. Proof: `ExecutionLogRetentionSchedulerTest`, `ExecutionLogRetentionPolicyTest`,
    `JsonlExecutionLogArchiverTest` and the PostgreSQL suite `ExecutionLogRetentionIT`.
+
+## Workflow data retention (policy → code mapping)
+
+Implemented by `WorkflowDataRetentionScheduler` (issue #654):
+
+1. `tenant_retention_policies` stores per-tenant overrides per data class under RLS; the effective
+   policy merges overrides with defaults (365 days for workflow instances, submissions, tasks,
+   comments and attachments; 7 days for execution logs) within 1 to 3650 days.
+2. `/api/v1/admin/retention/policies` and `/api/v1/admin/retention/policies/{dataClass}` let a
+   tenant admin read and update overrides; every update writes a `RETENTION_POLICY_UPDATED` audit
+   row with the old and new window. `/api/v1/admin/retention/dry-run` returns eligible counts per
+   class using the same predicate as the purge.
+3. `WorkflowDataRetentionScheduler` visits active tenants only and drains each of the five classes
+   in bounded batches through `RetentionBatchPurger`: claim with a token under `FOR UPDATE SKIP
+   LOCKED`, archive to `<archive-path>/<tenantId>/<class>.jsonl`, delete by token. Active
+   workflows, open tasks, `retention_hold` rows and tenants pending deletion are never removed; an
+   archive failure releases the claim and deletes nothing for that batch.
+4. Metrics: `awap.workflowdata.retention.archived`, `awap.workflowdata.retention.purged` and
+   `awap.workflowdata.retention.archive_failed`, tagged by class and tenant.
+5. Proof: `WorkflowDataRetentionSchedulerTest`, `RetentionPolicyTest`,
+   `RetentionDryRunControllerTest`, `JsonlRetentionArchiverTest` and the PostgreSQL suite
+   `WorkflowDataRetentionIT`.
 
 ## Verification
 

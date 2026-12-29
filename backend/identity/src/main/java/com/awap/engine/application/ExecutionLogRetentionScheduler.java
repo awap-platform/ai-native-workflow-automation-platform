@@ -36,6 +36,7 @@ public class ExecutionLogRetentionScheduler {
   private final ExecutionLogRetentionRepository repository;
   private final ExecutionLogBatchPurger purger;
   private final ExecutionLogRetentionPolicy policy;
+  private final ExecutionLogRetentionOverride policyOverride;
   private final boolean enabled;
   private final Duration batchPause;
   private final Clock clock;
@@ -46,6 +47,7 @@ public class ExecutionLogRetentionScheduler {
       ExecutionLogRetentionRepository repository,
       ExecutionLogBatchPurger purger,
       MeterRegistry meterRegistry,
+      ExecutionLogRetentionOverride policyOverride,
       @Value("${awap.execution-log.retention.enabled:true}") boolean enabled,
       @Value("${awap.execution-log.retention.days:7}") long retentionDays,
       @Value("${awap.execution-log.retention.batch-size:500}") int batchSize,
@@ -58,7 +60,8 @@ public class ExecutionLogRetentionScheduler {
         enabled,
         Duration.ofMillis(pauseMs),
         Clock.systemUTC(),
-        meterRegistry);
+        meterRegistry,
+        policyOverride);
   }
 
   public ExecutionLogRetentionScheduler(
@@ -69,12 +72,25 @@ public class ExecutionLogRetentionScheduler {
       Duration batchPause,
       Clock clock,
       MeterRegistry meterRegistry) {
+    this(repository, purger, policy, enabled, batchPause, clock, meterRegistry, null);
+  }
+
+  public ExecutionLogRetentionScheduler(
+      ExecutionLogRetentionRepository repository,
+      ExecutionLogBatchPurger purger,
+      ExecutionLogRetentionPolicy policy,
+      boolean enabled,
+      Duration batchPause,
+      Clock clock,
+      MeterRegistry meterRegistry,
+      ExecutionLogRetentionOverride policyOverride) {
     if (batchPause == null || batchPause.isNegative()) {
       throw new IllegalArgumentException("The execution log batch pause must not be negative.");
     }
     this.repository = repository;
     this.purger = purger;
     this.policy = policy;
+    this.policyOverride = policyOverride;
     this.enabled = enabled;
     this.batchPause = batchPause;
     this.clock = clock;
@@ -87,10 +103,11 @@ public class ExecutionLogRetentionScheduler {
     if (!enabled) {
       return new PurgeResult(0, 0);
     }
-    Instant cutoff = policy.cutoff(clock.instant());
+    Instant now = clock.instant();
     int totalDeleted = 0;
     int archiveFailures = 0;
     for (UUID tenantId : repository.findActiveTenantIds()) {
+      Instant cutoff = tenantCutoff(tenantId, now);
       int tenantDeleted = 0;
       while (true) {
         ExecutionLogBatchPurger.BatchOutcome outcome;
@@ -127,6 +144,16 @@ public class ExecutionLogRetentionScheduler {
       }
     }
     return new PurgeResult(totalDeleted, archiveFailures);
+  }
+
+  private Instant tenantCutoff(UUID tenantId, Instant now) {
+    if (policyOverride != null) {
+      Integer days = policyOverride.daysFor(tenantId);
+      if (days != null && days > 0) {
+        return now.minus(Duration.ofDays(days));
+      }
+    }
+    return policy.cutoff(now);
   }
 
   private void pauseBetweenBatches() {
