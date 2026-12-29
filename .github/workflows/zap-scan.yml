@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "0 4 * * 0"
-  # Run on every PR and push to main so the ZAP baseline acts as a merge gate.
+  # Run on every PR and push to main so the ZAP gate blocks vulnerable changes.
   pull_request:
   push:
     branches: [main]
@@ -14,12 +14,15 @@ permissions:
 
 jobs:
   zap:
-    name: Baseline Scan
+    name: ZAP Scan
     runs-on: ubuntu-latest
+    # Bounded job budget so a hung stack or scan cannot hold the merge queue forever.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
       - name: Start the Docker Compose stack
+        timeout-minutes: 15
         env:
           CLAMAV_ENABLED: "false"
           AI_NODE_ENABLED: "false"
@@ -29,6 +32,7 @@ jobs:
         working-directory: infra
 
       - name: Wait for backend health
+        timeout-minutes: 8
         run: |
           for i in $(seq 1 60); do
             if curl -fsS http://localhost:8080/actuator/health; then exit 0; fi
@@ -36,10 +40,74 @@ jobs:
           done
           echo "Backend did not become healthy" && exit 1
 
-      - name: ZAP baseline scan
-        uses: zaproxy/action-baseline@v0.15.0
+      - name: Wait for frontend health
+        timeout-minutes: 8
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS -o /dev/null http://localhost:3000; then exit 0; fi
+            sleep 5
+          done
+          echo "Frontend did not become healthy" && exit 1
+
+      - name: Run ZAP scan
+        timeout-minutes: 15
+        run: |
+          mkdir -p zap-report
+          chmod 777 zap-report
+          set +e
+          docker run --rm --network host \
+            -v "$PWD/zap-report:/zap/wrk:rw" \
+            -v "$PWD/.github/zap:/zap/rules:ro" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py \
+              -t http://localhost:3000 \
+              -a \
+              -c /zap/rules/rules.tsv \
+              -J report.json \
+              -w report.md \
+              -r report.html \
+              -m 5 \
+              -T 10
+          status=$?
+          set -e
+          # ZAP exits 1 (warnings) or 2 (alerts) after writing the report; the gate step decides
+          # which alerts block. Any other exit code means the scanner crashed and must fail.
+          if [ "$status" -gt 2 ]; then
+            echo "ZAP scan crashed with exit code $status" >&2
+            exit "$status"
+          fi
+
+      - name: Evaluate ZAP findings gate
+        if: always()
+        run: |
+          set +e
+          node scripts/zap-gate.mjs \
+            --report zap-report/report.json \
+            --baseline .github/zap/accepted-findings.json \
+            --summary zap-report/summary.md \
+            --tested-urls-out zap-report/tested-urls.txt
+          status=$?
+          if [ -f zap-report/summary.md ]; then
+            cat zap-report/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
+
+      - name: Upload ZAP report
+        if: always()
+        uses: actions/upload-artifact@v7
         with:
-          target: http://localhost:3000
-          cmd_options: "-a"
-          # The job has no issue-write permission; report findings in the log only.
-          allow_issue_writing: false
+          name: zap-report
+          path: |
+            zap-report/report.json
+            zap-report/report.md
+            zap-report/report.html
+            zap-report/summary.md
+            zap-report/tested-urls.txt
+          retention-days: 90
+          if-no-files-found: warn
+
+      - name: Tear down the Docker Compose stack
+        if: always()
+        timeout-minutes: 5
+        run: docker compose down -v --remove-orphans
+        working-directory: infra

@@ -39,7 +39,7 @@ report and the reproduction captures are stored with the Security owner under re
 
 | Scoped area | Tested surfaces | Evidence |
 |---|---|---|
-| `public_web` | Login, tenant onboarding, console pages, security headers | `PublicWebSecurityTest`, ZAP baseline |
+| `public_web` | Login, tenant onboarding, console pages, security headers | `PublicWebSecurityTest`, blocking ZAP DAST gate (`.github/workflows/zap-scan.yml`) |
 | `rest_api` | Public and admin API routes, pagination, idempotency, error handling | API contract tests, REST Assured suites |
 | `sso_oidc_saml` | OIDC authorization code and SAML assertion validation, replay and audience checks | `SamlAssertionValidatorTest`, `OidcIdTokenVerifierTest` |
 | `tenant_isolation` | Cross-tenant object access, RLS, platform admin scope | `TenantIsolationIT` |
@@ -54,7 +54,7 @@ report and the reproduction captures are stored with the Security owner under re
 | `black_box_web_and_api_testing` | Public web and REST API tested without source knowledge on the staging snapshot |
 | `authenticated_role_matrix_testing` | Every role against tenant-scoped and platform-scoped operations |
 | `manual_source_assisted_review` | Targeted review of SSO validation, file scanning, webhook delivery and AI tool boundaries |
-| `automated_dast_sast_corroboration` | ZAP baseline, CodeQL and Trivy results compared with manual findings |
+| `automated_dast_sast_corroboration` | Blocking ZAP baseline scan (Medium/High findings fail with a versioned accepted baseline) on every PR, push to main and weekly schedule, CodeQL and Trivy results compared with manual findings |
 
 ## Constraints
 

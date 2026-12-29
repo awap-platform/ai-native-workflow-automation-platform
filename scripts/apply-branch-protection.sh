@@ -93,6 +93,8 @@ REQUIRED_CHECKS=(
   # Issue 545: both documentation drift and the file-size ratchet are hard merge gates.
   "Docs Drift"
   "File Size Budget"
+  # Issue #657: the ZAP DAST scan is a blocking merge gate.
+  "ZAP Scan"
 )
 
 # Jobs that are intentionally not required: `pact-gate` only runs once a Pact
@@ -379,6 +381,7 @@ is_allowed_unrequired() {
 validate_policy() {
   local ci="$WORKFLOWS_DIR/ci.yml"
   local compatibility="$WORKFLOWS_DIR/version-compatibility.yml"
+  local zap="$WORKFLOWS_DIR/zap-scan.yml"
   local names="" matrix_checks="" available="" name check
 
   if [ ! -f "$ci" ] && [ ! -f "$compatibility" ]; then
@@ -386,7 +389,7 @@ validate_policy() {
       "no CI workflows found in '$WORKFLOWS_DIR'; cannot validate the required check names."
   fi
 
-  names="$(job_names "$ci"; job_names "$compatibility")"
+  names="$(job_names "$ci"; job_names "$compatibility"; job_names "$zap")"
   matrix_checks="$(reusable_matrix_checks)"
   available="$(printf '%s\n%s\n' "$names" "$matrix_checks")"
 

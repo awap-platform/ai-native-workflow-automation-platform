@@ -148,6 +148,35 @@ function canaryEvidence(overrides = {}) {
   };
 }
 
+test("zap gate: missing, empty, malformed and wrong-schema inputs are exit 2", () => {
+  const root = fixture({
+    "empty.json": "",
+    "malformed.json": "{ not json",
+    "list.json": "[]",
+    "no-site.json": '{"alerts":[]}',
+    "empty-site.json": '{"site":[]}',
+    "clean.json": JSON.stringify({ site: [{ "@name": "http://localhost:3000", alerts: [] }] }),
+    "baseline.json": JSON.stringify({ schema: 1, entries: [] }),
+  });
+  const base = ["scripts/zap-gate.mjs", "--baseline", join(root, "baseline.json")];
+
+  assert.equal(runGate([...base, "--report", join(root, "absent.json")]).status, 2);
+  assert.equal(runGate([...base, "--report", join(root, "empty.json")]).status, 2);
+  assert.equal(runGate([...base, "--report", join(root, "malformed.json")]).status, 2);
+  assert.equal(runGate([...base, "--report", join(root, "list.json")]).status, 2);
+  assert.equal(runGate([...base, "--report", join(root, "no-site.json")]).status, 2);
+  assert.equal(runGate([...base, "--report", join(root, "empty-site.json")]).status, 2);
+
+  const clean = runGate([
+    "scripts/zap-gate.mjs",
+    "--report",
+    join(root, "clean.json"),
+    "--baseline",
+    join(root, "baseline.json"),
+  ]);
+  assert.equal(clean.status, 0);
+});
+
 test("canary evidence: missing, empty, malformed and wrong-schema input is exit 2", () => {
   const root = fixture({
     "policy.json": CANARY_POLICY,

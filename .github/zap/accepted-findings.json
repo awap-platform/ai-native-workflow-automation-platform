@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "updated_at": "2026-12-29",
+  "description": "Versioned accepted ZAP findings baseline. New High or Medium findings fail the gate unless accepted here with an owner and expiry; expired entries fail the gate.",
+  "entries": []
+}
