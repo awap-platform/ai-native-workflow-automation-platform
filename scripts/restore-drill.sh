@@ -21,6 +21,8 @@
 #   EVIDENCE_DIR       evidence output directory (default docs/release/evidence)
 #   RTO_THRESHOLD_SECONDS  acceptance threshold (default 14400)
 #   REPLICATION_OBSERVED_LAG_SECONDS  optional measured replication lag to record in evidence (RPO target 900)
+#   RESTORE_DRILL_STATUS_FILE  optional path to write restore drill metric status JSON
+#   RESTORE_DRILL_MEASURED_RPO_SECONDS  required measured RPO when RESTORE_DRILL_STATUS_FILE is set
 #   COMMIT             commit sha for evidence (default current HEAD)
 #   RUN_ID             run id for evidence (default GITHUB_RUN_ID or local)
 #   BACKUP_ENCRYPTION_KEY           passphrase for GPG-encrypted .gpg backups
@@ -319,4 +321,15 @@ node "$SCRIPT_DIR/restore-drill-evidence.mjs" \
   $LAG_ARGS \
   --generated-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
+if [ -n "${RESTORE_DRILL_STATUS_FILE:-}" ]; then
+  if [ -z "${RESTORE_DRILL_MEASURED_RPO_SECONDS:-}" ]; then
+    echo "restore-drill: ALERT measured RPO measurement is required to publish drill metrics" >&2
+    exit 1
+  fi
+  case "$RESTORE_DRILL_MEASURED_RPO_SECONDS" in
+    ''|*[!0-9]*) echo "restore-drill: ALERT measured RPO must be a non-negative integer" >&2; exit 1 ;;
+  esac
+  printf '{"lastSuccessTimestampSeconds":%s,"failed":0,"durationSeconds":%s,"measuredRpoSeconds":%s}\n' \
+    "$(date +%s)" "$RTO" "$RESTORE_DRILL_MEASURED_RPO_SECONDS" > "$RESTORE_DRILL_STATUS_FILE"
+fi
 echo "restore-drill: Flyway validate matched; drill PASSED (RPO<=15min, RTO=${RTO}s <= ${RTO_THRESHOLD_SECONDS}s)"

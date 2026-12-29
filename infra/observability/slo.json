@@ -262,7 +262,9 @@
         "AwapReplicationJobFailed",
         "AwapReplicationLagHigh",
         "AwapReplicationRunSlow",
-        "AwapReplicationSuccessMissing"
+        "AwapReplicationSuccessMissing",
+        "AwapRestoreDrillFailed",
+        "AwapRestoreRpoBreach"
       ],
       "runbook_url": "docs/operations-runbook.md#o41-backup-and-replication-alerts"
     },
@@ -370,6 +372,8 @@
     "AwapReplicationLagHigh": "backup_and_dr_freshness",
     "AwapReplicationRunSlow": "backup_and_dr_freshness",
     "AwapReplicationSuccessMissing": "backup_and_dr_freshness",
+    "AwapRestoreDrillFailed": "backup_and_dr_freshness",
+    "AwapRestoreRpoBreach": "backup_and_dr_freshness",
     "AwapRumClsP75High": "frontend_web_vitals",
     "AwapRumIngestDropping": "frontend_web_vitals",
     "AwapRumInpP75Slow": "frontend_web_vitals",

@@ -390,6 +390,7 @@ tests:
         alertname: AwapBackupJobFailed
         exp_alerts:
           - exp_labels:
+              service: backup
               severity: critical
             exp_annotations:
               summary: "PostgreSQL backup job failed"
@@ -408,16 +409,17 @@ tests:
   - interval: 1m
     input_series:
       - series: 'awap_backup_last_success_timestamp_seconds'
-        values: '0x1560'
+        values: '0x1580'
     alert_rule_test:
-      - eval_time: 25h
+      - eval_time: 1575m
         alertname: AwapBackupMissing
         exp_alerts:
           - exp_labels:
+              service: backup
               severity: critical
             exp_annotations:
-              summary: "No successful PostgreSQL backup for more than 24 hours"
-              description: "The latest successful backup timestamp is older than 24 hours; run the backup job and restore drill replay."
+              summary: "No successful PostgreSQL backup for more than 26 hours"
+              description: "The latest successful backup timestamp is older than 26 hours; run the backup job and follow runbook O41."
               runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o41-backup-and-replication-alerts"
 
   - interval: 1m
@@ -429,6 +431,82 @@ tests:
         alertname: AwapBackupMissing
         exp_alerts: []
 
+  # Dead-man rule fires when the backup success series disappears for the full 26h window.
+  - interval: 1m
+    input_series:
+      - series: 'awap_unrelated_probe'
+        values: '1x1600'
+    alert_rule_test:
+      - eval_time: 1570m
+        alertname: AwapBackupMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              service: backup
+              severity: critical
+            exp_annotations:
+              summary: "PostgreSQL backup success metric has been absent for 26 hours"
+              description: "No backup success metric was observed for 26 hours; check the CronJob, the Pushgateway and the metrics reporter sidecar."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o41-backup-and-replication-alerts"
+
+  - interval: 1m
+    input_series:
+      - series: 'awap_backup_last_success_timestamp_seconds'
+        values: '3600x1520'
+    alert_rule_test:
+      - eval_time: 25h
+        alertname: AwapBackupMetricsMissing
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'awap_restore_drill_last_run_failed'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: AwapRestoreDrillFailed
+        exp_alerts:
+          - exp_labels:
+              service: backup
+              severity: critical
+            exp_annotations:
+              summary: "Restore drill failed"
+              description: "The restore drill reported a failed run; inspect the latest restore drill evidence and follow runbook O41."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o41-backup-and-replication-alerts"
+
+  - interval: 1m
+    input_series:
+      - series: 'awap_restore_drill_last_run_failed'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: AwapRestoreDrillFailed
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'awap_restore_drill_measured_rpo_seconds'
+        values: '901x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: AwapRestoreRpoBreach
+        exp_alerts:
+          - exp_labels:
+              service: backup
+              severity: critical
+            exp_annotations:
+              summary: "Measured restore RPO exceeds 900 seconds"
+              description: "The restore drill measured RPO above the 900 second target; inspect the drill evidence and replay WAL."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o41-backup-and-replication-alerts"
+
+  - interval: 1m
+    input_series:
+      - series: 'awap_restore_drill_measured_rpo_seconds'
+        values: '900x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: AwapRestoreRpoBreach
+        exp_alerts: []
+
   - interval: 1m
     input_series:
       - series: 'awap_replication_last_run_failed'
@@ -438,6 +516,7 @@ tests:
         alertname: AwapReplicationJobFailed
         exp_alerts:
           - exp_labels:
+              service: replication
               severity: critical
             exp_annotations:
               summary: "MinIO cross-region replication job failed"
@@ -462,6 +541,7 @@ tests:
         alertname: AwapReplicationLagHigh
         exp_alerts:
           - exp_labels:
+              service: replication
               severity: critical
             exp_annotations:
               summary: "MinIO replication lag exceeds the 15 minute RPO"
@@ -483,6 +563,7 @@ tests:
         alertname: AwapReplicationSuccessMissing
         exp_alerts:
           - exp_labels:
+              service: replication
               severity: critical
             exp_annotations:
               summary: "MinIO replication success metric is missing"
@@ -507,6 +588,7 @@ tests:
         alertname: AwapReplicationRunSlow
         exp_alerts:
           - exp_labels:
+              service: replication
               severity: warning
             exp_annotations:
               summary: "MinIO replication run took longer than the 5 minute interval"

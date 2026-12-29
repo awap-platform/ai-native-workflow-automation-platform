@@ -346,6 +346,22 @@
       "source": "backup-metrics-reporter pushgateway (awap-pg-backup uploaded artifact count)"
     },
     {
+      "name": "awap_restore_drill_last_success_timestamp_seconds",
+      "source": "backup-metrics-reporter pushgateway (restore drill last success timestamp)"
+    },
+    {
+      "name": "awap_restore_drill_last_run_failed",
+      "source": "backup-metrics-reporter pushgateway (restore drill failure gauge)"
+    },
+    {
+      "name": "awap_restore_drill_last_run_duration_seconds",
+      "source": "backup-metrics-reporter pushgateway (restore drill duration gauge)"
+    },
+    {
+      "name": "awap_restore_drill_measured_rpo_seconds",
+      "source": "backup-metrics-reporter pushgateway (restore drill measured RPO seconds)"
+    },
+    {
       "name": "awap_replication_last_success_timestamp_seconds",
       "source": "backup-metrics-reporter pushgateway (awap-minio-replication last success timestamp)"
     },
