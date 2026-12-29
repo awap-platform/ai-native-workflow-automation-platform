@@ -7620,6 +7620,34 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /api/v1/platform/erasure-window/{tenantId}:
+    get:
+      operationId: getErasureWindow
+      summary: Read the tenant restore erasure window
+      description: >-
+        Returns the minimum allowed restore point for the tenant, which is the latest completed
+        erasure from the append-only evidence tables. A backup or PITR target before this instant
+        is refused unless an audited override with a re-erasure follow-up is recorded. Requires
+        USER_MANAGE and SYSTEM_ADMIN.
+      tags: [Privacy]
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The minimum allowed restore point.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErasureWindowResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /api/v1/platform/tenant-deletions/{tenantId}:
     post:
       operationId: requestTenantDeletion
@@ -9998,6 +10026,16 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RetentionClassCount"
+    ErasureWindowResponse:
+      type: object
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        minimumRestorePoint:
+          type: string
+          format: date-time
+          nullable: true
     CreateDataSubjectRequest:
       type: object
       required: [subjectId, type]

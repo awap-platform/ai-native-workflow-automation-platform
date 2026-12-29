@@ -35,9 +35,6 @@ sub_processors:
     purpose: knowledge retrieval embeddings for explicitly allowlisted tenants only
     transfer: HTTPS to the operator-configured endpoint
 gaps:
-  - id: G5
-    statement: The erasure window is not enforced when a backup is restored into a serving cluster.
-    issue: "#655"
   - id: G6
     statement: Retention and erasure behaviour has no dedicated automated test coverage.
     issue: "#658"
@@ -75,7 +72,7 @@ column of the inventory:
 - **Notifications**: read retention 30 days and unread retention 180 days come from `awap.notification.read-retention-days` and `awap.notification.unread-retention-days`, enforced by `NotificationDeliveryPurgeScheduler`.
 - **Execution logs**: `execution_logs` exists (`ExecutionLog.java`) and is archived then purged in bounded batches by `ExecutionLogRetentionScheduler` past the `awap.execution-log.retention.days` window (default 7 days); legal-hold rows are excluded and deleting tenants are left to the tenant purge worker.
 - **Copilot sessions**: `copilot_sessions` and `copilot_turns` exist (`CopilotSession.java`); `CopilotRetentionJob` removes turns on a configuration-driven schedule but has no dedicated test, gap G6.
-- **Backups**: encrypted nightly dump and WAL archive in `infra/k8s/base/pg-backup-cronjob.yaml` with 90 day retention; restore-side erasure window enforcement is missing, gap G5.
+- **Backups**: encrypted nightly dump and WAL archive in `infra/k8s/base/pg-backup-cronjob.yaml` with 90 day retention; restore and PITR targets before the latest completed erasure are refused by `scripts/restore-window-check.mjs`, and the backend exposes the minimum restore point from the append-only evidence tables with an audited override plus mandatory re-erasure follow-up.
 
 ## Legal basis
 
@@ -103,7 +100,7 @@ operator processes on documented instructions under [dpa-template.md](../dpa-tem
 | Copilot session retention | `CopilotRetentionJob` | Implemented, untested (G6) |
 | Execution-log retention | `awap.execution-log.retention.days` (7), `ExecutionLogRetentionSchedulerTest`, `ExecutionLogRetentionIT` | Holds; archive before delete, legal-hold rows excluded, deleting tenants skipped |
 | Workflow, form and task retention | `awap.retention.workflow-data.batch-size` (500), `tenant_retention_policies`, `WorkflowDataRetentionSchedulerTest`, `WorkflowDataRetentionIT` | Holds; archive before delete, active work and holds skipped, dry-run matches purge |
-| Backup retention | `infra/k8s/base/pg-backup-cronjob.yaml` 90 days with object lock | Holds; restore-side erasure window is G5 |
+| Backup retention | `infra/k8s/base/pg-backup-cronjob.yaml` 90 days with object lock, `scripts/restore-window-check.mjs`, `ErasureWindowIT` | Holds; pre-erasure restore points refused unless audited override with a re-erasure follow-up |
 
 ## Access logs and masking
 
@@ -172,7 +169,8 @@ twice. The retained minimum record is the tenant row itself: id, plan, timestamp
 column, except the tenant row and those two evidence tables and the deletion bookkeeping, is
 deleted; the `erasure_evidence` table holds counts only. A completed request answers a repeated
 confirmation with its existing evidence and touches nothing again. Backups of the deleted tenant
-expire on the 90 day schedule; restore-side enforcement remains gap G5. Proof lives in
+expire on the 90 day schedule; a restore target before the recorded deletion is refused by the
+erasure window check unless an audited override records the mandatory re-erasure follow-up. Proof lives in
 `TenantPurgeIT` (PostgreSQL), `TenantPurgeRepositoryTest` (repository SQL),
 `MinioTenantObjectStoreTest` and `TenantObjectCleanupIT` (object versions), and
 `TenantDeletionServiceTest`, `TenantPurgeWorkerTest`, `TenantPurgeSchedulerTest`,
@@ -208,7 +206,6 @@ its configuration block and endpoint, both of which the gate compares against th
 
 | Gap | Statement | Tracking issue |
 |---|---|---|
-| G5 | Erasure window not enforced on restore | #655 |
 | G6 | No dedicated retention and erasure test coverage | #658 |
 
 The audit keeps `status: open-gaps` until every gap is closed; the status changes in the pull
@@ -228,8 +225,9 @@ action, entity and timestamp and lose the actor and free-form values through
 `awap_redact_subject_audit`; task comments and copilot sessions keep their aggregate ids and are
 written by the sentinel `ANONYMISED_ACTOR`; notification deliveries keep the row with an opaque
 `erased:<requestId>` recipient; billing records keep the anonymised tenant reference; and backups
-expire on the 90 day schedule without being restored into a serving cluster (restore-side
-enforcement is gap G5). The workflow is implemented as of issue #651: a request is opened, verified
+expire on the 90 day schedule without being restored into a serving cluster: the restore window
+check refuses any target before the latest completed erasure unless an audited override records a
+mandatory re-erasure follow-up. The workflow is implemented as of issue #651: a request is opened, verified
 by an actor other than the subject, executed with a per-step progress record that resumes after a
 failure without double counting, and answered with one immutable evidence row. A completed request
 answers a repeated execution with its existing evidence and touches no table again.

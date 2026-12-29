@@ -367,3 +367,73 @@ test("restoreDrillScript.test.mjs stops before Flyway when the restored consiste
     rmSync(ctx.dir, { recursive: true, force: true });
   }
 });
+
+test("restoreDrillScript.test.mjs refuses a restore point before the erasure window and allows it after", () => {
+  const ctx = setupDocker();
+  try {
+    const backup = writeBackup(ctx, "valid.dump");
+    const windowFile = join(ctx.dir, "erasure-window.json");
+    writeFileSync(
+      windowFile,
+      JSON.stringify({ tenantId: "t1", minimumRestorePoint: "2026-12-20T10:00:00Z" }),
+    );
+    writeFileSync(`${backup}.metadata.json`, JSON.stringify({ restorePoint: "2026-12-19T10:00:00Z" }));
+    const blocked = run(ctx, ["--backup-file", backup], {
+      ERASURE_WINDOW_FILE: windowFile,
+      TENANT_ID: "t1",
+    });
+    assert.equal(blocked.status, 1);
+    assert.match(blocked.stderr, /restore-window: ALERT RESTORE_BEFORE_ERASURE/);
+    assert.match(blocked.stderr, /ALERT restore window check failed/);
+    assert.doesNotMatch(logText(ctx), /pg_restore --list/);
+
+    writeFileSync(`${backup}.metadata.json`, JSON.stringify({ restorePoint: "2026-12-21T10:00:00Z" }));
+    const allowed = run(ctx, ["--backup-file", backup], {
+      ERASURE_WINDOW_FILE: windowFile,
+      TENANT_ID: "t1",
+    });
+    assert.equal(allowed.status, 0, allowed.stderr);
+    assert.match(allowed.stdout, /restore window check passed/);
+    assert.match(logText(ctx), /pg_restore --list/);
+  } finally {
+    rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
+test("restoreDrillScript.test.mjs invokes the window check with RESTORE_TIMESTAMP and supports the audited override", () => {
+  const ctx = setupDocker();
+  try {
+    const backup = writeBackup(ctx, "valid.dump");
+    const windowFile = join(ctx.dir, "erasure-window.json");
+    writeFileSync(windowFile, JSON.stringify({ latestErasureAt: "2026-12-20T10:00:00Z" }));
+    const auditFile = join(ctx.dir, "override-audit.jsonl");
+    const overridden = run(ctx, ["--backup-file", backup], {
+      RESTORE_TIMESTAMP: "2026-12-19T10:00:00Z",
+      ERASURE_WINDOW_FILE: windowFile,
+      RESTORE_WINDOW_ALLOW_OVERRIDE: "1",
+      RESTORE_WINDOW_OVERRIDE_ACTOR: "operator",
+      RESTORE_WINDOW_OVERRIDE_REASON: "DR emergency",
+      RESTORE_WINDOW_OVERRIDE_AUDIT_FILE: auditFile,
+    });
+    assert.equal(overridden.status, 0, overridden.stderr);
+    const audit = JSON.parse(readFileSync(auditFile, "utf8").trim());
+    assert.equal(audit.reErasureStatus, "PENDING");
+    assert.ok(audit.followUpId);
+
+    const ctx2 = setupDocker();
+    try {
+      const backup2 = writeBackup(ctx2, "valid.dump");
+      const failedClosed = run(ctx2, ["--backup-file", backup2], {
+        RESTORE_TIMESTAMP: "2026-12-19T10:00:00Z",
+        ERASURE_WINDOW_REQUIRED: "1",
+      });
+      assert.equal(failedClosed.status, 1);
+      assert.match(failedClosed.stderr, /ERASURE_METADATA_MISSING/);
+      assert.doesNotMatch(logText(ctx2), /pg_restore --list/);
+    } finally {
+      rmSync(ctx2.dir, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});

@@ -3526,6 +3526,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/platform/erasure-window/{tenantId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the tenant restore erasure window
+         * @description Returns the minimum allowed restore point for the tenant, which is the latest completed erasure from the append-only evidence tables. A backup or PITR target before this instant is refused unless an audited override with a re-erasure follow-up is recorded. Requires USER_MANAGE and SYSTEM_ADMIN.
+         */
+        get: operations["getErasureWindow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/platform/tenant-deletions/{tenantId}": {
         parameters: {
             query?: never;
@@ -4641,6 +4661,12 @@ export interface components {
             /** Format: date-time */
             generatedAt?: string;
             classes?: components["schemas"]["RetentionClassCount"][];
+        };
+        ErasureWindowResponse: {
+            /** Format: uuid */
+            tenantId?: string;
+            /** Format: date-time */
+            minimumRestorePoint?: string | null;
         };
         CreateDataSubjectRequest: {
             /** Format: uuid */
@@ -11861,6 +11887,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetentionDryRunResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getErasureWindow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The minimum allowed restore point. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErasureWindowResponse"];
                 };
             };
             401: components["responses"]["Unauthorized"];

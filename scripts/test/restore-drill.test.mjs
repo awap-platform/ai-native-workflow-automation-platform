@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
+import {
+  assertOverrideFollowUp,
+  checkRestoreWindow,
+  parseErasureWindow,
+  resolveRestoreTimestamp,
+} from "../lib/restore-window.mjs";
 import {
   assertRtoThreshold,
   buildRtoEvidence,
@@ -325,6 +331,305 @@ test("ReplicationRpoEvidenceTest records observed replication lag below target a
           replicationObservedLagSeconds: -1,
         }),
       /non-negative integer/,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("RestoreWindowTest resolves explicit, sidecar metadata and file mtime restore timestamps", () => {
+  const dir = mkdtempSync(join(tmpdir(), "restore-window-"));
+  try {
+    const backup = join(dir, "awap.dump.gz.gpg");
+    writeFileSync(backup, "data");
+    assert.equal(
+      resolveRestoreTimestamp({ backupFile: backup, explicitTimestamp: "2026-12-29T10:00:00Z" }),
+      "2026-12-29T10:00:00Z",
+    );
+    assert.equal(
+      resolveRestoreTimestamp({
+        backupFile: backup,
+        stat: () => ({ mtimeMs: Date.parse("2026-12-28T00:00:00.000Z") }),
+      }),
+      "2026-12-28T00:00:00.000Z",
+    );
+    writeFileSync(`${backup}.metadata.json`, JSON.stringify({ restorePoint: "2026-12-27T01:02:03Z" }));
+    assert.equal(resolveRestoreTimestamp({ backupFile: backup }), "2026-12-27T01:02:03Z");
+    writeFileSync(`${backup}.metadata.json`, JSON.stringify({ createdAt: "2026-12-26T01:02:03Z" }));
+    assert.equal(
+      resolveRestoreTimestamp({ backupFile: backup, metadataFile: `${backup}.metadata.json` }),
+      "2026-12-26T01:02:03Z",
+    );
+    assert.throws(
+      () => resolveRestoreTimestamp({ backupFile: backup, explicitTimestamp: "2026-12-29T10:00:00+03:00" }),
+      /UTC ISO-8601/,
+    );
+    writeFileSync(`${backup}.metadata.json`, "{}");
+    assert.throws(() => resolveRestoreTimestamp({ backupFile: backup }), /restorePoint or createdAt/);
+    writeFileSync(`${backup}.metadata.json`, "not-json");
+    assert.throws(() => resolveRestoreTimestamp({ backupFile: backup }), /not valid JSON/);
+    const statOnly = join(dir, "stat-only.dump");
+    writeFileSync(statOnly, "data");
+    assert.throws(() => resolveRestoreTimestamp({ backupFile: statOnly, stat: () => ({}) }), /cannot resolve/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("RestoreWindowTest parses erasure window metadata and validates tenant scope", () => {
+  const parsed = parseErasureWindow(
+    JSON.stringify({ tenantId: "t1", minimumRestorePoint: "2026-12-20T10:00:00Z" }),
+    { tenantId: "t1" },
+  );
+  assert.equal(parsed.latestErasureAt, "2026-12-20T10:00:00Z");
+  assert.equal(parsed.expected, false);
+  assert.equal(parseErasureWindow({ latestErasureAt: null, expected: true }).latestErasureAt, null);
+  assert.throws(() => parseErasureWindow("not-json"), /not valid JSON/);
+  assert.throws(() => parseErasureWindow([]), /must be a JSON object/);
+  assert.throws(() => parseErasureWindow({ tenantId: "other" }, { tenantId: "t1" }), /does not match/);
+  assert.throws(() => parseErasureWindow({ latestErasureAt: "2026-12-20T10:00:00+03:00" }), /UTC/);
+});
+
+test("RestoreWindowTest allows after erasure or without records and refuses before or missing metadata", () => {
+  const latest = "2026-12-20T10:00:00Z";
+  assert.equal(
+    checkRestoreWindow({ restoreTimestamp: "2026-12-20T10:00:01Z", erasureWindow: { latestErasureAt: latest } }).reason,
+    "AFTER_ERASURE_WINDOW",
+  );
+  assert.equal(
+    checkRestoreWindow({ restoreTimestamp: "2026-12-20T10:00:00Z", erasureWindow: { latestErasureAt: latest } }).allowed,
+    true,
+  );
+  assert.equal(
+    checkRestoreWindow({ restoreTimestamp: "2026-12-20T09:00:00Z", erasureWindow: null }).reason,
+    "NO_ERASURE_RECORDS",
+  );
+  const early = checkRestoreWindow({
+    restoreTimestamp: "2026-12-19T10:00:00Z",
+    erasureWindow: { latestErasureAt: latest },
+  });
+  assert.equal(early.allowed, false);
+  assert.equal(early.reason, "RESTORE_BEFORE_ERASURE");
+  const oneSecond = checkRestoreWindow({
+    restoreTimestamp: "2026-12-20T09:59:59Z",
+    erasureWindow: { latestErasureAt: latest },
+  });
+  assert.equal(oneSecond.reason, "RESTORE_BEFORE_ERASURE");
+  const missing = checkRestoreWindow({
+    restoreTimestamp: "2026-12-20T10:00:00Z",
+    erasureWindow: null,
+    metadataExpected: true,
+  });
+  assert.equal(missing.allowed, false);
+  assert.equal(missing.reason, "ERASURE_METADATA_MISSING");
+});
+
+test("RestoreWindowTest override records an audit record with a mandatory re-erasure follow-up", () => {
+  const records = [];
+  const decision = checkRestoreWindow({
+    restoreTimestamp: "2026-12-19T10:00:00Z",
+    tenantId: "t1",
+    erasureWindow: { tenantId: "t1", latestErasureAt: "2026-12-20T10:00:00Z" },
+    allowOverride: true,
+    overrideActor: "operator",
+    overrideReason: "DR emergency",
+    auditWriter: (record) => records.push(record),
+    now: () => new Date("2026-12-29T10:00:00Z"),
+  });
+  assert.equal(decision.allowed, true);
+  assert.equal(decision.reason, "OVERRIDE_AUDITED");
+  assert.equal(decision.overrideUsed, true);
+  assert.equal(decision.reErasureRequired, true);
+  assert.ok(decision.followUpId);
+  assert.equal(records[0].reErasureStatus, "PENDING");
+  assert.equal(records[0].actorId, "operator");
+  assert.equal(assertOverrideFollowUp(decision), true);
+  assert.throws(
+    () => assertOverrideFollowUp({ ...decision, followUpId: null }),
+    /re-erasure follow-up/,
+  );
+  assert.equal(
+    checkRestoreWindow({
+      restoreTimestamp: "2026-12-19T10:00:00Z",
+      erasureWindow: { latestErasureAt: "2026-12-20T10:00:00Z" },
+      allowOverride: true,
+      overrideActor: "",
+      overrideReason: "x",
+      auditWriter: () => {},
+    }).reason,
+    "INVALID_OVERRIDE",
+  );
+  assert.equal(
+    checkRestoreWindow({
+      restoreTimestamp: "2026-12-19T10:00:00Z",
+      erasureWindow: { latestErasureAt: "2026-12-20T10:00:00Z" },
+      allowOverride: true,
+      overrideActor: "operator",
+      overrideReason: "DR",
+      auditWriter: () => {
+        throw new Error("disk full");
+      },
+    }).reason,
+    "OVERRIDE_AUDIT_FAILED",
+  );
+  assert.equal(
+    checkRestoreWindow({
+      restoreTimestamp: "2026-12-19T10:00:00Z",
+      erasureWindow: { latestErasureAt: "2026-12-20T10:00:00Z" },
+      allowOverride: true,
+      overrideActor: "operator",
+      overrideReason: "DR",
+    }).reason,
+    "OVERRIDE_AUDIT_FAILED",
+  );
+});
+
+test("restore-drill.test.mjs invokes the window check with the resolved restore timestamp", () => {
+  const dir = mkdtempSync(join(tmpdir(), "restore-window-cli-"));
+  try {
+    const backup = join(dir, "awap.dump.gz.gpg");
+    writeFileSync(backup, "data");
+    writeFileSync(`${backup}.metadata.json`, JSON.stringify({ restorePoint: "2026-12-19T10:00:00Z" }));
+    const windowFile = join(dir, "erasure-window.json");
+    writeFileSync(
+      windowFile,
+      JSON.stringify({ tenantId: "t1", minimumRestorePoint: "2026-12-20T10:00:00Z" }),
+    );
+    const blocked = spawnSync(
+      process.execPath,
+      [
+        "scripts/restore-window-check.mjs",
+        "--backup-file",
+        backup,
+        "--erasure-window-file",
+        windowFile,
+        "--tenant",
+        "t1",
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(blocked.status, 1, blocked.stderr);
+    const decision = JSON.parse(blocked.stdout);
+    assert.equal(decision.allowed, false);
+    assert.equal(decision.reason, "RESTORE_BEFORE_ERASURE");
+    assert.equal(decision.restoreTimestamp, "2026-12-19T10:00:00Z");
+    assert.match(blocked.stderr, /restore-window: ALERT RESTORE_BEFORE_ERASURE/);
+
+    const auditFile = join(dir, "override-audit.jsonl");
+    const override = spawnSync(
+      process.execPath,
+      [
+        "scripts/restore-window-check.mjs",
+        "--backup-file",
+        backup,
+        "--erasure-window-file",
+        windowFile,
+        "--tenant",
+        "t1",
+        "--allow-override",
+        "--override-actor",
+        "operator",
+        "--override-reason",
+        "disaster recovery",
+        "--override-audit-file",
+        auditFile,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(override.status, 0, override.stderr);
+    const overrideDecision = JSON.parse(override.stdout);
+    assert.equal(overrideDecision.reason, "OVERRIDE_AUDITED");
+    const audit = JSON.parse(readFileSync(auditFile, "utf8").trim());
+    assert.equal(audit.followUpId, overrideDecision.followUpId);
+    assert.equal(audit.reErasureStatus, "PENDING");
+
+    const missing = spawnSync(
+      process.execPath,
+      [
+        "scripts/restore-window-check.mjs",
+        "--backup-file",
+        backup,
+        "--erasure-window-file",
+        join(dir, "missing.json"),
+        "--require-metadata",
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(missing.status, 1);
+    assert.equal(JSON.parse(missing.stdout).reason, "ERASURE_METADATA_MISSING");
+    assert.equal(
+      spawnSync(process.execPath, ["scripts/restore-window-check.mjs", "--unknown"], { encoding: "utf8" }).status,
+      2,
+    );
+    writeFileSync(`${backup}.metadata.json`, JSON.stringify({ restorePoint: "2026-12-21T10:00:00Z" }));
+    const allowed = spawnSync(
+      process.execPath,
+      ["scripts/restore-window-check.mjs", "--backup-file", backup, "--erasure-window-file", windowFile],
+      { encoding: "utf8" },
+    );
+    assert.equal(allowed.status, 0, allowed.stderr);
+    assert.equal(JSON.parse(allowed.stdout).reason, "AFTER_ERASURE_WINDOW");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("RestoreWindowAuditTest scans backups, reports violations and writes metrics", () => {
+  const dir = mkdtempSync(join(tmpdir(), "restore-window-audit-"));
+  try {
+    const backupsDir = join(dir, "backups");
+    mkdirSync(backupsDir);
+    const windowFile = join(dir, "window.json");
+    writeFileSync(windowFile, JSON.stringify({ latestErasureAt: "2026-12-20T10:00:00Z" }));
+    for (const [name, restorePoint] of [
+      ["good.dump.gz", "2026-12-21T10:00:00Z"],
+      ["bad.dump.gz", "2026-12-19T10:00:00Z"],
+    ]) {
+      writeFileSync(join(backupsDir, name), "data");
+      writeFileSync(
+        join(backupsDir, `${name}.metadata.json`),
+        JSON.stringify({ restorePoint }),
+      );
+    }
+    const metrics = join(dir, "metrics.prom");
+    const result = spawnSync(
+      process.execPath,
+      [
+        "scripts/restore-window-audit.mjs",
+        "--backup-dir",
+        backupsDir,
+        "--erasure-window-file",
+        windowFile,
+        "--metrics-out",
+        metrics,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /VIOLATION bad.dump.gz/);
+    assert.match(result.stdout, /scanned 2 backup\(s\), 1 violation\(s\)/);
+    const metricsText = readFileSync(metrics, "utf8");
+    assert.match(metricsText, /awap_restore_window_violations_total 1/);
+    assert.match(metricsText, /awap_restore_window_backups_scanned_total 2/);
+
+    rmSync(join(backupsDir, "bad.dump.gz"));
+    rmSync(join(backupsDir, "bad.dump.gz.metadata.json"));
+    const clean = spawnSync(
+      process.execPath,
+      ["scripts/restore-window-audit.mjs", "--backup-dir", backupsDir, "--erasure-window-file", windowFile],
+      { encoding: "utf8" },
+    );
+    assert.equal(clean.status, 0, clean.stderr);
+    assert.match(clean.stdout, /0 violation\(s\)/);
+    assert.equal(
+      spawnSync(process.execPath, ["scripts/restore-window-audit.mjs", "--backup-dir", join(dir, "missing")], {
+        encoding: "utf8",
+      }).status,
+      2,
+    );
+    assert.equal(
+      spawnSync(process.execPath, ["scripts/restore-window-audit.mjs", "--bad"], { encoding: "utf8" }).status,
+      2,
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
