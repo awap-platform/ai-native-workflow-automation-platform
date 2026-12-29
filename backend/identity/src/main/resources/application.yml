@@ -112,6 +112,17 @@ awap:
       # indicator so operators can recognise it in pool metrics/logs.
       name: ${OUTBOX_POOL_NAME:awap-outbox-relay}
       maximum-pool-size: ${OUTBOX_POOL_SIZE:4}
+  retention:
+    workflow-data:
+      # Issue 654: workflow data classes are archived then purged per active tenant in bounded
+      # batches; per-tenant overrides live in tenant_retention_policies. Defaults are per class
+      # (365 days, execution logs 7 days) with bounds 1..3650 days enforced by the API and DB.
+      enabled: ${WORKFLOW_DATA_RETENTION_ENABLED:true}
+      batch-size: ${WORKFLOW_DATA_RETENTION_BATCH_SIZE:500}
+      pause-ms: ${WORKFLOW_DATA_RETENTION_PAUSE_MS:10}
+      archive-enabled: ${WORKFLOW_DATA_RETENTION_ARCHIVE_ENABLED:true}
+      archive-path: ${WORKFLOW_DATA_RETENTION_ARCHIVE_PATH:target/retention-archive}
+      cron: "${WORKFLOW_DATA_RETENTION_CRON:0 30 3 * * *}"
   execution-log:
     retention:
       # Issue 653: execution logs are archived then purged per active tenant in bounded batches.

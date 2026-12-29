@@ -16,7 +16,7 @@ storage location and retention/erasure behaviour.
 | Identity data | e-mail, full name, role, password hash | Authentication, authorisation, audit | Art. 6(1)(b) / KVKK 5(2)(c) | `users`, `sso_identities` | Account lifetime | Soft delete, then the verified erasure flow hard deletes the user row and the SSO identities and writes an evidence row | `backend/identity/src/main/java/com/awap/identity/domain/User.java`, `backend/identity/src/main/java/com/awap/identity/domain/SsoIdentity.java`, `backend/identity/src/main/java/com/awap/privacy/application/ErasureService.java` |
 | Authentication telemetry | failed-login counts, lockout expiry, refresh-token hashes | Account security | Art. 6(1)(f) / KVKK 5(2)(f) | `users`, `refresh_tokens` | Token TTL (7 d) + rotation family revocation | Token rows revoked/purged; no raw tokens stored | `backend/identity/src/main/java/com/awap/identity/domain/RefreshToken.java`, `backend/identity/src/test/java/com/awap/identity/application/RefreshTokenRotationServiceTest.java` |
 | Audit trail | actor id, action, entity, timestamps | Accountability, security investigations | Art. 6(1)(c)/(f) | `organization_audit_events` | 400 days platform rows; tenant policy | Immutable; personal fields minimised and masked | `backend/identity/src/main/java/com/awap/organization/domain/OrganizationAuditEvent.java`, `backend/identity/src/main/java/com/awap/organization/application/AuditRetentionScheduler.java`, `awap.audit.platform-retention-days` |
-| Workflow data | form submissions, task comments, attachments | Contract execution of customer processes | Art. 6(1)(b) | `form_submissions`, `tasks`, object storage | Per-tenant retention policy | Tenant purge cascades; soft-deleted data archived then physically deleted | `backend/identity/src/main/java/com/awap/form/domain/FormSubmission.java`, `backend/identity/src/main/java/com/awap/task/domain/TaskComment.java`, #654 |
+| Workflow data | form submissions, task comments, attachments | Contract execution of customer processes | Art. 6(1)(b) | `form_submissions`, `tasks`, `task_comments`, `task_attachments`, object storage | Per-tenant policy: 365 days default for instances, submissions, tasks, comments and attachments, configurable 1 to 3650 days | Archived to tenant-scoped JSONL then physically deleted in bounded batches; active workflows, open tasks, held rows and deleting tenants are skipped | `backend/identity/src/main/java/com/awap/retention/application/WorkflowDataRetentionScheduler.java`, `awap.retention.workflow-data.batch-size`, `backend/identity/src/test/java/com/awap/retention/infrastructure/WorkflowDataRetentionIT.java` |
 | Notifications | recipient address/token, delivery status, rendered body | Service messaging | Art. 6(1)(b) | `notification_deliveries` | 30 d read / 180 d unread (`NOTIFICATION_READ_RETENTION_DAYS`, `NOTIFICATION_UNREAD_RETENTION_DAYS`) | Purge schedulers; suppression list append-only | `backend/identity/src/main/java/com/awap/notification/application/NotificationDeliveryPurgeScheduler.java`, `awap.notification.read-retention-days`, `awap.notification.unread-retention-days` |
 | Execution logs | node outcomes, correlation ids | Debugging, replay | Art. 6(1)(b)/(f) | `execution_logs` | 7 days (`EXECUTION_LOG_RETENTION_DAYS`), archived to tenant-scoped JSONL before deletion | Purged in bounded batches per active tenant; legal-hold rows skipped; tenant deletion cascades | `backend/identity/src/main/java/com/awap/engine/application/ExecutionLogRetentionScheduler.java`, `awap.execution-log.retention.days`, `backend/identity/src/test/java/com/awap/engine/infrastructure/ExecutionLogRetentionIT.java` |
 | Copilot sessions | prompt/answer turns, optional redacted context | AI assistance | Art. 6(1)(b) | `copilot_sessions`, `copilot_turns` | Configured retention job (`CopilotRetentionJob`) | Redacted content removed by retention job | `backend/identity/src/main/java/com/awap/ai/application/CopilotRetentionJob.java`, `backend/identity/src/main/java/com/awap/ai/domain/CopilotSession.java` |
@@ -25,8 +25,7 @@ storage location and retention/erasure behaviour.
 The Evidence column names the code path, configuration key or tracking issue behind each row; it is
 validated by `scripts/check-kvkk-audit.mjs`, together with the audit record in
 [compliance/kvkk-gdpr-audit.md](compliance/kvkk-gdpr-audit.md). Rows without a working
-implementation cite the open gap issue instead (workflow retention purge #654, erasure window in
-restored backups #655).
+implementation cite the open gap issue instead (erasure window in restored backups #655).
 
 ## Right to be forgotten (KVKK Art. 7 / GDPR Art. 17)
 
@@ -56,12 +55,33 @@ plus one immutable evidence row.
 |---|---|---|
 | `NotificationDeliveryPurgeScheduler` | notification deliveries by read/unread window | `awap.notification.read-retention-days`, `unread-retention-days` |
 | `OutboxPurgeScheduler` | outbox events after archive | `awap.outbox.retention-days`, `OUTBOX_ARCHIVE_PATH` |
-| `ExecutionLogRetentionScheduler` | execution logs per active tenant, in bounded batches after archive; legal-hold rows skipped | `awap.execution-log.retention.days` (7), `batch-size` (500), `archive-enabled`, `archive-path`, `enabled`, `cron` |
+| `ExecutionLogRetentionScheduler` | execution logs per active tenant, in bounded batches after archive; legal-hold rows skipped | `awap.execution-log.retention.days` (7; tenant override `EXECUTION_LOG`), `batch-size` (500), `archive-enabled`, `archive-path`, `enabled`, `cron` |
+| `WorkflowDataRetentionScheduler` | workflow instances, form submissions, tasks, task comments and attachments per active tenant, in bounded batches after archive; active work and held rows skipped | `awap.retention.workflow-data.batch-size` (500), `archive-enabled`, `archive-path`, `enabled`, `cron`; per-tenant overrides in `tenant_retention_policies` |
 | `AuditRetentionScheduler` | platform audit rows | `awap.audit.platform-retention-days` (400) |
 | `CopilotRetentionJob` | copilot session turns | AI retention configuration |
 | `SsoStateService.purgeExpired` | expired SSO authorization state | hourly schedule |
 | `SamlSsoService.purgeExpiredReplays` | expired SAML replay-guard rows | hourly schedule |
 | `TenantPurgeWorker` | confirmed tenant deletions: sessions, every tenant table, object versions, anonymised tenant row | `awap.privacy.tenant-deletion.cooling-off-hours` (24), `worker-interval-ms` (60000), `worker-enabled` (true) |
+
+## Workflow data retention policy
+
+Issue #654 implements the per-class tenant policy and the archive-then-delete scheduler:
+
+| Data class | Default window | Eligible when |
+|---|---|---|
+| `WORKFLOW_INSTANCE` | 365 days | terminal state (`COMPLETED`, `FAILED`, `CANCELLED`), updated before the cutoff, no open task references it |
+| `EXECUTION_LOG` | 7 days | created before the cutoff, not held; purged by `ExecutionLogRetentionScheduler` with the tenant override |
+| `FORM_SUBMISSION` | 365 days | soft-deleted, created before the cutoff, not linked to an active workflow |
+| `TASK` | 365 days | closed (`REJECTED`, `APPROVED`, `COMPLETED`, `CANCELLED`), closed before the cutoff |
+| `TASK_COMMENT` | 365 days | soft-deleted, updated before the cutoff, parent task is not open |
+| `ATTACHMENT` | 365 days | soft-deleted, created before the cutoff, parent task is not open |
+
+Bounds are 1 to 3650 days, enforced by the API, the Java policy and the table check constraint.
+Tenant admins manage overrides through `/api/v1/admin/retention/policies` (GET), `PUT
+/api/v1/admin/retention/policies/{dataClass}` (audited as `RETENTION_POLICY_UPDATED` with the old
+and new window) and count the next pass through `GET /api/v1/admin/retention/dry-run`. The dry-run
+and the purge share the same eligibility predicate. Rows with `retention_hold` are skipped until the
+hold is removed, and tenants pending deletion are left to the tenant purge worker.
 
 ## Cross-border transfer
 
