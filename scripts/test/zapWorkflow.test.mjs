@@ -458,5 +458,5 @@ test("the committed accepted-findings baseline is valid and the workflow rules f
   assert.ok(Array.isArray(document.entries));
   assert.deepEqual(validateBaseline(document, "2026-12-29").violations, []);
   const rules = readFileSync(".github/zap/rules.tsv", "utf8");
-  assert.match(rules, /^10096\tIGNORE$/m);
+  assert.match(rules, /^10096\tIGNORE\t/m);
 });

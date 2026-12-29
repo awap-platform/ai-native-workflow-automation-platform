@@ -757,7 +757,6 @@ jobs:
         run: |
           node scripts/ci/check-workflow-safety.mjs
           node --test scripts/test/security-gates.test.mjs
-          node --test scripts/test/zapWorkflow.test.mjs
       - name: Merge the SBOM and filesystem reports
         run: |
           jq -s '.[0].Results = ((.[0].Results // []) + (.[1].Results // [])) | .[0]' \
@@ -1163,6 +1162,7 @@ jobs:
           node --test "scripts/test/isoChecklist.test.mjs"
           node --test "scripts/test/kvkkInventory.test.mjs"
           node --test "scripts/test/penetrationReport.test.mjs"
+          node --test "scripts/test/zapWorkflow.test.mjs"
           node scripts/check-docs-drift.mjs
           node scripts/check-doc-links.mjs
           node scripts/check-audit-records.mjs

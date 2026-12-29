@@ -1,4 +1,4 @@
 # ZAP baseline rule determinism (issue 657): Medium/High rules stay enabled and are decided by
 # scripts/zap-gate.mjs plus the versioned accepted-findings baseline; informational timestamp
 # noise is ignored.
-10096	IGNORE
+10096	IGNORE	(Timestamp Disclosure - Unix)
