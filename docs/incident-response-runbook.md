@@ -144,6 +144,30 @@ Incidents are tracked in the product so the support SLA can be operated and meas
   [`/admin/incidents`](../frontend/components/admin/IncidentAdmin.tsx) and shows the list, severity
   badge, due timers and detail timeline.
 
+## Operational incident records (issue 663)
+
+Operational records live under [`docs/incidents/`](incidents/README.md) using the redacted
+[`TEMPLATE.md`](incidents/TEMPLATE.md) and generated postmortems from
+[`POSTMORTEM_TEMPLATE.md`](incidents/POSTMORTEM_TEMPLATE.md). The record severity vocabulary
+(`SEV1`, `SEV2`, `SEV3`) and classification values (`TENANT_WIDE_OUTAGE`, `DATA_LOSS`,
+`SECURITY_EVENT`, `DEGRADED_CORE_WORKFLOW`, `SINGLE_TENANT_INCONVENIENCE`) mirror the product
+tenant incident model in issue #630
+([`IncidentSeverity.java`](../backend/identity/src/main/java/com/awap/incident/domain/IncidentSeverity.java),
+[`IncidentImpact.java`](../backend/identity/src/main/java/com/awap/incident/domain/IncidentImpact.java));
+the operational runbook tiers above map `Sev1` to `SEV1`, `Sev2` to `SEV2` and `Sev3` to `SEV3`.
+
+1. A critical alert opens a deduplicated record with `scripts/incident-open.mjs --alert-file alert.json`;
+   the alert fingerprint is the idempotency key within a 24 hour window.
+2. `scripts/incident-event.mjs` appends captured timeline events.
+3. `scripts/incident-postmortem.mjs` fills the postmortem template from the timeline, root cause,
+   contributing factors and the required corrective action table (action, owner, due, status);
+   `--close` closes Sev1/Sev2 records only after a valid postmortem, while Sev3 may close with the
+   lightweight record.
+4. `scripts/check-incidents.mjs` runs in CI, verifies owners and due dates on open records, flags
+   Sev1/Sev2 postmortems overdue after 5 business days, checks template links and rejects
+   credential patterns. Records contain role aliases only, never personal contact details or
+   confidential breach data.
+
 ## Security incidents
 
 Security incidents additionally follow the notification obligations in

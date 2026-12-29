@@ -1166,8 +1166,10 @@ jobs:
           node --test "scripts/test/inventoryValidator.test.mjs"
           node --test "scripts/test/zapWorkflow.test.mjs"
           node --test "scripts/test/oncallRotation.test.mjs"
+          node --test "scripts/test/incidentAutomation.test.mjs"
           node scripts/check-docs-drift.mjs
           node scripts/validate-oncall-rotation.mjs
+          node scripts/check-incidents.mjs
           node scripts/check-doc-links.mjs
           node scripts/check-audit-records.mjs
           node scripts/check-iso-controls.mjs

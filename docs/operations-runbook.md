@@ -1692,6 +1692,10 @@ notification request then takes the standard outbox, dedupe, retry and DLQ pipel
   [`rotation.schema.json`](../infra/oncall/rotation.schema.json)) and validated by
   `scripts/validate-oncall-rotation.mjs`; the weekly handover reminder runs from
   `.github/workflows/oncall-handover.yml`.
+- Operational incident records (opening from critical alerts, timeline capture, postmortem
+  generation, closure and CI overdue checks) are documented in
+  [`docs/incidents/README.md`](incidents/README.md); `scripts/check-incidents.mjs` validates them
+  against the same `SEV1`/`SEV2`/`SEV3` vocabulary as the product incident model (issue #630).
 - Backup/PITR, cross-region replication and failover are defined in
   [`dr-runbook.md`](dr-runbook.md).
 - Capacity planning and autoscaling policies are in [`capacity-planning.md`](capacity-planning.md);
