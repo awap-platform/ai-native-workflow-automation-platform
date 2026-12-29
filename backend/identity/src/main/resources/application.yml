@@ -112,6 +112,18 @@ awap:
       # indicator so operators can recognise it in pool metrics/logs.
       name: ${OUTBOX_POOL_NAME:awap-outbox-relay}
       maximum-pool-size: ${OUTBOX_POOL_SIZE:4}
+  execution-log:
+    retention:
+      # Issue 653: execution logs are archived then purged per active tenant in bounded batches.
+      # The default window matches the outbox archive window (7 days); bounds are enforced at
+      # startup (days 1..3650, batch-size 1..5000, pause-ms >= 0).
+      enabled: ${EXECUTION_LOG_RETENTION_ENABLED:true}
+      days: ${EXECUTION_LOG_RETENTION_DAYS:7}
+      batch-size: ${EXECUTION_LOG_RETENTION_BATCH_SIZE:500}
+      pause-ms: ${EXECUTION_LOG_RETENTION_PAUSE_MS:10}
+      archive-enabled: ${EXECUTION_LOG_RETENTION_ARCHIVE_ENABLED:true}
+      archive-path: ${EXECUTION_LOG_RETENTION_ARCHIVE_PATH:target/execution-log-archive}
+      cron: "${EXECUTION_LOG_RETENTION_CRON:0 15 3 * * *}"
   saga:
     # The scheduler claims due sagas; tests invoke runOnce explicitly against a controlled clock.
     scheduler-enabled: ${SAGA_SCHEDULER_ENABLED:true}

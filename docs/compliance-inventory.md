@@ -21,22 +21,29 @@ implements in code and configuration, with a focus on retention and right-to-era
 |---|---|---|---|
 | Outbox events | `outbox_events` (partitioned) | 7 days (`OUTBOX_RETENTION_DAYS`) | Archived to JSONL (`OUTBOX_ARCHIVE_PATH`) then deleted by [`JsonlOutboxEventArchiver.java`](../backend/identity/src/main/java/com/awap/engine/application/JsonlOutboxEventArchiver.java). |
 | Outbox archive | JSONL on disk | Follows tenant erasure SLA | Deleted with tenant data on right-to-erasure request. |
-| Execution logs | `execution_logs` | Pinned to the erasure/retention policy (see below) | Purged together with the workflow instance on erasure. |
+| Execution logs | `execution_logs` | 7 days (`EXECUTION_LOG_RETENTION_DAYS`, configurable 1 day to 10 years) | Archived to tenant-scoped JSONL then deleted in bounded batches by [`ExecutionLogRetentionScheduler.java`](../backend/identity/src/main/java/com/awap/engine/application/ExecutionLogRetentionScheduler.java); legal-hold rows stay and tenants pending deletion are left to the tenant purge worker. |
 | PostgreSQL backups | MinIO `awap-postgres-backups` | 90 days (GOVERNANCE object lock default retention) | Versioned with object lock; deleted after retention; restore drill validates recoverability. |
 | Object storage (documents/files) | MinIO buckets with versioning | Per-tenant policy | Soft delete + version archive; hard delete on erasure. |
 
 ## Execution-log retention (policy → code mapping)
 
-The issue requires execution-log retention to be pinned to the erasure policy. This is
-implemented by:
+Execution-log retention is implemented by `ExecutionLogRetentionScheduler` (issue #653):
 
-1. Keeping `execution_logs` tenant-scoped (RLS) so erasure of a tenant cascades to its logs.
-2. Driving log purge from the same `awap.outbox.retention-days` window; execution logs are
-   removed no later than the outbox archive for the same tenant.
-3. `right-to-erasure` anonymises/deletes tenant rows and their logs within the SLA, and the
-   [`check-secrets.sh`](../scripts/check-secrets.sh) + restore drill gates prove the
-   delete path cannot resurrect data from backups (backups older than the erasure window
-   are not restored into serving clusters).
+1. `execution_logs` stays tenant-scoped under RLS. The scheduler lists active tenants through the
+   definer helper `awap_active_tenant_ids` and skips tenants in `PENDING_DELETION` or `DELETED`,
+   which the tenant purge worker owns.
+2. The window is `awap.execution-log.retention.days` (default 7, matching the outbox archive; valid
+   range 1 to 3650 days, validated at startup). The predicate is half-open (`created_at < cutoff`),
+   so a row exactly at the boundary stays.
+3. Each batch is claimed with a token under `FOR UPDATE SKIP LOCKED` in the definer function
+   `awap_claim_execution_log_batch`, archived to `<archive-path>/<tenantId>/execution-logs.jsonl`
+   with owner-only permissions, then deleted by token (`awap_delete_execution_log_claim`). An
+   archive failure releases the claim and deletes nothing for that batch.
+4. Rows flagged `legal_hold` are never claimed. The scheduler emits
+   `awap.executionlog.retention.purged` per tenant and `awap.executionlog.retention.archive_failed`
+   on an archive failure.
+5. Proof: `ExecutionLogRetentionSchedulerTest`, `ExecutionLogRetentionPolicyTest`,
+   `JsonlExecutionLogArchiverTest` and the PostgreSQL suite `ExecutionLogRetentionIT`.
 
 ## Verification
 
