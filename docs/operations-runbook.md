@@ -1730,12 +1730,19 @@ rule group defines these alerts:
 | Alert | Meaning | First response |
 |---|---|---|
 | `AwapBackupJobFailed` | `awap_backup_last_run_failed == 1` for 5 minutes | Inspect `kubectl -n awap get jobs,pods -l app=awap-pg-backup` and the pod logs for the encryption, bucket provisioning or upload failure. |
-| `AwapBackupMissing` | No successful backup for more than 24 hours | Confirm the CronJob schedule and `awap-postgres-backups` lock/versioning, then replay with `kubectl -n awap create job --from=cronjob/awap-pg-backup awap-pg-backup-replay-$(date +%s)`. |
-| `AwapBackupMetricsMissing` | Backup metrics absent for 25 hours | Check the Pushgateway target, the `metrics-reporter` sidecar and the reporter ConfigMap. |
+| `AwapBackupMissing` | No successful backup for more than 26 hours | Confirm the CronJob schedule and `awap-postgres-backups` lock/versioning, then replay with `kubectl -n awap create job --from=cronjob/awap-pg-backup awap-pg-backup-replay-$(date +%s)`. |
+| `AwapBackupMetricsMissing` | `absent_over_time(awap_backup_last_success_timestamp_seconds[26h])` for 10 minutes | Dead-man rule: the backup success series vanished. Check the Pushgateway target, the `metrics-reporter` sidecar and the reporter ConfigMap, then replay the backup job. |
+| `AwapRestoreDrillFailed` | `awap_restore_drill_last_run_failed == 1` for 5 minutes | Open the latest restore drill evidence, inspect the failed stage (credential preflight, backup fetch, restore, readiness or Flyway validation), fix it and rerun the Restore Drill workflow. |
+| `AwapRestoreRpoBreach` | `awap_restore_drill_measured_rpo_seconds > 900` for 5 minutes | Compare the measured RPO with the 900 second target, inspect the PITR drill evidence and WAL archive lag, replay WAL or trigger a fresh PITR drill before closing the incident. |
 | `AwapReplicationJobFailed` | Replication run failed | Inspect `kubectl -n awap get jobs,pods -l app=awap-minio-replication` and confirm the DR MinIO endpoint and credentials. |
 | `AwapReplicationLagHigh` | Replication lag above 900 seconds (RPO breach) | Replay the mirror with `kubectl -n awap create job --from=cronjob/awap-minio-replication awap-minio-replication-replay-$(date +%s)` and record the breach window in the incident note. |
 | `AwapReplicationSuccessMissing` | Replication success metric absent for 10 minutes | Confirm the mirror job is scheduling (`*/5 * * * *`), not skipped by Forbid overlap, and the reporter sidecar can reach the Pushgateway. |
 | `AwapReplicationRunSlow` | Last mirror run exceeded the 300 second interval | Compare `awap_replication_last_run_duration_seconds` with the 300 second interval, inspect the mirror pod deadline (`activeDeadlineSeconds: 240`) and confirm the next scheduled run is not skipped. |
+
+Backup and restore alerts carry `service: backup` and replication alerts carry
+`service: replication`; Alertmanager groups and deduplicates by `service` and `alertname`
+([`infra/prometheus/alertmanager.yml`](../infra/prometheus/alertmanager.yml)). Alert annotations
+carry counts and timestamps only, never paths, credentials or tokens.
 
 Full DR procedure, RPO/RTO targets and replay instructions are in
 [`dr-runbook.md`](dr-runbook.md).

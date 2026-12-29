@@ -437,3 +437,38 @@ test("restoreDrillScript.test.mjs invokes the window check with RESTORE_TIMESTAM
     rmSync(ctx.dir, { recursive: true, force: true });
   }
 });
+
+
+test("restoreDrillScript.test.mjs publishes restore drill metrics only with a measured RPO", () => {
+  const ctx = setupDocker();
+  try {
+    const backup = writeBackup(ctx, "valid.dump.gz");
+    const statusFile = join(ctx.dir, "restore-status.json");
+    const missing = run(ctx, ["--backup-file", backup], {
+      RESTORE_DRILL_STATUS_FILE: statusFile,
+    });
+    assert.notEqual(missing.status, 0);
+    assert.match(missing.stderr, /measured RPO measurement is required to publish drill metrics/);
+    assert.equal(existsSync(statusFile), false);
+
+    const bad = run(ctx, ["--backup-file", backup], {
+      RESTORE_DRILL_STATUS_FILE: statusFile,
+      RESTORE_DRILL_MEASURED_RPO_SECONDS: "not-a-number",
+    });
+    assert.notEqual(bad.status, 0);
+    assert.match(bad.stderr, /measured RPO must be a non-negative integer/);
+
+    const ok = run(ctx, ["--backup-file", backup], {
+      RESTORE_DRILL_STATUS_FILE: statusFile,
+      RESTORE_DRILL_MEASURED_RPO_SECONDS: "300",
+    });
+    assert.equal(ok.status, 0, ok.stderr);
+    const status = JSON.parse(readFileSync(statusFile, "utf8"));
+    assert.equal(status.failed, 0);
+    assert.equal(status.measuredRpoSeconds, 300);
+    assert.ok(status.durationSeconds >= 1);
+    assert.ok(status.lastSuccessTimestampSeconds > 0);
+  } finally {
+    rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});

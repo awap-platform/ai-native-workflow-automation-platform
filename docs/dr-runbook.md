@@ -218,11 +218,32 @@ bucket-prefix boundary and quarterly reminder dedupe).
   `replicationObservedLagSeconds` and fails when it exceeds 900 seconds. Each run writes a JSON status file (last success, duration,
   object and byte counts, failure flag) and a `metrics-reporter` sidecar pushes the
   `awap_replication_*` gauges to `prometheus-pushgateway`; the backup CronJob pushes
-  `awap_backup_*` gauges the same way. The `awap-backup-replication` Prometheus rules alert on
-  backup failure (`AwapBackupJobFailed`), a missing backup older than 24 hours (`AwapBackupMissing`),
+  `awap_backup_*` gauges the same way. The restore drill publishes
+  `awap_restore_drill_last_success_timestamp_seconds`, `awap_restore_drill_last_run_failed`,
+  `awap_restore_drill_last_run_duration_seconds` and `awap_restore_drill_measured_rpo_seconds`
+  through the same reporter in `restore` mode; set `RESTORE_DRILL_STATUS_FILE` and
+  `RESTORE_DRILL_MEASURED_RPO_SECONDS` when running `scripts/restore-drill.sh`. A status without a
+  measured RPO field is rejected by the reporter and fails the drill instead of passing silently.
+  The `awap-backup-replication` Prometheus rules alert on backup failure
+  (`AwapBackupJobFailed`), a missing backup older than 26 hours (`AwapBackupMissing`), absent
+  backup success series (`AwapBackupMetricsMissing` dead-man rule), restore drill failure
+  (`AwapRestoreDrillFailed`), measured restore RPO above 900 seconds (`AwapRestoreRpoBreach`),
   replication failure (`AwapReplicationJobFailed`), replication lag above 900 seconds
-  (`AwapReplicationLagHigh`) and absent success metrics (`AwapReplicationSuccessMissing`). First
-  response and replay commands are in
+  (`AwapReplicationLagHigh`) and absent replication success metrics
+  (`AwapReplicationSuccessMissing`).
+
+  First response for every backup and restore alert:
+
+  | Alert | First response |
+  |---|---|
+  | `AwapBackupJobFailed` | Inspect the failed `awap-pg-backup` job pod logs, fix encryption/bucket/upload failure, then replay the backup job and confirm a fresh success timestamp. |
+  | `AwapBackupMissing` | Confirm the CronJob schedule and bucket lock/versioning, replay the backup job, and verify `awap_backup_last_success_timestamp_seconds` is within 26 hours. |
+  | `AwapBackupMetricsMissing` | Treat the vanished success series as a dead-man page: check the Pushgateway target, the metrics reporter sidecar and the reporter ConfigMap, then replay the backup job. |
+  | `AwapRestoreDrillFailed` | Read the latest `restore-rto-*` evidence and the Restore Drill job log, fix the failed stage (credentials, backup fetch, restore, readiness or Flyway), and rerun the workflow. |
+  | `AwapRestoreRpoBreach` | Compare `awap_restore_drill_measured_rpo_seconds` with the 900 second target, inspect WAL archive freshness and the PITR drill evidence, then replay WAL or rerun the PITR drill. |
+
+  Alerts carry `service: backup` or `service: replication` and are grouped and deduplicated by
+  `service` and `alertname` in `infra/prometheus/alertmanager.yml`. Full runbook steps are in
   [`operations-runbook.md`](operations-runbook.md#o41-backup-and-replication-alerts). The mirror is
   idempotent and re-run after any target outage.
 

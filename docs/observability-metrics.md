@@ -48,6 +48,12 @@ by the dashboard/alert tests in CI.
 | `awap.ai.llm.calls` | `awap_ai_llm_calls_total` | AI layer `prometheus_metrics` (job `awap-ai-layer`) | – | `AwapAiErrorRateHigh` |
 | `awap.ai.llm.tokens` | `awap_ai_llm_tokens_total` | AI layer `prometheus_metrics` | – | – |
 | `awap.ai.llm.store.unavailable` | `awap_ai_llm_store_unavailable_total` | AI layer `prometheus_metrics` | – | `AwapAiErrorRateHigh` |
+| `awap.backup.last.run.failed` | `awap_backup_last_run_failed` | `backup-metrics-reporter` (Pushgateway, job `awap-pg-backup`) | – | `AwapBackupJobFailed` |
+| `awap.backup.last.success.timestamp` | `awap_backup_last_success_timestamp_seconds` | `backup-metrics-reporter` (Pushgateway) | – | `AwapBackupMissing`, `AwapBackupMetricsMissing` |
+| `awap.restore.drill.last.run.failed` | `awap_restore_drill_last_run_failed` | `backup-metrics-reporter` restore mode (Pushgateway) | – | `AwapRestoreDrillFailed` |
+| `awap.restore.drill.last.success.timestamp` | `awap_restore_drill_last_success_timestamp_seconds` | `backup-metrics-reporter` restore mode (Pushgateway) | – | – |
+| `awap.restore.drill.last.run.duration` | `awap_restore_drill_last_run_duration_seconds` | `backup-metrics-reporter` restore mode (Pushgateway) | – | – |
+| `awap.restore.drill.measured.rpo` | `awap_restore_drill_measured_rpo_seconds` | `backup-metrics-reporter` restore mode (Pushgateway) | – | `AwapRestoreRpoBreach` |
 | HTTP observations | `http_server_requests_seconds_count` | Spring Boot | Outbox backlog, relay rate and DLQ (5xx) | `AwapHighErrorRate`, `AwapHighLatency` |
 
 SLO recording rules (issues #659 and #660) turn these counters and histograms into the

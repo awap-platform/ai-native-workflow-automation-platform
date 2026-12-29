@@ -1,0 +1,12 @@
+# Alertmanager routing (issue #661). Backup, restore and replication alerts carry a service label
+# so grouped notifications are deduplicated per service and alertname instead of one page per rule.
+route:
+  receiver: default
+  group_by:
+    - service
+    - alertname
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+receivers:
+  - name: default

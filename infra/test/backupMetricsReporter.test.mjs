@@ -240,3 +240,129 @@ test("metricsExporterTest asserts both CronJobs mount the reporter, push status 
   assert.match(operations, /## O41 Backup and replication alerts/);
   assert.match(operations, /kubectl -n awap create job --from=cronjob\/awap-pg-backup/);
 });
+
+
+test("restoreMetricsTest exports restore drill outcome, timestamp and measured RPO", () => {
+  const text = formatMetrics("restore", {
+    lastSuccessTimestampSeconds: 1700000100,
+    failed: 0,
+    durationSeconds: 120,
+    measuredRpoSeconds: 300,
+  });
+  assert.match(text, /^awap_restore_drill_last_success_timestamp_seconds 1700000100$/m);
+  assert.match(text, /^awap_restore_drill_last_run_failed 0$/m);
+  assert.match(text, /^awap_restore_drill_last_run_duration_seconds 120$/m);
+  assert.match(text, /^awap_restore_drill_measured_rpo_seconds 300$/m);
+  for (const line of text.trim().split("\n").filter((entry) => !entry.startsWith("#"))) {
+    const name = line.split(" ")[0];
+    assert.ok(CATALOG_NAMES.has(name), `restore metric ${name} must be catalogued`);
+  }
+});
+
+test("restoreMetricsTest refuses a successful drill status without an RPO measurement", async () => {
+  assert.throws(
+    () => normalizeStatus("restore", { lastSuccessTimestampSeconds: 1, failed: 0, durationSeconds: 10 }),
+    /measuredRpoSeconds/,
+  );
+  assert.throws(
+    () =>
+      normalizeStatus("restore", {
+        lastSuccessTimestampSeconds: 1,
+        failed: 0,
+        durationSeconds: 10,
+        measuredRpoSeconds: null,
+      }),
+    /measuredRpoSeconds/,
+  );
+  const dir = mkdtempSync(join(tmpdir(), "restore-metrics-"));
+  try {
+    const statusFile = join(dir, "restore-status.json");
+    writeFileSync(
+      statusFile,
+      JSON.stringify({ lastSuccessTimestampSeconds: 1, failed: 0, durationSeconds: 10 }),
+    );
+    const { calls, fetchImpl } = fakeFetch();
+    await assert.rejects(
+      () =>
+        runCli(
+          [
+            "--mode",
+            "restore",
+            "--status-file",
+            statusFile,
+            "--pushgateway",
+            "http://pushgateway:9091",
+            "--job",
+            "awap-restore-drill",
+            "--wait-seconds",
+            "0",
+          ],
+          {},
+          { fetchImpl },
+        ),
+      /measuredRpoSeconds/,
+    );
+    assert.equal(calls.length, 0, "an unmeasured drill must not push a success status");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("restoreMetricsTest pushes a valid restore drill status and fails closed when the file is missing", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "restore-metrics-"));
+  try {
+    const statusFile = join(dir, "restore-status.json");
+    writeFileSync(
+      statusFile,
+      JSON.stringify({
+        lastSuccessTimestampSeconds: 1700000200,
+        failed: 0,
+        durationSeconds: 240,
+        measuredRpoSeconds: 900,
+      }),
+    );
+    const { calls, fetchImpl } = fakeFetch();
+    const valid = await runCli(
+      [
+        "--mode",
+        "restore",
+        "--status-file",
+        statusFile,
+        "--pushgateway",
+        "http://pushgateway:9091",
+        "--job",
+        "awap-restore-drill",
+        "--wait-seconds",
+        "0",
+      ],
+      {},
+      { fetchImpl },
+    );
+    assert.equal(valid.status.failed, 0);
+    assert.equal(valid.status.measuredRpoSeconds, 900);
+    assert.match(valid.body, /awap_restore_drill_measured_rpo_seconds 900/);
+    assert.equal(calls[0].url, "http://pushgateway:9091/metrics/job/awap-restore-drill");
+
+    const missing = await runCli(
+      [
+        "--mode",
+        "restore",
+        "--status-file",
+        join(dir, "missing.json"),
+        "--pushgateway",
+        "http://pushgateway:9091",
+        "--job",
+        "awap-restore-drill",
+        "--wait-seconds",
+        "0",
+      ],
+      {},
+      { fetchImpl },
+    );
+    assert.equal(missing.status.failed, 1);
+    assert.match(missing.body, /awap_restore_drill_last_run_failed 1/);
+    assert.match(missing.body, /awap_restore_drill_measured_rpo_seconds 0/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

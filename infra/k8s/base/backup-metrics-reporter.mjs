@@ -30,6 +30,12 @@ const MODE_FIELDS = {
     "objectsMirrored",
     "bytesMirrored",
   ],
+  restore: [
+    "lastSuccessTimestampSeconds",
+    "failed",
+    "durationSeconds",
+    "measuredRpoSeconds",
+  ],
 };
 
 export class MetricValidationError extends Error {}
@@ -64,6 +70,16 @@ export function normalizeStatus(mode, status = {}) {
   if (status === null || typeof status !== "object" || Array.isArray(status)) {
     throw new MetricValidationError("metric status must be an object");
   }
+  if (
+    mode === "restore" &&
+    (!Object.prototype.hasOwnProperty.call(status, "measuredRpoSeconds") ||
+      status.measuredRpoSeconds === null ||
+      status.measuredRpoSeconds === "")
+  ) {
+    throw new MetricValidationError(
+      "restore drill status requires measuredRpoSeconds (issue #661: a drill without an RPO measurement must not pass)",
+    );
+  }
   const normalized = {};
   for (const field of MODE_FIELDS[mode]) {
     const value = status[field] ?? 0;
@@ -90,7 +106,12 @@ function renderLabels(labels) {
 export function formatMetrics(mode, status = {}, labels = {}) {
   validateLabels(labels);
   const values = normalizeStatus(mode, status);
-  const prefix = mode === "backup" ? "awap_backup" : "awap_replication";
+  const prefix =
+    mode === "backup"
+      ? "awap_backup"
+      : mode === "replication"
+        ? "awap_replication"
+        : "awap_restore_drill";
   const labelText = renderLabels(labels);
   const lines = [];
   const add = (name, help, value) => {
@@ -119,7 +140,7 @@ export function formatMetrics(mode, status = {}, labels = {}) {
       "Number of encrypted backup artifacts uploaded by the last run.",
       values.artifactsUploaded,
     );
-  } else {
+  } else if (mode === "replication") {
     add(
       "awap_replication_objects_mirrored",
       "Number of source objects observed by the last replication run.",
@@ -129,6 +150,12 @@ export function formatMetrics(mode, status = {}, labels = {}) {
       "awap_replication_bytes_mirrored",
       "Number of source bytes observed by the last replication run.",
       values.bytesMirrored,
+    );
+  } else {
+    add(
+      "awap_restore_drill_measured_rpo_seconds",
+      "Measured recovery point objective in seconds reported by the restore drill.",
+      values.measuredRpoSeconds,
     );
   }
   return `${lines.join("\n")}\n`;
@@ -166,7 +193,11 @@ function failureStatus(mode) {
     lastSuccessTimestampSeconds: 0,
     failed: 1,
     durationSeconds: 0,
-    ...(mode === "backup" ? { artifactsUploaded: 0 } : { objectsMirrored: 0, bytesMirrored: 0 }),
+    ...(mode === "backup"
+      ? { artifactsUploaded: 0 }
+      : mode === "replication"
+        ? { objectsMirrored: 0, bytesMirrored: 0 }
+        : { measuredRpoSeconds: 0 }),
   };
 }
 
@@ -182,7 +213,7 @@ function parseArgs(argv) {
     else throw new MetricValidationError(`unknown option: ${arg}`);
   }
   if (!options.mode || !MODE_FIELDS[options.mode]) {
-    throw new MetricValidationError("--mode must be backup or replication");
+    throw new MetricValidationError("--mode must be backup, replication or restore");
   }
   if (!options.statusFile) {
     throw new MetricValidationError("--status-file is required");
