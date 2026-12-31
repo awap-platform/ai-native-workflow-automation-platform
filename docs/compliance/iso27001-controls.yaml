@@ -1,7 +1,7 @@
 schema: 1
 title: ISO/IEC 27001:2022 Annex A control checklist
 owner: platform-security
-reviewed_at: 2026-12-27
+reviewed_at: 2026-12-31
 families:
   A.5: Organisational controls
   A.6: People controls
@@ -151,46 +151,40 @@ controls:
     owner: dpo
   - id: A.5.23
     title: "Information security for use of cloud services"
-    status: Partial
+    status: Implemented
     implementation: "infra/k8s/README.md"
-    evidence: "-"
+    evidence: "infra/k8s/scripts/test/validate-overlays.test.mjs"
     owner: operations
-    issue: "#665"
   - id: A.5.24
     title: "Information security incident management planning and preparation"
-    status: Partial
+    status: Implemented
     implementation: "docs/incident-response-runbook.md"
-    evidence: "-"
+    evidence: "scripts/validate-oncall-rotation.mjs"
     owner: operations
-    issue: "#663"
   - id: A.5.25
     title: "Assessment and decision on information security events"
-    status: Partial
+    status: Implemented
     implementation: "docs/incident-response-runbook.md"
-    evidence: "-"
+    evidence: "scripts/check-incidents.mjs"
     owner: operations
-    issue: "#663"
   - id: A.5.26
     title: "Response to information security incidents"
-    status: Partial
-    implementation: "docs/incident-response-runbook.md"
-    evidence: "-"
+    status: Implemented
+    implementation: "docs/incidents/README.md"
+    evidence: "scripts/test/incidentAutomation.test.mjs"
     owner: operations
-    issue: "#663"
   - id: A.5.27
     title: "Learning from information security incidents"
-    status: Partial
-    implementation: "docs/incident-response-runbook.md"
-    evidence: "-"
+    status: Implemented
+    implementation: "docs/incidents/README.md"
+    evidence: "scripts/test/incidentAutomation.test.mjs"
     owner: operations
-    issue: "#663"
   - id: A.5.28
     title: "Collection of evidence"
-    status: Partial
+    status: Implemented
     implementation: "docs/audit-model.md"
-    evidence: "-"
+    evidence: "backend/identity/src/test/java/com/awap/incident/infrastructure/IncidentIT.java"
     owner: platform-security
-    issue: "#663"
   - id: A.5.29
     title: "Information security during disruption"
     status: Implemented
@@ -289,11 +283,10 @@ controls:
     owner: people-operations
   - id: A.6.8
     title: "Information security event reporting"
-    status: Partial
+    status: Implemented
     implementation: "docs/incident-response-runbook.md"
-    evidence: "-"
+    evidence: "scripts/incident-open.mjs"
     owner: operations
-    issue: "#663"
   - id: A.7.1
     title: "Physical security perimeters"
     status: Inherited

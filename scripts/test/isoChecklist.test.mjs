@@ -22,7 +22,7 @@ import {
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const SCRIPT = join(ROOT, "scripts/check-iso-controls.mjs");
-const NOW = "2026-12-27";
+const NOW = "2026-12-31";
 
 function control(overrides = {}) {
   return {

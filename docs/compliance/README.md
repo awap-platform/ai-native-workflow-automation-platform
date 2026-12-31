@@ -23,7 +23,8 @@ proves that the family summary in [iso-27001-isms.md](../iso-27001-isms.md) stil
   test (`/test/`, `*Test.java`, `*IT.java`, `*.test.mjs`, or anything under `scripts/`). An
   Implemented row must not carry an issue.
 - **Partial**: `implementation` exists and `issue` links an open tracking issue. An evidence path is
-  optional but must resolve when present.
+  optional but must resolve when present. When the issue state is supplied (an `--issues` snapshot
+  or a `--live` GitHub lookup), a tracking issue that is already closed fails with the control id.
 - **Planned**: no repository artefact yet; `implementation` and `evidence` are `-`. An issue is
   optional and must be open when present.
 - **Inherited**: the control is owned by the cloud provider (see the ISMS scope statement);
@@ -31,6 +32,30 @@ proves that the family summary in [iso-27001-isms.md](../iso-27001-isms.md) stil
 
 Paths are repository-relative. An absolute path, a parent traversal or a URL is rejected so the
 checklist can never cite customer or personal data outside the repository.
+
+## Status update policy (issue 728)
+
+A control status is a claim about this repository, so every status change is evidence-backed and
+lands with the artefact that earns it:
+
+- **Implemented** requires an existing `implementation` path plus an existing `evidence` path that
+  is a test or script; the tracking issue is removed in the same change.
+- **Partial** requires an open tracking issue. Before opening a pull request, check the referenced
+  issues against an offline snapshot with `node scripts/check-iso-controls.mjs --issues states.json`
+  (a JSON object such as `{"729": "open"}`) or against the live GitHub state with
+  `node scripts/check-iso-controls.mjs --live --repo <owner/name>` (needs `GITHUB_TOKEN` or
+  `GH_TOKEN`; when the repository or token is missing the live check prints that it was skipped).
+  A row that points at a closed issue fails with the control id.
+- **Planned** and **Inherited** stay honest: a Planned row is not upgraded without the artefact and
+  the evidence, and an Inherited row keeps its `inherited_from` party.
+- Closing a tracking issue means promoting the control to Implemented in the same pull request, or
+  opening a replacement tracking issue and pointing the row at it. Never leave a closed issue on a
+  Partial or Planned row.
+
+Regenerate the summary with `node scripts/check-iso-controls.mjs --render` and run
+`node --test scripts/test/isoControlTracking.test.mjs` in the same change. The
+`Repository Governance Drift` workflow runs the live issue-state check on `main`, and the
+`Docs Drift` job runs the offline gate on every pull request.
 
 ## Compliance test matrix
 
@@ -51,6 +76,7 @@ turn the test red (issue #658).
 | Deleting-tenant skip and archiving before delete | `RetentionComplianceIT.leavesActiveWorkflowsLegalHoldRowsOtherTenantsAndDeletingTenantsUntouched`, `PurgeResumeIT.resumesAFailedWorkflowDataPurgeWithoutDoubleCounting`, `PurgeResumeIT.resumesAFailedExecutionLogPurgeWithoutDoubleCounting` | Remove `awap_active_tenant_ids` deletion filter or delete before archive |
 | Retained evidence and tenant purge rows | `ErasureComplianceIT.erasesASeededSubjectAndAssertsDeletedAnonymisedAndRetainedRowsPerTable`, `TenantPurgeIT` | Drop the append-only trigger or delete `erasure_evidence` during tenant purge |
 | ISO checklist validator | `IsoChecklistValidatorTest`, `scripts/test/isoChecklist.test.mjs` | Remove dead-path or Partial-issue validation |
+| ISO control tracking issue state | `scripts/test/isoControlTracking.test.mjs` | Remove the closed-issue rule from `validateIssueState` |
 | Inventory legal basis, evidence token and path resolution | `InventoryValidatorTest`, `scripts/test/kvkkInventory.test.mjs` | Stop resolving evidence tokens or skip the legal-basis check |
 | Compliance claim requires a resolvable implementation path | `InventoryValidatorTest.InventoryValidatorTest fails for a claim without an implementation path`, `scripts/test/check-compliance.test.mjs` | Stop checking claim rows for an implementation link |
 | Audit record validator | `scripts/test/auditRecords.test.mjs` | Remove the currency or evidence-path check |
@@ -70,6 +96,7 @@ node scripts/check-iso-controls.mjs --render
 ```sh
 node scripts/check-iso-controls.mjs
 node --test scripts/test/isoChecklist.test.mjs
+node --test scripts/test/isoControlTracking.test.mjs
 ```
 
 The gate exits `0` when the checklist is valid and the summary matches, `1` on a control or parity

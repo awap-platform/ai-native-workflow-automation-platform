@@ -14,6 +14,9 @@ on:
       - "settings/repository-governance.json"
       - "scripts/apply-repo-governance.sh"
       - "scripts/test/apply-repo-governance.test.mjs"
+      - "scripts/check-iso-controls.mjs"
+      - "scripts/lib/iso-controls.mjs"
+      - "docs/compliance/iso27001-controls.yaml"
       - "docs/repository-governance.md"
 
 permissions:
@@ -40,6 +43,13 @@ jobs:
         run: |
           node --test scripts/test/check-governance-gap-issues.test.mjs
           node scripts/check-governance-gap-issues.mjs --repo "$GITHUB_REPOSITORY"
+      - name: ISO control tracking issues are still open
+        # Issue 728: a Partial or Planned control must not point at a closed tracking issue.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node --test scripts/test/isoControlTracking.test.mjs
+          node scripts/check-iso-controls.mjs --live --repo "$GITHUB_REPOSITORY"
       - name: Verify live labels and milestones
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
