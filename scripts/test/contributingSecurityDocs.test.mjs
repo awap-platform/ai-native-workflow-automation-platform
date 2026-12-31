@@ -96,6 +96,11 @@ export function checkSections(markdown, required, source) {
   return violations;
 }
 
+/** Every Markdown link target in a document, in order. */
+export function documentLinks(markdown) {
+  return [...String(markdown ?? "").matchAll(LINK_PATTERN)].map((match) => match[1].trim());
+}
+
 /** Rejects e-mail addresses, secret literals and placeholder values in a policy document. */
 export function checkNoSensitive(text, source) {
   const violations = [];
@@ -118,8 +123,7 @@ export function checkNoSensitive(text, source) {
 export function checkDocLinks(markdown, { source, root, exists = existsSync }) {
   const violations = [];
   const base = dirname(join(root, source));
-  for (const match of String(markdown ?? "").matchAll(LINK_PATTERN)) {
-    const target = match[1].trim();
+  for (const target of documentLinks(markdown)) {
     if (target.startsWith("#")) {
       continue;
     }
@@ -228,7 +232,7 @@ export function checkDocs({ root = ROOT, exists = existsSync } = {}) {
     violations.push(...checkSections(security, SECURITY_SECTIONS, "SECURITY.md"));
     violations.push(...checkDocLinks(security, { source: "SECURITY.md", root, exists }));
     violations.push(...checkNoSensitive(security, "SECURITY.md"));
-    if (!security.includes(REPORTING_URL)) {
+    if (!documentLinks(security).some((link) => link === REPORTING_URL)) {
       violations.push(
         `SECURITY.md: Reporting a vulnerability must link the GitHub private advisory form ${REPORTING_URL}`,
       );
@@ -313,7 +317,7 @@ test("contributingSecurityDocs.test.mjs validates the committed policy documents
   for (const heading of SECURITY_SECTIONS) {
     assert.ok(securitySections.get(heading), `SECURITY.md section ${heading} is empty`);
   }
-  assert.ok(COMMITTED["SECURITY.md"].includes(REPORTING_URL));
+  assert.ok(documentLinks(COMMITTED["SECURITY.md"]).some((link) => link === REPORTING_URL));
   const entries = parseCodeOwners(COMMITTED.CODEOWNERS);
   assert.ok(entries.every((entry) => entry.owners.includes("@awap-platform/maintainers")));
   assert.deepEqual(checkLinks(ROOT).errors, []);
