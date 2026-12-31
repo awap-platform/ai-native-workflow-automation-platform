@@ -111,6 +111,27 @@ Then:
    commit is idempotent: release-please finds the existing tag, `release_created` stays false and
    CD is not dispatched again. The `release-please` concurrency group serializes runs.
 3. Confirm the CD job built and pushed the released tag.
+4. Run the release verification checklist below.
+
+### Release verification checklist
+
+Run this checklist in the first minutes after the release workflow finishes:
+
+1. `git fetch --tags` and confirm `git rev-parse vX.Y.Z^{commit}` equals `git rev-parse main` and
+   the tag appears once.
+2. `gh release view vX.Y.Z --json tagName,isDraft,assets` shows `backend.cdx.json`,
+   `frontend.cdx.json`, `ai-layer.cdx.json`, `awap-sbom.cdx.json` and one `.bundle` next to each.
+3. Download the assets and run the `cosign verify-blob` and `cyclonedx validate` commands from
+   [`sbom.md`](sbom.md#verify-a-release-sbom); both must exit 0.
+4. Confirm the `main` CI run for the release merge commit is green (all jobs successful or
+   intentionally skipped) and the CD workflow for `vX.Y.Z` succeeded.
+5. `node --test scripts/test/release-metadata.test.mjs` validates the manifest, `package.json`,
+   `CHANGELOG.md` and release-please config for the released version.
+
+The post-release gate fails closed: a missing release token stops `token-preflight`, a failed
+`cosign sign-blob` or `gh release upload` step fails the release job before CD is dispatched, and
+`releaseGate` in the metadata test rejects a non-success main CI conclusion, a missing token or a
+missing or empty SBOM signature bundle.
 
 ## Emergency release
 
