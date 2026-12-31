@@ -1462,6 +1462,9 @@ jobs:
       # beside the repository governance suite it belongs to.
       - name: Fork pull request adoption tool is tested
         run: node --test "scripts/test/adopt-fork-pr.test.mjs"
+      - name: Renovate configuration is validated
+        # Issue 736: holds, descriptions, schedules, automerge limits and alert ranking are gated.
+        run: node --test "scripts/test/renovateConfig.test.mjs"
 
   release:
     name: Release Checks
