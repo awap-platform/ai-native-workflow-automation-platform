@@ -7,17 +7,25 @@
  *
  * - status is one of Implemented, Partial or Planned;
  * - an Implemented row links at least one existing test file;
- * - a Partial or Planned row links an issue (`#123`);
+ * - a Partial or Planned row links one or more issues (`#123` or `#123, #456`);
  * - capability ids are well formed and unique across the checked documents.
  *
+ * Issue #729: `--issues <path>` reads a JSON snapshot of issue states and `--live [--repo <name>]`
+ * reads the GitHub REST API (token from GITHUB_TOKEN or GH_TOKEN, GITHUB_API_URL respected). When
+ * the state is supplied, a Partial or Planned row that points at a closed issue fails with the
+ * capability id; when the repository or token is missing the live check prints that it was skipped.
+ *
  * Usage: node scripts/check-capability-matrix.mjs [--root <dir>] [--docs a.md,b.md]
+ *                                                [--issues <path>] [--live] [--repo <owner/name>]
  */
 
 import { existsSync, readFileSync } from "node:fs";
+import process from "node:process";
 import { dirname, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { GateInputError, reportUndecidable } from "./lib/gate-exit.mjs";
+import { fetchIssueStates, loadIssueStates } from "./lib/issue-states.mjs";
 
 export const STATUSES = ["Implemented", "Partial", "Planned"];
 export const DEFAULT_DOCS = ["docs/ai-copilot.md", "docs/ai-and-script-security.md"];
@@ -32,6 +40,30 @@ const TEST_PATH_PATTERNS = [
   /(^|\/)test_[^/]+\.py$/,
 ];
 const LINK_PATTERN = /\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+const ISSUE_REFERENCE_PATTERN = /^#\d+(?:\s*,\s*#\d+)*$/;
+
+/** Extracts the tracking issue numbers from one `issue` cell, or null when it is malformed. */
+export function issueReferences(cell) {
+  const trimmed = String(cell ?? "").replaceAll("`", "").trim();
+  if (!ISSUE_REFERENCE_PATTERN.test(trimmed)) {
+    return null;
+  }
+  return trimmed.split(",").map((part) => Number(part.trim().slice(1)));
+}
+
+/** Every tracking issue number referenced by a Partial or Planned row, in ascending order. */
+export function referencedIssueNumbers(rows) {
+  const numbers = new Set();
+  for (const row of rows) {
+    if (row.status === "Implemented") {
+      continue;
+    }
+    for (const number of issueReferences(row.issue) ?? []) {
+      numbers.add(number);
+    }
+  }
+  return [...numbers].sort((left, right) => left - right);
+}
 
 /** Extracts the markdown link targets from one table cell, ignoring inline code spans. */
 export function extractMarkdownLinks(cell) {
@@ -86,7 +118,7 @@ export function parseCapabilityRows(markdown) {
 }
 
 /** Validates parsed rows; returns a list of human-readable errors. */
-export function validateRows(rows, { root, docPath }) {
+export function validateRows(rows, { root, docPath, issues }) {
   const errors = [];
   const seen = new Map();
   for (const row of rows) {
@@ -130,15 +162,31 @@ export function validateRows(rows, { root, docPath }) {
           errors.push(`${docPath}: ${id} evidence '${target}' is not a test file`);
         }
       }
-    } else if (!/#\d+/.test(row.issue ?? "")) {
-      errors.push(`${docPath}: ${id} is ${row.status} and must link an issue (for example #294)`);
+    } else {
+      const references = issueReferences(row.issue);
+      if (references === null) {
+        const found = String(row.issue ?? "").trim();
+        errors.push(
+          found === ""
+            ? `${docPath}: ${id} is ${row.status} and must link an issue (for example #294)`
+            : `${docPath}: ${id} is ${row.status} and must link an issue (for example #294); found '${found}'`,
+        );
+      } else {
+        for (const number of references) {
+          if (issues?.get(number) === "closed") {
+            errors.push(
+              `${docPath}: ${id} is ${row.status} and tracking issue #${number} is closed`,
+            );
+          }
+        }
+      }
     }
   }
   return errors;
 }
 
 /** Checks every configured document; returns the rows seen and the accumulated errors. */
-export function checkDocuments({ root = process.cwd(), docs = DEFAULT_DOCS } = {}) {
+export function checkDocuments({ root = process.cwd(), docs = DEFAULT_DOCS, issues } = {}) {
   const errors = [];
   // Inputs the gate could not evaluate at all (missing, empty, no table, missing column). These
   // make the script exit 2 instead of reporting a documentation finding (issue #525).
@@ -178,7 +226,7 @@ export function checkDocuments({ root = process.cwd(), docs = DEFAULT_DOCS } = {
     for (const row of parsed) {
       rows.push({ docPath, ...row });
     }
-    errors.push(...validateRows(parsed, { root, docPath }));
+    errors.push(...validateRows(parsed, { root, docPath, issues }));
     for (const row of parsed) {
       const id = (row.id ?? "").replaceAll("`", "");
       if (id && ids.has(id)) {
@@ -192,43 +240,91 @@ export function checkDocuments({ root = process.cwd(), docs = DEFAULT_DOCS } = {
 }
 
 function parseArgs(argv) {
-  const options = { root: process.cwd(), docs: DEFAULT_DOCS };
+  const options = { root: process.cwd(), docs: DEFAULT_DOCS, issues: undefined, live: false, repo: undefined };
   for (let index = 0; index < argv.length; index += 1) {
-    if (argv[index] === "--root" && argv[index + 1]) {
+    const flag = argv[index];
+    if (flag === "--live") {
+      options.live = true;
+    } else if (flag === "--root" && argv[index + 1]) {
       options.root = resolve(argv[index + 1]);
       index += 1;
-    } else if (argv[index] === "--docs" && argv[index + 1]) {
+    } else if (flag === "--docs" && argv[index + 1]) {
       options.docs = argv[index + 1]
         .split(",")
         .map((value) => value.trim())
         .filter(Boolean);
+      index += 1;
+    } else if (flag === "--issues" && argv[index + 1]) {
+      options.issues = argv[index + 1];
+      index += 1;
+    } else if (flag === "--repo" && argv[index + 1]) {
+      options.repo = argv[index + 1];
       index += 1;
     }
   }
   return options;
 }
 
-function main() {
-  const { rows, errors, inputErrors } = checkDocuments(parseArgs(process.argv.slice(2)));
-  if (inputErrors.length > 0) {
-    // The documents could not be evaluated (missing, empty, wrong format): exit 2, not a finding.
-    process.exitCode = reportUndecidable(
-      "capability-matrix",
-      new GateInputError(`capability-matrix: ${inputErrors.join("; ")}`),
+async function resolveIssueStates(options) {
+  if (options.issues) {
+    return loadIssueStates(resolve(options.root, options.issues), "capability-matrix");
+  }
+  if (!options.live) {
+    return undefined;
+  }
+  const repo = options.repo || process.env.GITHUB_REPOSITORY || "";
+  const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || "";
+  if (!repo || !token) {
+    console.log(
+      "capability-matrix: live issue state unavailable (repository or token is missing); skipped",
     );
-    return;
+    return undefined;
   }
-  if (errors.length > 0) {
-    for (const error of errors) {
-      console.error(`FAIL: ${error}`);
+  const { rows } = checkDocuments({ root: options.root, docs: options.docs });
+  const numbers = referencedIssueNumbers(rows);
+  if (numbers.length === 0) {
+    return undefined;
+  }
+  return fetchIssueStates(numbers, {
+    repo,
+    token,
+    label: "capability-matrix",
+    apiUrl: process.env.GITHUB_API_URL,
+  });
+}
+
+export async function main(argv = process.argv.slice(2)) {
+  try {
+    const options = parseArgs(argv);
+    const issues = await resolveIssueStates(options);
+    const { rows, errors, inputErrors } = checkDocuments({
+      root: options.root,
+      docs: options.docs,
+      issues,
+    });
+    if (inputErrors.length > 0) {
+      // The documents could not be evaluated (missing, empty, wrong format): exit 2, not a finding.
+      return reportUndecidable(
+        "capability-matrix",
+        new GateInputError(`capability-matrix: ${inputErrors.join("; ")}`),
+      );
     }
-    console.error(`Capability matrix check failed with ${errors.length} error(s).`);
-    process.exitCode = 1;
-    return;
+    if (errors.length > 0) {
+      for (const error of errors) {
+        console.error(`FAIL: ${error}`);
+      }
+      console.error(`Capability matrix check failed with ${errors.length} error(s).`);
+      return 1;
+    }
+    console.log(`Capability matrix check passed for ${rows.length} capabilities.`);
+    return 0;
+  } catch (error) {
+    return reportUndecidable("capability-matrix", error);
   }
-  console.log(`Capability matrix check passed for ${rows.length} capabilities.`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main();
+  main().then((code) => {
+    process.exitCode = code;
+  });
 }

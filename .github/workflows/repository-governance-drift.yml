@@ -17,6 +17,10 @@ on:
       - "scripts/check-iso-controls.mjs"
       - "scripts/lib/iso-controls.mjs"
       - "docs/compliance/iso27001-controls.yaml"
+      - "scripts/check-capability-matrix.mjs"
+      - "scripts/lib/issue-states.mjs"
+      - "docs/ai-copilot.md"
+      - "docs/ai-and-script-security.md"
       - "docs/repository-governance.md"
 
 permissions:
@@ -50,6 +54,13 @@ jobs:
         run: |
           node --test scripts/test/isoControlTracking.test.mjs
           node scripts/check-iso-controls.mjs --live --repo "$GITHUB_REPOSITORY"
+      - name: Capability matrix tracking issues are still open
+        # Issue 729: a Partial or Planned capability must not point at a closed tracking issue.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node --test scripts/test/check-capability-matrix.test.mjs
+          node scripts/check-capability-matrix.mjs --live --repo "$GITHUB_REPOSITORY"
       - name: Verify live labels and milestones
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
