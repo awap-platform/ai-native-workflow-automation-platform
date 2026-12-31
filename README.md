@@ -247,6 +247,7 @@ tests, coverage gates and SBOM generation.
 - [`docs/sbom.md`](docs/sbom.md) — per-layer SBOMs, merge, signing and verification
 - [`docs/accessibility.md`](docs/accessibility.md) — accessibility coverage matrix
 - [`docs/csp.md`](docs/csp.md) — Content Security Policy
+- [`docs/backend-verification.md`](docs/backend-verification.md): local full backend verification record and commands
 - [`CONTRIBUTING.md`](CONTRIBUTING.md): setup, branch naming, commit, test and pull request rules
 - [`SECURITY.md`](SECURITY.md): supported versions, private vulnerability reporting, scope and safe harbor
 - [`CODEOWNERS`](CODEOWNERS): review ownership for backend, frontend, AI, infra and security paths
