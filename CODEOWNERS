@@ -1,10 +1,35 @@
 # Code owners for the AWAP monorepo.
-# The awap-platform/maintainers team owns every path. Split the entries into
-# per-area teams once more than one maintainer works in the same area.
+# Every area is owned by the awap-platform/maintainers team, which is the single maintainer team
+# today; split entries into per-area teams once more than one maintainer works in the same area.
+# CODEOWNERS requests review; branch protection decides what can merge.
+#
+# Syntax: <path pattern> <owner> [<owner> ...]. Only literal paths and the catch-all "*" are used
+# so every entry can be checked against the working tree by scripts/test/contributingSecurityDocs.test.mjs.
 
-*               @awap-platform/maintainers
-/backend/       @awap-platform/maintainers
-/frontend/      @awap-platform/maintainers
-/ai-layer/      @awap-platform/maintainers
-/infra/         @awap-platform/maintainers
-/docs/          @awap-platform/maintainers
+*                                    @awap-platform/maintainers
+
+# Backend (Java / Spring Boot)
+/backend/                            @awap-platform/maintainers
+
+# Frontend (Next.js / React)
+/frontend/                           @awap-platform/maintainers
+
+# AI layer (Python / FastAPI)
+/ai-layer/                           @awap-platform/maintainers
+
+# Infrastructure, Kubernetes overlays and DR tooling
+/infra/                              @awap-platform/maintainers
+
+# Security, CI workflows and repository governance settings
+/.github/                            @awap-platform/maintainers
+/settings/                           @awap-platform/maintainers
+/scripts/security/                   @awap-platform/maintainers
+/scripts/apply-branch-protection.sh  @awap-platform/maintainers
+/scripts/scan-staged-secrets.mjs     @awap-platform/maintainers
+
+# Documentation and compliance records
+/docs/                               @awap-platform/maintainers
+/COMPATIBILITY.md                    @awap-platform/maintainers
+/CONTRIBUTING.md                     @awap-platform/maintainers
+/SECURITY.md                         @awap-platform/maintainers
+/CODEOWNERS                          @awap-platform/maintainers
