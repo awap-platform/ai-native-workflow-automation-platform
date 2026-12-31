@@ -18,8 +18,9 @@ on every version change (see `CLAUDE.md` — Version Compatibility Rules).
 | pnpm | 12.x | ✅ | |
 | Python | 3.15.x (uv) | ✅ | uv-managed with committed `uv.lock`; patch pin in `ai-layer/.python-version`; cp315 wheels verified |
 | FastAPI | 0.135.x | ✅ | installed via `uv` from PyPI |
-| LangChain | 1.4.x | ✅ | installed via `uv` from PyPI |
-| LangGraph | 1.3.x | ✅ | installed via `uv` from PyPI |
+| LangChain | not installed | n/a | Removed on purpose; the agent never imports it (see [ADR-0009](docs/adr/0009-ai-langgraph-not-langchain.md)) |
+| LangGraph | 1.3.6 | ✅ | installed via `uv` from PyPI; the 1.3.x line is pinned to `==1.3.6` in `ai-layer/pyproject.toml` |
+| langchain-core | 1.9.7 | ✅ | transitive dependency of LangGraph, pinned only in `ai-layer/uv.lock` |
 
 ## Held dependency lines
 
@@ -55,9 +56,16 @@ another silent month.
   and the committed `ai-layer/uv.lock` are the single source of truth.
 - Python stays on the 3.15 line (`requires-python = ">=3.15.0,<3.16"`); the
   patch release is pinned in `ai-layer/.python-version`. C-based dependencies
-  (`numpy`, `orjson`, `pydantic-core`) are verified by the pilot compatibility
+  (`grpcio`, `pydantic-core`) are verified by the pilot compatibility
   check (`ai-layer/compat_check.py`).
-- `langchain` (1.4.x) and `langgraph` (1.3.x) are installed from PyPI.
+- `langgraph` (1.3.x) is installed from PyPI through `uv` and pinned to `1.3.6` in
+  `ai-layer/pyproject.toml`.
+- The `langchain` meta-package is **not installed**: the agent imports neither `langchain` nor
+  `langchain_core` directly ([ADR-0009](docs/adr/0009-ai-langgraph-not-langchain.md)).
+  `langchain-core` 1.9.7 arrives only as a transitive dependency of LangGraph, pinned in
+  `ai-layer/uv.lock`.
+- `scripts/test/compatibilityMatrix.test.mjs` fails the Docs Drift job when this matrix contradicts
+  `ai-layer/pyproject.toml` or `ai-layer/uv.lock`.
 - `environment.yml` was removed; the AI layer no longer depends on conda.
 
 ## Frontend Notes
