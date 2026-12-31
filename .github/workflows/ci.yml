@@ -1155,6 +1155,7 @@ jobs:
         # Issue 648: the audit and management review records must be complete and current.
         # Issue 649: every Annex A control row is validated and the ISMS summary matches the source.
         # Issue 650: the processing inventory and the KVKK/GDPR audit record are validated together.
+        # Issue 731: every documentation guard is proven to fail on a copied repository fixture.
         run: |
           node --test "scripts/test/check-docs-drift.test.mjs"
           node --test "scripts/test/check-governance-gap-issues.test.mjs"
@@ -1165,6 +1166,7 @@ jobs:
           node --test "scripts/test/isoChecklistValidator.test.mjs"
           node --test "scripts/test/isoControlTracking.test.mjs"
           node --test "scripts/test/compatibilityMatrix.test.mjs"
+          node --test "scripts/test/docsGuardsAll.test.mjs"
           node --test "scripts/test/inventoryValidator.test.mjs"
           node --test "scripts/test/zapWorkflow.test.mjs"
           node --test "scripts/test/oncallRotation.test.mjs"

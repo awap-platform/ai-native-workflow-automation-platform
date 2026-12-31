@@ -264,7 +264,9 @@ export function check(root) {
 }
 
 export function main(argv = process.argv.slice(2), root = resolve(".")) {
-  const violations = check(root);
+  const rootIndex = argv.indexOf("--root");
+  const base = rootIndex >= 0 && argv[rootIndex + 1] ? resolve(argv[rootIndex + 1]) : root;
+  const violations = check(base);
   if (violations.length > 0) {
     console.error(`docs drift: ${violations.length} violation(s)`);
     for (const violation of violations) {
