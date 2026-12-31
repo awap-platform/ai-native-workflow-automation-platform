@@ -31,7 +31,9 @@ fails this suite.
 Status legend: **Implemented** means code plus an automated test; **Partial** means implemented with a
 documented limitation; **Planned** means not implemented yet.
 [`scripts/check-capability-matrix.mjs`](../scripts/check-capability-matrix.mjs) fails CI when an
-Implemented row has no test link or a Partial/Planned row has no issue link.
+Implemented row has no test link, a Partial/Planned row has no issue link, or (with `--issues
+<snapshot>` or `--live`) a Partial/Planned row points at a closed tracking issue. The
+`Repository Governance Drift` workflow runs the live issue-state check on `main`.
 
 | ID | Capability | Status | Evidence | Issue |
 |---|---|---|---|---|
@@ -43,11 +45,11 @@ Implemented row has no test link or a Partial/Planned row has no issue link.
 | COP-ASSIGN | `assign_task` with tenant-scoped `find_user` resolution and confirmation | Implemented | [`test_copilot_task_actions.py`](../ai-layer/tests/test_copilot_task_actions.py) | #297 |
 | COP-NOTIFY | `send_notification` with channel/template/locale validation and dedupe | Implemented | [`test_copilot_task_actions.py`](../ai-layer/tests/test_copilot_task_actions.py) | #297 |
 | COP-APPROVAL | Approval propose/confirm bound to tenant, user, payload hash and TTL | Implemented | [`test_copilot_approval_flow.py`](../ai-layer/tests/test_copilot_approval_flow.py) | #296 |
-| COP-APPROVAL-NODE | Copilot approval task bound to a real APPROVAL node execution | Partial | [`test_copilot_approval_flow.py`](../ai-layer/tests/test_copilot_approval_flow.py) | #288 |
+| COP-APPROVAL-NODE | Copilot approval task bound to a real APPROVAL node execution | Partial | [`test_copilot_approval_flow.py`](../ai-layer/tests/test_copilot_approval_flow.py) | #767 |
 | COP-GUARDRAILS | Semantic input/output/tool policies with fail-closed high-risk actions | Implemented | [`test_copilot_semantic_guardrails.py`](../ai-layer/tests/test_copilot_semantic_guardrails.py) | #299 |
 | COP-GUARDRAIL-LEGACY | Marker, zero-width and oversized input/output guardrails | Implemented | [`test_copilot_guardrails.py`](../ai-layer/tests/test_copilot_guardrails.py) | #299 |
 | COP-ROUTING | Budget/latency/risk-aware routing with cost estimate and audit fields | Implemented | [`test_copilot_routing.py`](../ai-layer/tests/test_copilot_routing.py) | #300 |
-| COP-LLM-BUDGET | Copilot monthly token budget and per-minute limit | Partial | [`test_llm_gateway.py`](../ai-layer/tests/test_llm_gateway.py) | #294 |
+| COP-LLM-BUDGET | Copilot monthly token budget and per-minute limit | Implemented | [`test_llm_gateway.py`](../ai-layer/tests/test_llm_gateway.py) and [`test_shared_state.py`](../ai-layer/tests/test_shared_state.py) | #294 |
 | COP-CACHE | Tenant/prompt/model-scoped LLM response cache | Implemented | [`test_response_cache.py`](../ai-layer/tests/test_response_cache.py) | #294 |
 | COP-LLM-FALLBACK | Optional secondary provider with typed `LlmUnavailable` failure | Implemented | [`test_llm_gateway_api.py`](../ai-layer/tests/test_llm_gateway_api.py) | #294 |
 | COP-PROMPTS | Versioned, hashed prompts reported in every response | Implemented | [`test_prompts.py`](../ai-layer/tests/test_prompts.py) | #279 |
@@ -70,15 +72,17 @@ do **not** share a ledger, so a claim about "the AI budget" must name the plane:
 
 | Control | Copilot (AI layer) | AI workflow node (backend) |
 |---|---|---|
-| Budget | `LlmGateway` monthly token counter in process memory (`AI_LLM_MONTHLY_BUDGET_TOKENS`) — **partial**: a restart or a second replica starts from zero | `AiBudgetGuard` durable PostgreSQL UTC-month ledger with atomic reserve/refund/reconcile (#301) |
-| Rate limit | `LlmGateway` per-tenant 60-second window in process memory | `AiRateLimiter` per-tenant sliding window, per replica (#282) |
+| Budget | `LlmGateway` monthly token counter (`AI_LLM_MONTHLY_BUDGET_TOKENS`); `RedisBudget` shares the counter across replicas and restarts when `REDIS_URL`/`AI_USAGE_STORE=redis`, in memory only in dev (#408) | `AiBudgetGuard` durable PostgreSQL UTC-month ledger with atomic reserve/refund/reconcile (#301) |
+| Rate limit | `LlmGateway` per-tenant 60-second window; `RedisRateLimiter` shares the window across replicas when `REDIS_URL`/`AI_USAGE_STORE=redis` (#408) | `AiRateLimiter` per-tenant sliding window, per replica (#282) |
 | Cache | tenant + prompt hash + model response cache (#294) | per-instance LRU keyed by action + prompt hash |
 | Fallback | optional secondary `LlmClient`, then typed `LlmUnavailable` (#294) | provider chain with circuit breakers and typed 502/504 (#307) |
 | Routing | `ModelRouter` policy table using complexity, risk, remaining backend budget and latency budget (#300) | `AiModelRouter` cheap/standard/complex from request complexity and action risk |
 
-Consequences: `GET /api/v1/ai/budget` reports the **AI node** ledger only. A Copilot-only deployment
-has no durable spend record yet; a shared Copilot ledger is the follow-up to #294
-(`COP-LLM-BUDGET`).
+Consequences: `GET /api/v1/ai/budget` reports the **AI node** ledger only. The Copilot ledger is the
+AI-layer gateway store: in memory for a single dev process, and Redis (`awap:llm:budget:*`,
+`awap:llm:usage:*`) when `REDIS_URL`/`AI_USAGE_STORE=redis`, which `validate_state_configuration`
+requires in staging and production (#408). A staging or production Copilot deployment therefore
+always has a durable, shared spend record (`COP-LLM-BUDGET`, Implemented).
 
 ### HITL and APPROVAL-node linkage
 
@@ -90,8 +94,9 @@ has no durable spend record yet; a shared Copilot ledger is the follow-up to #29
   proposal hash (#296).
 - **Remaining gap.** The Copilot `create_approval` tool creates a normal task on the instance. It is
   not bound to an APPROVAL node execution, so approving it does not resume a waiting APPROVAL node.
-  That is `COP-APPROVAL-NODE` (Partial, related implementation issue #288) and must not be described
-  as a full approval-node integration.
+  Issue #288 closed the AI node HITL handover and #296 the hash-bound Copilot proposal flow; binding
+  the Copilot approval to a real APPROVAL node execution is `COP-APPROVAL-NODE` (Partial, tracked
+  in #767) and must not be described as a full approval-node integration.
 
 ## Action registry (issue 434)
 
@@ -181,8 +186,8 @@ The same paths under the AI layer's `/api/v1` prefix, plus `workflows/discover` 
 | `AI_MODEL_COMPLEX` | `gpt-4o` | Complex/multi-step tier model |
 | `AI_COPILOT_LLM_BASE_URL` | empty | Optional OpenAI-compatible chat endpoint |
 | `AI_COPILOT_LLM_API_KEY` | empty | Optional provider key |
-| `AI_LLM_MONTHLY_BUDGET_TOKENS` | `1000000` | Copilot per-tenant monthly token budget, in process memory (Partial, #294) |
-| `AI_LLM_RATE_LIMIT_PER_MINUTE` | `60` | Copilot per-tenant per-minute limit, in process memory (Partial, #294) |
+| `AI_LLM_MONTHLY_BUDGET_TOKENS` | `1000000` | Copilot per-tenant monthly token budget; Redis-backed shared budget when `AI_USAGE_STORE=redis` (#408) |
+| `AI_LLM_RATE_LIMIT_PER_MINUTE` | `60` | Copilot per-tenant per-minute limit; Redis-backed shared window when `AI_USAGE_STORE=redis` (#408) |
 | `AI_LLM_CACHE_TTL_SECONDS` | `30` | Copilot response cache TTL; `0` disables the cache |
 | `AI_LLM_CACHE_MAX_ENTRIES` | `256` | Copilot response cache size cap |
 | `AI_LLM_COST_MICROS_PER_TOKEN` | `2` | Copilot cost estimate used by routing and usage rows |
@@ -532,8 +537,10 @@ There are two separate limiters:
   returns a typed `LlmRateLimited` with `retry_after_seconds` before the provider call, proven by
   [`test_llm_gateway.py`](../ai-layer/tests/test_llm_gateway.py).
 
-Both limiters are in-memory and therefore per replica. A multi-replica deployment needs a shared
-store; the Copilot `UsageStore` protocol is the migration seam (`COP-LLM-BUDGET`, Partial).
+The AI node limiter is in memory and therefore per replica. The Copilot limiter is in memory only
+in dev: with `REDIS_URL` set (`AI_USAGE_STORE=redis` is the default) `RedisRateLimiter` shares one
+fixed window across replicas, and `validate_state_configuration` refuses a memory backend in
+staging and production (#408, `COP-LLM-BUDGET` Implemented).
 
 ## Failure behaviour
 
@@ -635,8 +642,9 @@ Honest limitations:
 - **Sessions.** The AI layer is stateless; history is browser storage, not a durable server session.
 - **Citation coverage.** Citations exist for `knowledge_search` answers. Workflow/task/notification
   answers reference their tool calls instead of documents.
-- **Budget ledger.** Remaining budget is the backend-supplied routing value or the in-process
-  Copilot gateway ledger; it is not the durable AI-node ledger.
+- **Budget ledger.** Remaining budget is the backend-supplied routing value or the Copilot gateway
+  ledger (Redis-backed in staging and production, in memory in dev); it is not the AI-node
+  PostgreSQL ledger.
 
 ## Documentation review checklist
 

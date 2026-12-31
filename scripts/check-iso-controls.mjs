@@ -69,7 +69,7 @@ export function parseArgs(argv) {
 
 async function resolveIssueStates(args, root) {
   if (args.issues) {
-    return loadIssueStates(resolve(root, args.issues));
+    return loadIssueStates(resolve(root, args.issues), "iso-controls");
   }
   if (!args.live) {
     return undefined;
@@ -84,7 +84,12 @@ async function resolveIssueStates(args, root) {
   if (numbers.length === 0) {
     return undefined;
   }
-  return fetchIssueStates(numbers, { repo, token, apiUrl: process.env.GITHUB_API_URL });
+  return fetchIssueStates(numbers, {
+    repo,
+    token,
+    label: "iso-controls",
+    apiUrl: process.env.GITHUB_API_URL,
+  });
 }
 
 export async function main(argv = process.argv.slice(2)) {
