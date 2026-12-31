@@ -21,13 +21,19 @@ This document defines the protection of the `main` branch, the issue/PR label ta
 
 The names are defined once in the `REQUIRED_CHECKS` array of [`apply-branch-protection.sh`](../scripts/apply-branch-protection.sh). The script validates every name against the job names in [`ci.yml`](../.github/workflows/ci.yml) and [`version-compatibility.yml`](../.github/workflows/version-compatibility.yml), and against the per-matrix contexts derived from [`docker-build.yml`](../.github/workflows/docker-build.yml); an unknown name or an unlisted unconditional job/matrix entry fails the run, so renaming or reshaping a workflow cannot leave a PR permanently pending.
 
+The reviewed policy enforces 26 contexts on the current head; the list below must match
+`REQUIRED_CHECKS` in the script, the committed snapshot and the live protection.
+`scripts/test/apply-branch-protection.test.mjs` fails when this list and the script diverge.
+
 - `Backend`
+- `Local Stack`
 - `Frontend`
 - `AI Layer`
 - `Verify Versions`
 - `Vulnerability Scan`
 - `Secret Scan`
 - `Dependency Scan`
+- `SBOM`
 - `Code Quality`
 - `Docker Build / Build Images (awap-backend, backend/Dockerfile, .)`
 - `Docker Build / Build Images (awap-frontend, frontend/Dockerfile, .)`
@@ -35,6 +41,7 @@ The names are defined once in the `REQUIRED_CHECKS` array of [`apply-branch-prot
 - `End-to-End Tests`
 - `API Lint`
 - `Observability Checks`
+- `Observability Proof`
 - `CDC Checks`
 - `Load Tests`
 - `Kubernetes Overlays`
@@ -43,18 +50,30 @@ The names are defined once in the `REQUIRED_CHECKS` array of [`apply-branch-prot
 - `Backend mutation`
 - `Docs Drift`
 - `File Size Budget`
+- `ZAP Scan`
 
 `Contract Verification` (`pact-gate`) is intentionally not required: it only runs once `PACT_BROKER_BASE_URL` is configured, so requiring it would leave every PR pending on a repository without a Pact Broker. The reusable Docker workflow reports one context per matrix entry, so the three expanded names above are required instead of the bare `Docker Build` caller job; the script derives them from [`docker-build.yml`](../.github/workflows/docker-build.yml) and fails if the matrix changes without the policy following.
 
 Issue 545 promoted `Docs Drift` and `File Size Budget` from `ALLOWED_UNREQUIRED_CHECKS` to
 `REQUIRED_CHECKS`: a red documentation-drift or file-size job now blocks the merge, and both names
-left the allowlist in the same policy change. Live apply evidence: 2026-12-14,
+left the allowlist in the same policy change. Earlier issues added `Local Stack` (#189), `SBOM`
+(#193), `Observability Proof` (#190) and the blocking `ZAP Scan` (#657) the same way. Live apply
+evidence: 2026-12-14,
 `scripts/apply-branch-protection.sh --apply` followed by `--verify` reported no drift against the
-live `main` protection (the policy snapshot in [`settings/branch-protection.json`](../settings/branch-protection.json) records the two new contexts).
+live `main` protection (the policy snapshot in [`settings/branch-protection.json`](../settings/branch-protection.json) records the new contexts).
 
 ### Single-maintainer merge policy (permanent, reviewed)
 
 The `awap-platform/maintainers` team currently has a single member and GitHub never counts a self-approval, so `required_approving_review_count` is **0 by policy**. That value is a reviewed decision, not drift and not an exception window: the snapshot and the test suite encode it, so the drift job stays green without a temporary patch.
+
+**Accepted risk (issue 733).** With one maintainer, no pull request can receive an independent
+human approval before merge. The accepted risk is that a defect could reach `main` without a second
+reviewer; the compensating controls are the 26 required status checks on the current head, admin
+enforcement, conversation resolution, the force-push and deletion blocks, and the fact that every
+merged commit remains reviewable afterwards. This standing acceptance is not a break-glass window:
+it has no incident, no expiry and no restored approval count, and
+`scripts/apply-branch-protection.sh --verify` reports that the live policy matches the snapshot.
+Temporary windows and their restored state stay in [break-glass-log.md](break-glass-log.md).
 
 What still gates every merge, and must not be weakened:
 

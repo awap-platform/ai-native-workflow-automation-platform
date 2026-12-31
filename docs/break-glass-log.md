@@ -5,6 +5,16 @@ Single-maintainer break-glass windows, newest first. The machine-readable source
 and the JSON diverge. The JSON keeps the active incident at the top level and every earlier window
 under `history`, so the Phase 8 audit console always renders the current exception.
 
+## Standing single-maintainer review policy
+
+The permanent single-maintainer review policy (`required_approving_review_count=0`) is a standing,
+reviewed risk acceptance in
+[repository-governance.md](repository-governance.md#single-maintainer-merge-policy-permanent-reviewed),
+not a break-glass window: no incident is open, nothing carries an expiry and no restore step is
+pending. Break-glass is still required when an enforced rule goes missing (a required check after a
+workflow rename, an unprotected branch or a disabled rule), following runbook O22. This log records
+only the temporary windows that were opened, restored and verified.
+
 ## Incident #389 — issues #366, #367, #368, #369, #370, #371, #372, #373, #374, #375 and #284
 
 Incident [#389](https://github.com/awap-platform/ai-native-workflow-automation-platform/issues/389)

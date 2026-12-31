@@ -136,6 +136,7 @@ TRACE_PATHS=(
   "error_missing_scope"
   "error_insufficient_permissions"
   "error_read_failed"
+  "error_unreadable_protection"
   "error_apply_failed"
 )
 
@@ -469,6 +470,11 @@ fetch_protection() {
       "cannot read branch protection for $BRANCH in $REPO; the token needs Administration: read."
   fi
   rm -f "$stderr_file"
+  if [ "$PROTECTION_STATUS" = "present" ] &&
+    ! printf '%s\n' "$PROTECTION_JSON" | "$JQ_CLI" -e 'type == "object"' >/dev/null 2>&1; then
+    die "error_unreadable_protection" \
+      "GitHub returned an unreadable branch protection payload for $BRANCH in $REPO; check the API response and token scope."
+  fi
 }
 
 apply_protection() {

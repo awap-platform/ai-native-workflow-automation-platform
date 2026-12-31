@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmod, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -554,6 +554,143 @@ test("CI runs bash -n, shellcheck, the coverage suite and a dry run", async () =
   assert.match(workflow, /shellcheck scripts\/apply-branch-protection\.sh/);
   assert.match(workflow, /node --test "scripts\/test\/apply-branch-protection\.test\.mjs"/);
   assert.match(workflow, /scripts\/apply-branch-protection\.sh --dry-run --repo "\$GITHUB_REPOSITORY"/);
+});
+
+function policyWith(mutator) {
+  const policy = structuredClone(expectedPolicy);
+  mutator(policy);
+  return policy;
+}
+
+test("verify fails when any required context is removed, including ZAP Scan", async () => {
+  assert.equal(REQUIRED_CHECKS.length, 26);
+  assert.ok(REQUIRED_CHECKS.includes("ZAP Scan"));
+  const harness = await createHarness();
+  for (const check of REQUIRED_CHECKS) {
+    const policy = policyWith((value) => {
+      value.required_status_checks.contexts = value.required_status_checks.contexts.filter(
+        (context) => context !== check,
+      );
+    });
+    await writeProtection(harness, liveShape(policy));
+    const result = runScenario(harness, ["--verify"]);
+    assert.equal(result.status, 1, `removing ${check} must fail verify`);
+    assert.match(result.stderr, /^DRIFT required_status_checks\.contexts:/m);
+    assert.ok(result.stderr.includes(check), `DRIFT output must name ${check}: ${result.stderr}`);
+    assert.doesNotMatch(result.stderr, /DRIFT required_status_checks\.strict/m);
+  }
+});
+
+test("each policy rule fixture fails verify with its own field name", async () => {
+  const cases = [
+    {
+      field: "required_status_checks.strict",
+      mutate: (policy) => {
+        policy.required_status_checks.strict = false;
+      },
+      expected: "DRIFT required_status_checks.strict: expected true, got false",
+    },
+    {
+      field: "enforce_admins",
+      mutate: (policy) => {
+        policy.enforce_admins = false;
+      },
+      expected: "DRIFT enforce_admins: expected true, got false",
+    },
+    {
+      field: "allow_force_pushes",
+      mutate: (policy) => {
+        policy.allow_force_pushes = true;
+      },
+      expected: "DRIFT allow_force_pushes: expected false, got true",
+    },
+    {
+      field: "allow_deletions",
+      mutate: (policy) => {
+        policy.allow_deletions = true;
+      },
+      expected: "DRIFT allow_deletions: expected false, got true",
+    },
+    {
+      field: "required_conversation_resolution",
+      mutate: (policy) => {
+        policy.required_conversation_resolution = false;
+      },
+      expected: "DRIFT required_conversation_resolution: expected true, got false",
+    },
+    {
+      field: "required_pull_request_reviews.required_approving_review_count",
+      mutate: (policy) => {
+        policy.required_pull_request_reviews.required_approving_review_count = 1;
+      },
+      expected:
+        "DRIFT required_pull_request_reviews.required_approving_review_count: expected 0, got 1",
+    },
+    {
+      field: "required_pull_request_reviews.dismiss_stale_reviews",
+      mutate: (policy) => {
+        policy.required_pull_request_reviews.dismiss_stale_reviews = false;
+      },
+      expected: "DRIFT required_pull_request_reviews.dismiss_stale_reviews: expected true, got false",
+    },
+    {
+      field: "required_pull_request_reviews.require_code_owner_reviews",
+      mutate: (policy) => {
+        policy.required_pull_request_reviews.require_code_owner_reviews = true;
+      },
+      expected:
+        "DRIFT required_pull_request_reviews.require_code_owner_reviews: expected false, got true",
+    },
+  ];
+  const harness = await createHarness();
+  for (const rule of cases) {
+    await writeProtection(harness, liveShape(policyWith(rule.mutate)));
+    const result = runScenario(harness, ["--verify"]);
+    assert.equal(result.status, 1, `${rule.field} must fail verify`);
+    assert.ok(result.stderr.includes(rule.expected), result.stderr);
+    assert.match(result.stderr, /--apply to converge/);
+  }
+});
+
+test("verify fails clearly on malformed or missing protection responses", async () => {
+  const harness = await createHarness();
+  await writeFile(harness.protectionFile, "{not json", "utf8");
+  const malformed = runScenario(harness, ["--verify"]);
+  assert.equal(malformed.status, 1);
+  assert.match(
+    malformed.stderr,
+    /apply-branch-protection: ERROR: GitHub returned an unreadable branch protection payload for main in owner\/repo/,
+  );
+
+  const missingHarness = await createHarness();
+  await rm(missingHarness.protectionFile, { force: true });
+  const missing = runScenario(missingHarness, ["--verify"]);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /cannot read branch protection for main in owner\/repo/);
+});
+
+test("the committed snapshot records the verified policy shape and governance lists every context", async () => {
+  const snapshot = JSON.parse(await readFile(POLICY, "utf8"));
+  assert.equal(snapshot.required_status_checks.strict, true);
+  assert.equal(snapshot.required_status_checks.contexts.length, 26);
+  assert.equal(snapshot.enforce_admins, true);
+  assert.equal(snapshot.allow_force_pushes, false);
+  assert.equal(snapshot.allow_deletions, false);
+  assert.equal(snapshot.required_conversation_resolution, true);
+  assert.equal(snapshot.required_pull_request_reviews.dismiss_stale_reviews, true);
+  assert.equal(snapshot.required_pull_request_reviews.require_code_owner_reviews, false);
+  assert.equal(snapshot.required_pull_request_reviews.required_approving_review_count, 0);
+
+  const governance = await readFile(GOVERNANCE, "utf8");
+  const section = governance.split("### Required status checks")[1].split("\n### ")[0];
+  const listed = [...section.matchAll(/^- `([^`]+)`$/gm)].map((match) => match[1]);
+  assert.deepEqual(listed, REQUIRED_CHECKS);
+  assert.ok(listed.includes("ZAP Scan"));
+  assert.match(governance, /Accepted risk \(issue 733\)/);
+  assert.match(governance, /26 required status checks/);
+  const breakGlass = await readFile(BREAK_GLASS_DOC, "utf8");
+  assert.match(breakGlass, /Standing single-maintainer review policy/);
+  assert.match(breakGlass, /not a break-glass window/);
 });
 
 test("break-glass log records the active incident #389 and keeps #257 as history", async () => {
