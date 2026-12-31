@@ -249,6 +249,7 @@ tests, coverage gates and SBOM generation.
 - [`docs/csp.md`](docs/csp.md) — Content Security Policy
 - [`docs/backend-verification.md`](docs/backend-verification.md): local full backend verification record and commands
 - [`docs/frontend-verification.md`](docs/frontend-verification.md): local frontend quality gate verification record
+- [`docs/ai-layer-verification.md`](docs/ai-layer-verification.md): local AI layer test and dependency verification record
 - [`CONTRIBUTING.md`](CONTRIBUTING.md): setup, branch naming, commit, test and pull request rules
 - [`SECURITY.md`](SECURITY.md): supported versions, private vulnerability reporting, scope and safe harbor
 - [`CODEOWNERS`](CODEOWNERS): review ownership for backend, frontend, AI, infra and security paths
