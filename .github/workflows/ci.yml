@@ -1215,6 +1215,9 @@ jobs:
       - name: Container image tooling tests
         # Issue #407: the non-root image assertion must fail on a root/empty user fixture.
         run: node --test "scripts/test/check-image-user.test.mjs"
+      - name: Dependency lockfile guard tests
+        # Issue 734: the frontend lockfile must not resolve a vulnerable glob or minimatch.
+        run: node --test "scripts/test/dependencyVersionGuard.test.mjs"
       - name: Dashboard and alert rule tests
         run: node --test "infra/grafana/test/*.test.mjs" "infra/prometheus/test/*.test.mjs"
       - name: Observability proof branch tests
