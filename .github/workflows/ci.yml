@@ -1167,6 +1167,7 @@ jobs:
           node --test "scripts/test/isoControlTracking.test.mjs"
           node --test "scripts/test/compatibilityMatrix.test.mjs"
           node --test "scripts/test/docsGuardsAll.test.mjs"
+          node --test "scripts/test/contributingSecurityDocs.test.mjs"
           node --test "scripts/test/inventoryValidator.test.mjs"
           node --test "scripts/test/zapWorkflow.test.mjs"
           node --test "scripts/test/oncallRotation.test.mjs"
