@@ -1163,6 +1163,7 @@ jobs:
           node --test "scripts/test/kvkkInventory.test.mjs"
           node --test "scripts/test/penetrationReport.test.mjs"
           node --test "scripts/test/isoChecklistValidator.test.mjs"
+          node --test "scripts/test/isoControlTracking.test.mjs"
           node --test "scripts/test/inventoryValidator.test.mjs"
           node --test "scripts/test/zapWorkflow.test.mjs"
           node --test "scripts/test/oncallRotation.test.mjs"

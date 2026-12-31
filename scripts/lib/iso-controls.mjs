@@ -5,6 +5,9 @@
 // repository paths, evidence that is a test or script for Implemented rows, an open tracking issue
 // for Partial rows, no personal data leaking through absolute or URL paths) and renders the family
 // summary that docs/iso-27001-isms.md carries between two markers.
+//
+// Issue 728: tracking issues can also be checked against a state snapshot (--issues) or the live
+// GitHub REST API (--live) so a Partial row cannot point at an issue that is already closed.
 
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -107,6 +110,79 @@ function validatePath(value, field, control, { exists, violations }) {
 function issueNumber(value) {
   const match = ISSUE_PATTERN.exec(String(value ?? ""));
   return match ? Number(match[1]) : null;
+}
+
+/** Every distinct tracking issue number the checklist references, in ascending order. */
+export function referencedIssues(checklist) {
+  const numbers = new Set();
+  for (const control of checklist.controls ?? []) {
+    const number = issueNumber(control.issue);
+    if (number !== null) {
+      numbers.add(number);
+    }
+  }
+  return [...numbers].sort((left, right) => left - right);
+}
+
+/** Loads an offline issue-state snapshot: a JSON object such as {"663": "closed"}. */
+export function loadIssueStates(path) {
+  let text;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch (readError) {
+    throw new GateInputError(
+      `iso-controls: cannot read issue states ${path} (${readError.code ?? readError.message})`,
+    );
+  }
+  let document;
+  try {
+    document = JSON.parse(text);
+  } catch (parseError) {
+    throw new GateInputError(`iso-controls: ${path} is not valid JSON (${parseError.message})`);
+  }
+  if (!document || typeof document !== "object" || Array.isArray(document)) {
+    throw new GateInputError(`iso-controls: ${path} must map issue numbers to open or closed`);
+  }
+  const states = new Map();
+  for (const [key, value] of Object.entries(document)) {
+    if (!/^\d+$/.test(key)) {
+      throw new GateInputError(`iso-controls: ${path} has a non-numeric issue key "${key}"`);
+    }
+    if (value !== "open" && value !== "closed") {
+      throw new GateInputError(
+        `iso-controls: ${path} state for #${key} must be open or closed (found ${JSON.stringify(value)})`,
+      );
+    }
+    states.set(Number(key), value);
+  }
+  return states;
+}
+
+/** Reads the live state of each issue from the GitHub REST API. */
+export async function fetchIssueStates(
+  numbers,
+  { repo, token, fetchImpl = fetch, apiUrl = "https://api.github.com" } = {},
+) {
+  if (!repo || !token) {
+    throw new GateInputError("iso-controls: live issue state needs a repository and a token");
+  }
+  const base = String(apiUrl || "https://api.github.com").replace(/\/+$/, "");
+  const states = new Map();
+  for (const number of numbers) {
+    const response = await fetchImpl(`${base}/repos/${repo}/issues/${number}`, {
+      headers: {
+        Accept: "application/vnd.github+json",
+        Authorization: `Bearer ${token}`,
+        "X-GitHub-Api-Version": "2022-11-28",
+      },
+    });
+    if (!response.ok) {
+      throw new GateInputError(`iso-controls: GitHub API answered ${response.status} for #${number}`);
+    }
+    const issue = await response.json();
+    states.set(number, issue?.state === "closed" ? "closed" : "open");
+  }
+  return states;
 }
 
 function validateIssueState(control, number, status, { issues, violations }) {
