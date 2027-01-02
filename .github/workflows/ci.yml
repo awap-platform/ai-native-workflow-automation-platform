@@ -1277,6 +1277,12 @@ jobs:
               --entrypoint promtool prom/prometheus:v2.55.0 \
               test rules "/etc/prometheus/${rules}.rules.test.yml"
           done
+      - name: Test the RUM alert rules (promtool test rules)
+        # Issue 741: every RUM alert has a firing fixture in its own promtool suite.
+        run: |
+          docker run --rm -v "$PWD/infra/prometheus:/etc/prometheus" \
+            --entrypoint promtool prom/prometheus:v2.55.0 \
+            test rules /etc/prometheus/test/rum-alert-rules.test.yml
       # Issue #160: execute every panel query against a real Prometheus fed by the
       # synthetic exporter, and assert the explicit empty (sentinel) case.
       - name: Validate dashboard queries against a live Prometheus

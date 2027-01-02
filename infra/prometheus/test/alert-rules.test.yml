@@ -676,3 +676,812 @@ tests:
       - eval_time: 65m
         alertname: AwapSloAvailabilityBurnRateSlow
         exp_alerts: []
+
+  # AwapReleaseCanaryFailureRate: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_workflow_success_total'
+        values: '0+90x30'
+      - series: 'awap_workflow_failure_total'
+        values: '0+10x30'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: AwapReleaseCanaryFailureRate
+        exp_alerts:
+          - exp_labels:
+              severity: "critical"
+            exp_annotations:
+              description: "10% of workflow executions failed during the canary window."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o35--release-guard-and-rollback"
+              summary: "Canary failure ratio above 5%"
+
+  # AwapReleaseCanaryLatencyP95: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_process_duration_seconds_bucket{le="1"}'
+        values: '0+50x30'
+      - series: 'awap_process_duration_seconds_bucket{le="5"}'
+        values: '0+100x30'
+      - series: 'awap_process_duration_seconds_bucket{le="+Inf"}'
+        values: '0+100x30'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: AwapReleaseCanaryLatencyP95
+        exp_alerts:
+          - exp_labels:
+              severity: "critical"
+            exp_annotations:
+              description: "The p95 process duration is 4.6s, above the canary latency budget."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o35--release-guard-and-rollback"
+              summary: "Canary p95 workflow latency above 1.5s"
+
+  # AwapReleaseCanaryDlqGrowth: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_dlq_messages_total'
+        values: '0+5x30'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: AwapReleaseCanaryDlqGrowth
+        exp_alerts:
+          - exp_labels:
+              severity: "critical"
+            exp_annotations:
+              description: "50 messages landed in a DLQ during the canary window."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o35--release-guard-and-rollback"
+              summary: "Canary produced dead-letter messages"
+
+  # AwapDlqMessages: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_dlq_messages_total'
+        values: '0+10x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AwapDlqMessages
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              description: "50 dead-letter messages were consumed in the last 5 minutes."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o3--slo-alerts"
+              summary: "Dead-letter messages detected"
+
+  # AwapDlqMessagesCritical: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_dlq_messages_total'
+        values: '0+70x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AwapDlqMessagesCritical
+        exp_alerts:
+          - exp_labels:
+              severity: "critical"
+            exp_annotations:
+              description: "350 dead-letter messages in 5 minutes; investigate the consumer pipeline immediately."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o3--slo-alerts"
+              summary: "Dead-letter backlog is growing fast"
+
+  # AwapNodeTimeouts: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_node_timeout_total'
+        values: '0+10x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AwapNodeTimeouts
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              description: "100 node timeouts in 10 minutes; check awap.node.duration{type=...} and the node timeout budgets."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o31--node-timeouts"
+              summary: "Workflow node timeouts are elevated"
+
+  # AwapNodeTimeoutFailures: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_node_timeout_failures_total'
+        values: '0+5x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AwapNodeTimeoutFailures
+        exp_alerts:
+          - exp_labels:
+              severity: "critical"
+            exp_annotations:
+              description: "50 node executions exhausted their retry budget after a timeout."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o31--node-timeouts"
+              summary: "Workflow nodes are failing terminally on timeouts"
+
+  # AwapNodeRetryExhausted: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_node_retry_exhausted_total'
+        values: '0+2x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AwapNodeRetryExhausted
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              description: "20 node execution(s) were exhausted or permanently failed in 10 minutes; inspect workflow.node.dlq."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o32--per-node-retry-policies-issue-210"
+              summary: "Workflow nodes reached the node DLQ"
+
+  # AwapNodeTimeoutAbandonedWorkers: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_node_timeout_abandoned'
+        values: '3x20'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: AwapNodeTimeoutAbandonedWorkers
+        exp_alerts:
+          - exp_labels:
+              severity: "critical"
+            exp_annotations:
+              description: "3 timeout worker(s) ignored the interrupt for more than 5 minutes."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o31--node-timeouts"
+              summary: "Node timeout workers are leaking"
+
+  # AwapNodeTimeoutExecutorRejections: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_node_timeout_rejected_total'
+        values: '0+3x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AwapNodeTimeoutExecutorRejections
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              description: "15 node executions were rejected by the bounded timeout executor."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o31--node-timeouts"
+              summary: "Node timeout executor is saturated"
+
+  # AwapJwtDeniedSpike: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_jwt_denied_total{reason="revoked"}'
+        values: '0+10x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: AwapJwtDeniedSpike
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              description: "50 requests presented a revoked access token in the last 5 minutes."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o36--jwt-denials-and-revocation"
+              summary: "Revoked JWT use spike"
+
+  # AwapJwtDenylistUnavailable: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_jwt_denied_total{reason="denylist_unavailable"}'
+        values: '0+2x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AwapJwtDenylistUnavailable
+        exp_alerts:
+          - exp_labels:
+              severity: "critical"
+            exp_annotations:
+              description: "10 authentication attempts were denied because the revocation store could not be read."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o36--jwt-denials-and-revocation"
+              summary: "JWT denylist (Redis) unavailable"
+
+  # AwapReplayDivergence: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_replay_divergences_total'
+        values: '0+2x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AwapReplayDivergence
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              description: "10 replay divergence(s) in the last 5 minutes; open the replay_runs audit row and follow runbook O9."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o9--deterministic-replay-issue-116"
+              summary: "Deterministic replay divergence detected"
+
+  # AwapReplayRejected: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_replay_limits_total{reason="timeout"}'
+        values: '0+2x40'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: AwapReplayRejected
+        exp_alerts:
+          - exp_labels:
+              reason: "timeout"
+              severity: "warning"
+            exp_annotations:
+              description: "30 replay timeouts in 15 minutes; check awap.replay.timeout and log growth."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o9--deterministic-replay-issue-116"
+              summary: "Replay timeouts are frequent"
+
+  # AwapFileInfected: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_file_infected_total'
+        values: '0+2x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AwapFileInfected
+        exp_alerts:
+          - exp_labels:
+              severity: "critical"
+            exp_annotations:
+              description: "ClamAV marked 10 upload(s) as INFECTED in the last 5 minutes; the object was never promoted."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o10--quarantine-uploads-promotion-and-infected-files-118"
+              summary: "Malware found in a quarantined upload"
+
+  # AwapFilePromoteFailures: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_file_promote_fail_total'
+        values: '0+2x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AwapFilePromoteFailures
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              description: "10 promotion failure(s) in 5 minutes; the source object is retained for a safe retry."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o10--quarantine-uploads-promotion-and-infected-files-118"
+              summary: "Quarantine promotion is failing"
+
+  # AwapDocumentSseConnectionsHigh: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_document_sse_connections'
+        values: '1000x30'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: AwapDocumentSseConnectionsHigh
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              description: "1000 scan-status streams are open on one replica; check for reconnect storms or clients that ignore the visibility API."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o20--live-document-scan-status-streams-issue-135"
+              summary: "Document scan SSE connections are near the 1,000 target"
+
+  # AwapFileScanFailures: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_file_scan_duration_seconds_count{result="failed"}'
+        values: '0+2x40'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AwapFileScanFailures
+        exp_alerts:
+          - exp_labels:
+              result: "failed"
+              severity: "warning"
+            exp_annotations:
+              description: "More than 3 scans failed in 10 minutes; files remain SCAN_FAILED and are retried."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o10--quarantine-uploads-promotion-and-infected-files-118"
+              summary: "Antivirus scan failures are accumulating"
+
+  # AwapNotificationRetryDeadLettered: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_notification_retry_dlq_total'
+        values: '0+2x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AwapNotificationRetryDeadLettered
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              description: "10 delivery(ies) exhausted retries or failed permanently in the last 5 minutes; inspect notification.send.dlq."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o11--notification-retries-issue-119"
+              summary: "Notification deliveries were dead-lettered"
+
+  # AwapNotificationLeaseConflicts: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_notification_retry_lease_conflicts_total'
+        values: '0+5x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AwapNotificationLeaseConflicts
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              description: "50 lease conflicts in 10 minutes; check replica count and lease duration settings."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o11--notification-retries-issue-119"
+              summary: "High notification retry lease contention"
+
+  # AwapNotificationTemplateRenderFailures: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_notification_template_render_failures_total'
+        values: '0+2x20'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: AwapNotificationTemplateRenderFailures
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              description: "10 render failure(s) in the last 5 minutes; a tenant template has a malformed or unknown placeholder."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#notification-templates-cache-and-rendering-metrics"
+              summary: "Notification template rendering is failing"
+
+  # AwapOutboxStaleClaims: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_outbox_stuck_total{reason="stale_claim"}'
+        values: '0+2x40'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: AwapOutboxStaleClaims
+        exp_alerts:
+          - exp_labels:
+              reason: "stale_claim"
+              severity: "warning"
+            exp_annotations:
+              description: "30 outbox claims were released by reconciliation in 15 minutes; a relay is crashing inside the claim/publish window."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o13--outbox-claim-reconciliation-121"
+              summary: "Outbox claims are being left behind"
+
+  # AwapOutboxLegacyRows: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_outbox_stuck_total{reason="legacy_published_without_timestamp"}'
+        values: '0+2x40'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: AwapOutboxLegacyRows
+        exp_alerts:
+          - exp_labels:
+              reason: "legacy_published_without_timestamp"
+              severity: "critical"
+            exp_annotations:
+              description: "30 legacy outbox rows need manual verification; follow runbook O13."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o13--outbox-claim-reconciliation-121"
+              summary: "Outbox rows marked published without published_at"
+
+  # AwapOutboxPublishFailures: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_outbox_publish_failures_total{reason="kafka"}'
+        values: '0+5x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AwapOutboxPublishFailures
+        exp_alerts:
+          - exp_labels:
+              reason: "kafka"
+              severity: "warning"
+            exp_annotations:
+              description: "50 outbox publish failures in 10 minutes (kafka)."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o13--outbox-claim-reconciliation-121"
+              summary: "Outbox publishes are failing"
+
+  # AwapOutboxClaimAgeHigh: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_outbox_claim_age_seconds_max'
+        values: '400x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AwapOutboxClaimAgeHigh
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              description: "The oldest released outbox claim was 400s old; reconciliation is not keeping up with crashed relays."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o13--outbox-claim-reconciliation-121"
+              summary: "Outbox claims are staying stale for too long"
+
+  # AwapOutboxQuarantinedRows: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_outbox_exhausted'
+        values: '3x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AwapOutboxQuarantinedRows
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              description: "3 outbox rows exhausted their publish attempts and need operator action."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o13--outbox-claim-reconciliation-121"
+              summary: "Outbox rows are quarantined"
+
+  # AwapLegacyDlqMessages: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_dlq_legacy_messages_total'
+        values: '0+2x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AwapLegacyDlqMessages
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              description: "10 legacy dead-letter messages in 5 minutes. Run scripts/dlq-legacy-copy.sh and check which deployment still publishes to awap.dlq."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o15--legacy-awapdlq-dual-consume-and-removal-123"
+              summary: "Legacy awap.dlq topic is still receiving dead letters"
+
+  # AwapDlqQuarantine: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_dlq_quarantined_total'
+        values: '0+2x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AwapDlqQuarantine
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              description: "10 malformed dead-letter messages were quarantined in the last 5 minutes; inspect the quarantine file before deleting it."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o15--legacy-awapdlq-dual-consume-and-removal-123"
+              summary: "Malformed dead-letter message quarantined"
+
+  # AwapHighErrorRate: firing case
+  - interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_count{status="500"}'
+        values: '0+10x30'
+      - series: 'http_server_requests_seconds_count{status="200"}'
+        values: '0+90x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AwapHighErrorRate
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              description: "10% of requests are failing (5xx)."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o3--slo-alerts"
+              summary: "Error rate above 5%"
+
+  # AwapHighLatency: firing case
+  - interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_bucket{le="1"}'
+        values: '0+50x30'
+      - series: 'http_server_requests_seconds_bucket{le="5"}'
+        values: '0+100x30'
+      - series: 'http_server_requests_seconds_bucket{le="+Inf"}'
+        values: '0+100x30'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: AwapHighLatency
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              description: "p95 request latency is 4.6s over the last 5 minutes."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o3--slo-alerts"
+              summary: "p95 latency above 2s"
+
+  # AwapAnalyticsSinkDroppingEvents: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_analytics_sink_dropped_total'
+        values: '0+2x30'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: AwapAnalyticsSinkDroppingEvents
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              description: "10 analytics events were dropped by the OpenSearch sink (queue overflow or open circuit) in 5 minutes."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o16--analytics-opensearch-sink-124"
+              summary: "Analytics events are being dropped"
+
+  # AwapAnalyticsSinkDeadLetters: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_analytics_sink_dead_letter_total'
+        values: '0+2x40'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AwapAnalyticsSinkDeadLetters
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              description: "20 analytics events were routed to the dead-letter index; inspect mapping conflicts and malformed payloads."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o16--analytics-opensearch-sink-124"
+              summary: "Analytics dead-letter events detected"
+
+  # AwapAnalyticsSinkQueueDepthHigh: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_analytics_sink_queue_depth'
+        values: '600x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AwapAnalyticsSinkQueueDepthHigh
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              description: "The analytics sink queue depth is 600; OpenSearch may be unable to keep up."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o16--analytics-opensearch-sink-124"
+              summary: "Analytics sink queue is filling up"
+
+  # AwapAnalyticsSinkCircuitOpen: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_analytics_sink_circuit_open'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AwapAnalyticsSinkCircuitOpen
+        exp_alerts:
+          - exp_labels:
+              severity: "critical"
+            exp_annotations:
+              description: "The OpenSearch analytics sink has been failing; raw events are being shed while PostgreSQL aggregates remain authoritative."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o16--analytics-opensearch-sink-124"
+              summary: "Analytics sink circuit breaker is open"
+
+  # AwapUsageQuotaExceeded: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_usage_quota_exceeded_total{metric="workflows"}'
+        values: '0+2x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AwapUsageQuotaExceeded
+        exp_alerts:
+          - exp_labels:
+              metric: "workflows"
+              severity: "warning"
+            exp_annotations:
+              description: "10 requests were rejected with 429 because the tenant daily quota for workflows was reached."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o17--tenant-usage-metering-and-quotas-125"
+              summary: "Tenant usage quota exceeded"
+
+  # AwapUsageQuotaNearLimit: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_usage_quota_near_limit_total{metric="workflows"}'
+        values: '0+2x30'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: AwapUsageQuotaNearLimit
+        exp_alerts:
+          - exp_labels:
+              metric: "workflows"
+              severity: "warning"
+            exp_annotations:
+              description: "workflows usage crossed 80% of the tenant daily limit; quota rejections are likely if traffic continues."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o17--tenant-usage-metering-and-quotas-125"
+              summary: "Tenant usage is approaching its daily quota"
+
+  # AwapUsageMeteringFailures: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_usage_metering_failures_total{metric="workflows"}'
+        values: '0+2x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AwapUsageMeteringFailures
+        exp_alerts:
+          - exp_labels:
+              metric: "workflows"
+              severity: "warning"
+            exp_annotations:
+              description: "Metering writes for workflows failed; observational meters are fail-open while quota-enforcing calls are fail-closed (503)."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o17--tenant-usage-metering-and-quotas-125"
+              summary: "Usage metering is failing"
+
+  # AwapUsageReconciliationDrift: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_usage_reconciliation_drift_total{metric="workflows"}'
+        values: '0+2x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AwapUsageReconciliationDrift
+        exp_alerts:
+          - exp_labels:
+              metric: "workflows"
+              severity: "warning"
+            exp_annotations:
+              description: "20 counter rows for workflows were repaired by reconciliation; investigate the write path that lost increments."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o17--tenant-usage-metering-and-quotas-125"
+              summary: "Usage counters drifted from the raw event ledger"
+
+  # AwapUsageReconciliationStale: firing case
+  - interval: 1h
+    input_series: []
+    alert_rule_test:
+      - eval_time: 26h
+        alertname: AwapUsageReconciliationStale
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              description: "No reconciliation run was observed in the last 25 hours; check USAGE_RECONCILIATION_CRON and the application logs."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o17--tenant-usage-metering-and-quotas-125"
+              summary: "Nightly usage reconciliation did not run"
+
+  # AwapSagaCompensationFailures: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_saga_steps_total{outcome="failed"}'
+        values: '0+2x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AwapSagaCompensationFailures
+        exp_alerts:
+          - exp_labels:
+              outcome: "failed"
+              severity: "critical"
+            exp_annotations:
+              description: "20 compensation attempt(s) failed in 10 minutes; inspect the saga state and the DLQ event before retrying."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o18--saga-compensation-issue-133"
+              summary: "Saga compensation failed"
+
+  # AwapSagaCompensationRetriesHigh: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_saga_compensation_retries_total'
+        values: '0+5x40'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: AwapSagaCompensationRetriesHigh
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              description: "75 compensation attempts were rescheduled in 15 minutes; a downstream ERP/CRM rollback endpoint is likely degraded."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o18--saga-compensation-issue-133"
+              summary: "Saga compensation retries are elevated"
+
+  # AwapWorkflowExpressionValidationFailures: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_workflow_expression_validations_total{outcome="invalid"}'
+        values: '0+5x40'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: AwapWorkflowExpressionValidationFailures
+        exp_alerts:
+          - exp_labels:
+              outcome: "invalid"
+              severity: "warning"
+            exp_annotations:
+              description: "75 invalid conditions were rejected in 15 minutes; check the expression builder/autocomplete contract or a recent backend deploy."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o19--edge-condition-editing-and-expression-validation-issue-134"
+              summary: "Designer expression validation is failing repeatedly"
+
+  # AwapScriptDurationSlow: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_script_duration_seconds_bucket{le="0.1"}'
+        values: '0+50x30'
+      - series: 'awap_script_duration_seconds_bucket{le="1"}'
+        values: '0+100x30'
+      - series: 'awap_script_duration_seconds_bucket{le="+Inf"}'
+        values: '0+100x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AwapScriptDurationSlow
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              description: "Tenant scripts are spending more than 500ms at p95; inspect awap.script.timeout-ms and the offending tenant script."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o31--node-timeouts"
+              summary: "Script evaluation p95 above 500ms"
+
+  # SLO recording rules (issue #659): ratios, availability, budget, burn rates, latency and
+  # outbox claim age derive from the same synthetic traffic sample.
+  - interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_count{job="awap-backend",status="200"}'
+        values: '0+99x400'
+      - series: 'http_server_requests_seconds_count{job="awap-backend",status="500"}'
+        values: '0+1x400'
+      - series: 'http_server_requests_seconds_bucket{job="awap-backend",le="0.1"}'
+        values: '0+50x400'
+      - series: 'http_server_requests_seconds_bucket{job="awap-backend",le="0.5"}'
+        values: '0+100x400'
+      - series: 'http_server_requests_seconds_bucket{job="awap-backend",le="+Inf"}'
+        values: '0+100x400'
+      - series: 'awap_ai_request_duration_seconds_count{job="awap-backend",outcome="ERROR"}'
+        values: '0+5x400'
+      - series: 'awap_ai_request_duration_seconds_count{job="awap-backend",outcome="OK"}'
+        values: '0+95x400'
+      - series: 'awap_notification_deliveries_total{job="awap-backend",result="success"}'
+        values: '0+90x400'
+      - series: 'awap_notification_deliveries_total{job="awap-backend",result="failed"}'
+        values: '0+10x400'
+      - series: 'awap_outbox_claim_age_seconds_max{job="awap-backend"}'
+        values: '42x400'
+    promql_expr_test:
+      - expr: awap:slo:backend_http_error_ratio:5m
+        eval_time: 390m
+        exp_samples:
+          - labels: 'awap:slo:backend_http_error_ratio:5m{}'
+            value: 1E-02
+      - expr: awap:slo:backend_http_error_ratio:1h
+        eval_time: 390m
+        exp_samples:
+          - labels: 'awap:slo:backend_http_error_ratio:1h{}'
+            value: 1E-02
+      - expr: awap:slo:backend_http_error_ratio:30m
+        eval_time: 390m
+        exp_samples:
+          - labels: 'awap:slo:backend_http_error_ratio:30m{}'
+            value: 1E-02
+      - expr: awap:slo:backend_http_error_ratio:6h
+        eval_time: 390m
+        exp_samples:
+          - labels: 'awap:slo:backend_http_error_ratio:6h{}'
+            value: 1E-02
+      - expr: awap:slo:backend_http_availability:ratio
+        eval_time: 390m
+        exp_samples:
+          - labels: 'awap:slo:backend_http_availability:ratio{}'
+            value: 9.9E-01
+      - expr: awap:slo:backend_http_error_budget_remaining:ratio
+        eval_time: 390m
+        exp_samples:
+          - labels: 'awap:slo:backend_http_error_budget_remaining:ratio{}'
+            value: 0
+      - expr: awap:slo:backend_http_burn_rate:5m
+        eval_time: 390m
+        exp_samples:
+          - labels: 'awap:slo:backend_http_burn_rate:5m{}'
+            value: 1E+01
+      - expr: awap:slo:backend_http_burn_rate:1h
+        eval_time: 390m
+        exp_samples:
+          - labels: 'awap:slo:backend_http_burn_rate:1h{}'
+            value: 1E+01
+      - expr: awap:slo:backend_http_burn_rate:30m
+        eval_time: 390m
+        exp_samples:
+          - labels: 'awap:slo:backend_http_burn_rate:30m{}'
+            value: 1E+01
+      - expr: awap:slo:backend_http_burn_rate:6h
+        eval_time: 390m
+        exp_samples:
+          - labels: 'awap:slo:backend_http_burn_rate:6h{}'
+            value: 1E+01
+      - expr: awap:slo:backend_http_latency_p95:5m
+        eval_time: 390m
+        exp_samples:
+          - labels: 'awap:slo:backend_http_latency_p95:5m{}'
+            value: 4.5999999999999996E-01
+      - expr: awap:slo:ai_error_ratio:5m
+        eval_time: 390m
+        exp_samples:
+          - labels: 'awap:slo:ai_error_ratio:5m{}'
+            value: 5E-02
+      - expr: awap:slo:notification_delivery_ratio:5m
+        eval_time: 390m
+        exp_samples:
+          - labels: 'awap:slo:notification_delivery_ratio:5m{}'
+            value: 8.999999999999999E-01
+      - expr: awap:slo:outbox_claim_age_seconds:max
+        eval_time: 390m
+        exp_samples:
+          - labels: 'awap:slo:outbox_claim_age_seconds:max{}'
+            value: 4.2E+01

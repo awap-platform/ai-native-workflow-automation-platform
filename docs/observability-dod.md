@@ -122,3 +122,22 @@ index at `/actuator` to be exactly `self, health, health-path, info, prometheus`
 `ActuatorExposureControlITest` deliberately exposes `env` and requires it to answer `200` and to
 appear in the index, so the prod assertions cannot pass because the actuator is broken. Both run in
 the `Actuator Exposure` workflow on PRs that touch the actuator config or the security chain.
+
+## Observability re-validation (issue 741, 2027-01-02)
+
+Re-run on main at `396a9cb` with the full local Compose stack:
+
+- `node infra/observability/validate-slo-catalogue.mjs`: 9 SLOs and 76 alert map entries validated.
+- `node infra/prometheus/validate-live-queries.mjs`: 44/44 checks passed, including every sentinel
+  empty-result expectation.
+- `promtool check rules`: `alert-rules.yml` 81 rules, `cdc-alert-rules.yml` 3,
+  `rum-alert-rules.yml` 6, `auth-session.rules.yml` 3, `tenant-signup.rules.yml` 4.
+- `promtool test rules`: the alert-rules suite now covers all 81 declared rules, the CDC suite adds
+  the duplicate-rate alert and the new RUM suite covers all six web-vitals alerts.
+- `node --test infra/prometheus/test/*.test.mjs infra/grafana/test/*.test.mjs
+  infra/observability/test/*.test.mjs`: 81 passed, including the rule test coverage guard and its
+  uncovered-rule negative fixture.
+- `node infra/observability/prove-observability.mjs` against `docker compose --profile full`
+  produced trace `a39499374cdf1cd5ae723ade35022e55`, the `awap_task_decisions_total` series, an UP
+  `backend:8080` target, one Grafana dashboard frame, the OTLP span and a JSON log line carrying the
+  same trace ID. The generated evidence directory was removed after the run.

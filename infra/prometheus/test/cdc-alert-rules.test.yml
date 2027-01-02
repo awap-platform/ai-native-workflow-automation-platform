@@ -68,3 +68,21 @@ tests:
       - eval_time: 16m
         alertname: AwapCdcSlotLagHigh
         exp_alerts: []
+
+  # AwapCdcDuplicateRateHigh: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_notification_attempts_total{result="failed"}'
+        values: '0+10x30'
+      - series: 'awap_notification_deliveries_total'
+        values: '0+90x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AwapCdcDuplicateRateHigh
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              description: "Failed attempts are 11.11% of deliveries during the dual run; check for duplicate CDC events."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/cdc-cutover-runbook.md#dual-run-minimum-48h"
+              summary: "Delivery failure ratio suggests duplicate/poison events"
