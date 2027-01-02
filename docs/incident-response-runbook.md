@@ -76,6 +76,27 @@ from the config.
   secondary destination, and records the provider outage as an incident until the webhook path is
   restored.
 
+### Local handover and paging drill (issue 751)
+
+The local drill validates the 12 week rotation, contacts, providers and Alertmanager routing and
+generates handover reminders for the upcoming weeks with deterministic dates:
+
+```sh
+node scripts/validate-oncall-rotation.mjs
+node scripts/oncall-handover-reminder.mjs --date 2027-01-04 --format markdown
+node scripts/oncall-handover-reminder.mjs --date 2027-01-11 --format json
+node --test scripts/test/oncallRotation.test.mjs
+```
+
+Verified on 2027-01-02: the validator reports 12 weeks, 3 alert routes, 6 contacts and the
+`alertmanager-webhook` paging provider. The 2027-01-04 handover reminder lists outgoing
+primary-a/secondary-a, incoming primary-b/secondary-b and the `#awap-oncall` channel; the
+2027-01-11 reminder swaps the two pairs and keeps the same five recipients. Alertmanager route
+fixtures assert `severity="critical"` and `severity="warning"` both reach `oncall-primary` and
+continue to `oncall-channel` fallback. Passing a non-Monday date normalizes to that week's Monday
+in UTC; a missing `ONCALL_REMINDER_WEBHOOK_URL` prints and records the documented channel
+fallback instead of claiming delivery.
+
 Alerts route to the on-call channel from Prometheus rules in
 [`infra/prometheus/alert-rules.yml`](../infra/prometheus/alert-rules.yml) (each rule carries
 `severity`, `summary`, `description` and `runbook_url` pointing to
