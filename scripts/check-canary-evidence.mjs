@@ -26,18 +26,38 @@ const JOURNEYS = ["T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T9", "T10"];
 const UNHAPPY = ["U1", "U2", "U3", "U4", "U5", "U6"];
 const RTO_LIMIT_SECONDS = 30 * 60;
 const AUTO_ROLLBACK_LIMIT_SECONDS = 5 * 60;
+const MAX_EVIDENCE_AGE_DAYS = 90;
+const FUTURE_SKEW_MS = 5 * 60 * 1000;
 
 function ids(rows) {
   return new Set((Array.isArray(rows) ? rows : []).map((row) => row?.id));
 }
 
-export function validateCanaryEvidence(evidence, policy) {
+export function validateCanaryEvidence(evidence, policy, now = new Date()) {
   const errors = [];
   if (evidence?.issue !== 367) {
     errors.push("issue must be 367");
   }
-  if (typeof evidence?.executedAt !== "string" || Number.isNaN(Date.parse(evidence.executedAt))) {
+  const executedAtMs =
+    typeof evidence?.executedAt === "string" ? Date.parse(evidence.executedAt) : Number.NaN;
+  if (Number.isNaN(executedAtMs)) {
     errors.push("executedAt must be a timestamp");
+  } else if (executedAtMs > now.getTime() + FUTURE_SKEW_MS) {
+    errors.push("executedAt must not be in the future");
+  } else if (now.getTime() - executedAtMs > MAX_EVIDENCE_AGE_DAYS * 24 * 60 * 60 * 1000) {
+    errors.push(`executedAt is stale (older than ${MAX_EVIDENCE_AGE_DAYS} days)`);
+  }
+  if (typeof evidence?.environment !== "string" || evidence.environment.trim() === "") {
+    errors.push("environment is required");
+  }
+  if (evidence?.liveProduction === true) {
+    if (evidence.environment !== "production") {
+      errors.push("liveProduction=true requires environment=production");
+    }
+    const liveCapture = Date.parse(evidence?.productionEvidence?.capturedAt ?? "");
+    if (!Number.isFinite(liveCapture)) {
+      errors.push("liveProduction=true requires productionEvidence.capturedAt");
+    }
   }
   if (evidence?.liveProduction === false) {
     if (!evidence?.riskAcceptance || evidence.riskAcceptance.required !== true) {
@@ -55,6 +75,7 @@ export function validateCanaryEvidence(evidence, policy) {
     }
   }
 
+  const thresholds = policy?.thresholds ?? {};
   const expectedStages = policy?.stages ?? [];
   const stages = Array.isArray(evidence?.stages) ? evidence.stages : [];
   if (JSON.stringify(stages.map((stage) => stage.percent)) !== JSON.stringify(expectedStages)) {
@@ -66,6 +87,20 @@ export function validateCanaryEvidence(evidence, policy) {
     }
     if (!(stage.requests > 0)) {
       errors.push(`stage ${stage.percent}% has no observed requests`);
+    }
+    if (typeof stage.errorRate !== "number" || typeof stage.p95Ms !== "number") {
+      errors.push(`stage ${stage.percent}% is missing measured errorRate or p95Ms`);
+    } else {
+      if (stage.errorRate > thresholds.errorRate) {
+        errors.push(
+          `stage ${stage.percent}% errorRate ${stage.errorRate} exceeds policy ${thresholds.errorRate}`,
+        );
+      }
+      if (stage.p95Ms > thresholds.p95LatencyMs) {
+        errors.push(
+          `stage ${stage.percent}% p95Ms ${stage.p95Ms} exceeds policy ${thresholds.p95LatencyMs}`,
+        );
+      }
     }
   }
   if (evidence?.promotion?.completed !== true) {
@@ -82,10 +117,31 @@ export function validateCanaryEvidence(evidence, policy) {
   if (rollback.previousVersionServing !== true) {
     errors.push("the previous version was not serving after rollback");
   }
-  if (!(rollback.rtoSeconds >= 0 && rollback.rtoSeconds < RTO_LIMIT_SECONDS)) {
+  if (typeof rollback.alertRoutedTo !== "string" || rollback.alertRoutedTo.trim() === "") {
+    errors.push("rollback alert route is missing");
+  }
+  const channel = rollback.fallbackChannel;
+  if (
+    !channel ||
+    typeof channel.primaryDelivered !== "boolean" ||
+    typeof channel.fallbackDelivered !== "boolean"
+  ) {
+    errors.push("rollback fallback channel delivery evidence is missing");
+  } else if (channel.primaryDelivered !== true && channel.fallbackDelivered !== true) {
+    errors.push("rollback fallback channel did not deliver after primary failure");
+  }
+  if (
+    typeof rollback.rtoSeconds !== "number" ||
+    !Number.isFinite(rollback.rtoSeconds) ||
+    !(rollback.rtoSeconds >= 0 && rollback.rtoSeconds < RTO_LIMIT_SECONDS)
+  ) {
     errors.push(`RTO must be under ${RTO_LIMIT_SECONDS}s (received ${rollback.rtoSeconds})`);
   }
-  if (!(rollback.detectedAfterMs >= 0 && rollback.detectedAfterMs < AUTO_ROLLBACK_LIMIT_SECONDS * 1000)) {
+  if (
+    typeof rollback.detectedAfterMs !== "number" ||
+    !Number.isFinite(rollback.detectedAfterMs) ||
+    !(rollback.detectedAfterMs >= 0 && rollback.detectedAfterMs < AUTO_ROLLBACK_LIMIT_SECONDS * 1000)
+  ) {
     errors.push(`automatic detection must be under ${AUTO_ROLLBACK_LIMIT_SECONDS}s`);
   }
 
@@ -118,7 +174,6 @@ export function validateCanaryEvidence(evidence, policy) {
     errors.push("findings must be an empty array");
   }
 
-  const thresholds = policy?.thresholds ?? {};
   const recorded = evidence?.policy?.thresholds ?? {};
   for (const key of ["errorRate", "p95LatencyMs"]) {
     if (recorded[key] !== thresholds[key]) {

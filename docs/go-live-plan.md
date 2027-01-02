@@ -5,7 +5,7 @@ Defines entry/exit criteria, prerequisites, cutover, rollback and owners for pro
 ## Entry criteria
 - CI green on `main`, `v*` tag created, and signed SBOMs attached ([`release.yml`](../.github/workflows/release.yml)).
 - During promotion, pin pushed image digests in [`overlays/prod`](../infra/k8s/overlays/prod/kustomization.yaml) per [`release-runbook.md`](release-runbook.md#image-digest-pinning-issue-406) so overlays pass `validate-overlays.mjs --kubeconform --require-digest`.
-- Rollback drill passes (`check-canary-evidence.mjs`): [`canary-drill.json`](release/evidence/canary-drill.json) / [`2026-11-24-canary-drill.md`](release/evidence/2026-11-24-canary-drill.md).
+- Rollback drill passes (`check-canary-evidence.mjs`): [`canary-drill.json`](release/evidence/canary-drill.json) / [`2027-01-02-canary-drill.md`](release/evidence/2027-01-02-canary-drill.md).
 - Staging rehearsal recorded (currently `PENDING` human sign-off): [`go-live-rehearsal.json`](release/evidence/go-live-rehearsal.json) / [`2026-12-22-go-live-rehearsal.md`](release/evidence/2026-12-22-go-live-rehearsal.md).
 - DoD in [`e2e-deploy-dod.md`](e2e-deploy-dod.md) has owned/dated open items (`--mode check` in CI and [`cd.yml`](../.github/workflows/cd.yml)) and zero open items before production promotion (`--mode check --env prod --release --require-digest`).
 
