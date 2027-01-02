@@ -36,3 +36,18 @@ role aliases and channel names. `scripts/check-incidents.mjs` rejects credential
    actions with owners, the template links resolve and no credential pattern is present.
 
 Sev3 incidents may close with the lightweight record and no postmortem.
+
+## Tabletop drill (issue 750)
+
+The synthetic tabletop drill exercises SEV1, SEV2 and SEV3 lifecycles (open, timeline events,
+postmortem, closure, dedupe inside and after the 24 hour window, overdue postmortem and personal
+contact rejection) with fixed clocks in temporary fixture directories:
+
+```sh
+node --test scripts/test/incidentAutomation.test.mjs
+```
+
+The drill copies the templates into a `mktemp` workspace, writes only synthetic alert payloads and
+deletes the workspace in a `finally` block. No `INC-*.md` record is committed from the drill; the
+committed `docs/incidents` directory contains only templates and this guide. Run the maintenance
+gate with `node scripts/check-incidents.mjs` before changing the templates or a real record.
