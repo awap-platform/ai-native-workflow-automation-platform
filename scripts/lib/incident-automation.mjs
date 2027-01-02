@@ -42,6 +42,10 @@ const CREDENTIAL_PATTERNS = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
   /Bearer\s+[A-Za-z0-9._-]{12,}/,
 ];
+const PERSONAL_CONTACT_PATTERNS = [
+  /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/,
+  /(?:phone|tel|telephone|mobile|whatsapp)\s*[:=]?\s*\+?\d[\d ()-]{7,}\d/i,
+];
 const POSTMORTEM_SECTIONS = ["Impact", "Timeline", "Root Cause", "Contributing Factors", "Corrective Actions"];
 const DEFAULT_RUNBOOK =
   "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#o15--on-call-incident-response-and-dr";
@@ -106,6 +110,10 @@ export function deadlinesFor(severity, openedAt) {
 
 export function containsCredentialPattern(text) {
   return CREDENTIAL_PATTERNS.some((pattern) => pattern.test(String(text)));
+}
+
+export function containsPersonalContact(text) {
+  return PERSONAL_CONTACT_PATTERNS.some((pattern) => pattern.test(String(text)));
 }
 
 export function parseFrontMatter(text) {
@@ -213,6 +221,9 @@ export function appendTimelineEvent(text, { at, type, message }) {
   if (containsCredentialPattern(message)) {
     throw new IncidentError("timeline event must not contain a credential pattern");
   }
+  if (containsPersonalContact(message)) {
+    throw new IncidentError("timeline event must not contain personal contact data");
+  }
   const { meta, body } = parseFrontMatter(text);
   const eventLine = `- ${at} | ${type} | ${message.trim()}`;
   const existing = section(body, "Timeline");
@@ -311,8 +322,8 @@ export function openIncident({
   if (!owner || !String(owner).trim()) {
     throw new IncidentError("owner is required");
   }
-  if (containsCredentialPattern(`${owner} ${runbookUrl}`)) {
-    throw new IncidentError("incident fields must not contain credential patterns");
+  if (containsCredentialPattern(`${owner} ${runbookUrl}`) || containsPersonalContact(`${owner} ${runbookUrl}`)) {
+    throw new IncidentError("incident fields must not contain credential patterns or personal contact data");
   }
   const incidentsDir = join(root, "docs/incidents");
   mkdirSync(incidentsDir, { recursive: true });
@@ -409,6 +420,9 @@ export function validatePostmortem(text) {
   }
   if (containsCredentialPattern(text)) {
     violations.push("postmortem contains a credential pattern");
+  }
+  if (containsPersonalContact(text)) {
+    violations.push("postmortem contains personal contact data");
   }
   return violations;
 }
@@ -603,7 +617,10 @@ export function validateIncidentRecord(text, { now = new Date().toISOString().re
   if (containsCredentialPattern(text)) {
     violations.push(`incident ${meta.id} contains a credential pattern`);
   }
-  if (containsCredentialPattern(meta.owner ?? "") || /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(meta.owner ?? "")) {
+  if (containsPersonalContact(text)) {
+    violations.push(`incident ${meta.id} contains personal contact data`);
+  }
+  if (containsCredentialPattern(meta.owner ?? "") || containsPersonalContact(meta.owner ?? "")) {
     violations.push(`incident ${meta.id} owner must be a role alias without personal contact data`);
   }
   return violations;

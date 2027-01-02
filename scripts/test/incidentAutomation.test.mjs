@@ -5,6 +5,7 @@ import {
   cpSync,
   existsSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -478,6 +479,142 @@ test("incidentAutomation.test.mjs CLI opens, updates, generates a postmortem, cl
     assert.equal(badAlert.status, 1);
     const missingOption = spawnSync(process.execPath, ["scripts/incident-open.mjs"], { cwd: ROOT, encoding: "utf8" });
     assert.equal(missingOption.status, 2);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("incidentAutomation.test.mjs tabletop drill runs SEV1, SEV2 and SEV3 lifecycles in temporary fixtures", () => {
+  for (const severity of ["SEV1", "SEV2"]) {
+    const opened = open({ ...ALERT, fingerprint: `drill-${severity}`, operationalSeverity: severity });
+    try {
+      const updated = appendTimelineEvent(opened.record, {
+        at: "2026-12-29T10:05:00Z",
+        type: "UPDATE",
+        message: "Mitigation applied and error budget recovering.",
+      });
+      writeFileSync(opened.incidentPath, updated);
+      assert.throws(
+        () =>
+          closeIncident({
+            root: opened.root,
+            incidentPath: opened.incidentPath,
+            now: "2026-12-30T12:00:00Z",
+          }),
+        /postmortem is required before closure/,
+      );
+      const badPostmortemPath = join(
+        opened.root,
+        `docs/incidents/${opened.id}-postmortem.md`,
+      );
+      writeFileSync(badPostmortemPath, "---\nid: X\n---\n## Impact\n\nIncomplete\n");
+      assert.throws(
+        () =>
+          closeIncident({
+            root: opened.root,
+            incidentPath: opened.incidentPath,
+            postmortemPath: badPostmortemPath,
+            now: "2026-12-30T12:00:00Z",
+          }),
+        /postmortem is invalid/,
+      );
+      const overdue = checkIncidents({ root: opened.root, now: "2027-01-20T00:00:00Z" });
+      assert.match(overdue.violations.join("\n"), /overdue postmortem/);
+
+      const valid = generatePostmortem({
+        incidentText: readFileSync(opened.incidentPath, "utf8"),
+        rootCause: "Canary regression",
+        contributingFactors: "Missing guard",
+        actions: [{ action: "Add guard", owner: "engineering-lead", due: "2027-01-15" }],
+        generatedAt: "2026-12-30T09:00:00Z",
+      });
+      const postmortemPath = join(opened.root, `docs/incidents/${opened.id}-postmortem.md`);
+      writeFileSync(postmortemPath, valid);
+      const closed = closeIncident({
+        root: opened.root,
+        incidentPath: opened.incidentPath,
+        postmortemPath,
+        now: "2026-12-30T12:00:00Z",
+      });
+      assert.equal(closed.meta.status, "CLOSED");
+      assert.deepEqual(checkIncidents({ root: opened.root, now: "2026-12-30T12:00:00Z" }).violations, []);
+    } finally {
+      rmSync(opened.root, { recursive: true, force: true });
+    }
+  }
+
+  const sev3 = open(
+    { ...ALERT, fingerprint: "drill-sev3", operationalSeverity: "SEV3" },
+    { classification: "SINGLE_TENANT_INCONVENIENCE" },
+  );
+  try {
+    const updated = appendTimelineEvent(sev3.record, {
+      at: "2026-12-29T10:05:00Z",
+      type: "UPDATE",
+      message: "Single tenant recovered after retry.",
+    });
+    writeFileSync(sev3.incidentPath, updated);
+    const closed = closeIncident({
+      root: sev3.root,
+      incidentPath: sev3.incidentPath,
+      now: "2026-12-29T12:00:00Z",
+    });
+    assert.equal(closed.meta.status, "CLOSED");
+    assert.deepEqual(checkIncidents({ root: sev3.root, now: "2026-12-29T12:00:00Z" }).violations, []);
+  } finally {
+    rmSync(sev3.root, { recursive: true, force: true });
+  }
+
+  const committed = readdirSync(resolve(ROOT, "docs/incidents")).filter((name) => /^INC-/.test(name));
+  assert.deepEqual(committed, []);
+});
+
+test("incidentAutomation.test.mjs rejects personal contact data and malformed CLI input", () => {
+  const { root, record } = open();
+  try {
+    assert.throws(
+      () => appendTimelineEvent(record, { at: NOW, type: "UPDATE", message: "contact oncall@example.com" }),
+      /personal contact data/,
+    );
+    assert.throws(
+      () => appendTimelineEvent(record, { at: NOW, type: "UPDATE", message: "phone: +90 555 111 22 33" }),
+      /personal contact data/,
+    );
+    assert.throws(
+      () => openIncident({ root, alert: ALERT, now: NOW, owner: "oncall@example.com" }),
+      /personal contact data/,
+    );
+    const withEmail = record.replace("## Impact\n\n", "## Impact\n\nContact: oncall@example.com\n\n");
+    assert.match(validateIncidentRecord(withEmail, { now: NOW }).join("\n"), /contains personal contact data/);
+    const withPhone = record.replace("## Impact\n\n", "## Impact\n\nphone: +90 555 111 22 33\n\n");
+    assert.match(validateIncidentRecord(withPhone, { now: NOW }).join("\n"), /contains personal contact data/);
+    const postmortemWithContact = generatePostmortem({
+      incidentText: record,
+      rootCause: "Regression",
+      contributingFactors: "Missing gate",
+      actions: [{ action: "Add guard", owner: "engineering-lead", due: "2027-01-15" }],
+      generatedAt: "2026-12-30T09:00:00Z",
+    }).replace("## Impact\n\n", "## Impact\n\nReach owner at oncall@example.com\n\n");
+    assert.match(validatePostmortem(postmortemWithContact).join("\n"), /personal contact data/);
+
+    const malformed = join(root, "malformed-alert.json");
+    writeFileSync(malformed, "{bad");
+    const malformedRun = spawnSync(
+      process.execPath,
+      ["scripts/incident-open.mjs", "--alert-file", malformed, "--root", root],
+      { cwd: ROOT, encoding: "utf8" },
+    );
+    assert.equal(malformedRun.status, 1);
+    assert.match(malformedRun.stderr, /cannot read alert payload/);
+    const badSeverity = join(root, "severity-alert.json");
+    writeFileSync(badSeverity, JSON.stringify({ ...ALERT, operationalSeverity: "SEV9" }));
+    const severityRun = spawnSync(
+      process.execPath,
+      ["scripts/incident-open.mjs", "--alert-file", badSeverity, "--root", root, "--now", NOW],
+      { cwd: ROOT, encoding: "utf8" },
+    );
+    assert.equal(severityRun.status, 1);
+    assert.match(severityRun.stderr, /invalid operational severity/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
