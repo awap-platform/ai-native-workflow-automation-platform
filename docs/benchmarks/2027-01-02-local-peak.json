@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2027-01-02T16:39:35.024Z",
+  "commit": "3d1f6962da3e9003c4a95ce45045db5ff65e217f",
+  "hardware": {
+    "cpus": 12,
+    "totalMemoryBytes": 32806010880
+  },
+  "scenario": "peak",
+  "config": {
+    "baseUrl": "http://localhost:8080",
+    "concurrency": 32,
+    "durationSeconds": 15,
+    "warmupSeconds": 3,
+    "endpoints": [
+      "/api/v1/workflow-instances",
+      "/api/v1/tasks",
+      "/api/v1/notifications",
+      "/api/v1/analytics/summary",
+      "/api/v1/documents"
+    ]
+  },
+  "totalRequests": 29338,
+  "elapsedMs": 15008,
+  "throughputRps": 1954.82,
+  "latencyMs": {
+    "p50": 16,
+    "p95": 29,
+    "p99": 37,
+    "max": 65
+  },
+  "errorRate": 0,
+  "statusCounts": {
+    "200": 29338
+  },
+  "clientErrors": 0,
+  "serverErrors": 0,
+  "transportErrors": 0,
+  "overload": null,
+  "resources": {
+    "services": {
+      "backend": {
+        "cpuPercent": 636.28,
+        "memoryBytes": 1172705029,
+        "samples": 6
+      },
+      "frontend": {
+        "cpuPercent": 0,
+        "memoryBytes": 60633907,
+        "samples": 6
+      },
+      "postgres": {
+        "cpuPercent": 44.87,
+        "memoryBytes": 60555264,
+        "samples": 6
+      },
+      "redis": {
+        "cpuPercent": 9.83,
+        "memoryBytes": 6064090,
+        "samples": 6
+      },
+      "kafka": {
+        "cpuPercent": 20.98,
+        "memoryBytes": 1009621402,
+        "samples": 6
+      },
+      "aiLayer": {
+        "cpuPercent": 12.5,
+        "memoryBytes": 152567808,
+        "samples": 6
+      }
+    },
+    "databaseConnections": {
+      "states": {
+        "active": 2,
+        "idle": 7
+      },
+      "total": 9,
+      "active": 2,
+      "idle": 7
+    }
+  },
+  "snapshotBefore": 0
+}

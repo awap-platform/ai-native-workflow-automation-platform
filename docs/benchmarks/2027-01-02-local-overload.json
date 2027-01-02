@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2027-01-02T16:39:54.265Z",
+  "commit": "3d1f6962da3e9003c4a95ce45045db5ff65e217f",
+  "hardware": {
+    "cpus": 12,
+    "totalMemoryBytes": 32806010880
+  },
+  "scenario": "overload",
+  "config": {
+    "baseUrl": "http://localhost:8080",
+    "concurrency": 64,
+    "durationSeconds": 10,
+    "warmupSeconds": 2,
+    "endpoints": [
+      "/api/v1/workflow-instances",
+      "/api/v1/tasks",
+      "/api/v1/notifications",
+      "/api/v1/analytics/summary",
+      "/api/v1/documents"
+    ]
+  },
+  "totalRequests": 20088,
+  "elapsedMs": 10013,
+  "throughputRps": 2006.19,
+  "latencyMs": {
+    "p50": 30,
+    "p95": 61,
+    "p99": 80,
+    "max": 144
+  },
+  "errorRate": 0,
+  "statusCounts": {
+    "200": 20088
+  },
+  "clientErrors": 0,
+  "serverErrors": 0,
+  "transportErrors": 0,
+  "overload": {
+    "attempts": 20,
+    "statusCounts": {
+      "401": 7,
+      "429": 13
+    },
+    "throttleResponses": 13,
+    "typedThrottleResponses": 13,
+    "allThrottleResponsesTyped": true,
+    "serverErrors": 0,
+    "readinessAfter": "200 UP",
+    "dataIntegrity": true
+  },
+  "resources": {
+    "services": {
+      "backend": {
+        "cpuPercent": 594.93,
+        "memoryBytes": 1194000908,
+        "samples": 4
+      },
+      "frontend": {
+        "cpuPercent": 0.16,
+        "memoryBytes": 60783329,
+        "samples": 4
+      },
+      "postgres": {
+        "cpuPercent": 43.42,
+        "memoryBytes": 60932751,
+        "samples": 4
+      },
+      "redis": {
+        "cpuPercent": 10.41,
+        "memoryBytes": 6138626,
+        "samples": 4
+      },
+      "kafka": {
+        "cpuPercent": 55.19,
+        "memoryBytes": 1017949193,
+        "samples": 4
+      },
+      "aiLayer": {
+        "cpuPercent": 0.24,
+        "memoryBytes": 152567808,
+        "samples": 4
+      }
+    },
+    "databaseConnections": {
+      "states": {
+        "active": 2,
+        "idle": 6,
+        "idle in transaction": 1
+      },
+      "total": 9,
+      "active": 2,
+      "idle": 6
+    }
+  },
+  "snapshotBefore": 0
+}
