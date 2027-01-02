@@ -19,7 +19,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { UAT_PARTICIPANTS, UAT_TASKS } from "./uat-plan.mjs";
+import { CRITICAL_PATH_TASKS, UAT_PARTICIPANTS, UAT_TASKS } from "./uat-plan.mjs";
 import { evaluateAutomatedUat, formatReport } from "./check-uat-results.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -213,6 +213,12 @@ function main() {
   const isolation = runIsolationProbe();
   const generatedAt = new Date().toISOString();
   const commit = git(["rev-parse", "HEAD"]);
+  const criticalPathSeconds = Number(
+    sessions
+      .filter((session) => CRITICAL_PATH_TASKS.includes(session.taskId))
+      .reduce((max, session) => Math.max(max, session.durationSeconds), 0)
+      .toFixed(1),
+  );
   const results = {
     _note:
       "Automated UAT execution (persona-driven, deterministic mock stack). Produced by " +
@@ -220,6 +226,11 @@ function main() {
       "consent are intentionally absent because only a human panel can provide them.",
     releaseTag: git(["describe", "--tags", "--always"]) || commit.slice(0, 7),
     environment: "deterministic Playwright chromium stack (mocked API, production build parity)",
+    commit,
+    executedAt: generatedAt,
+    participantCount: participants.length,
+    taskCount: UAT_TASKS.length,
+    criticalPathSeconds,
     participants: participants.map((participant) => ({
       id: participant.id,
       persona: participant.persona,
