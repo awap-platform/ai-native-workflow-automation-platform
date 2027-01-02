@@ -7,7 +7,9 @@ import test from "node:test";
 import {
   assertOverrideFollowUp,
   checkRestoreWindow,
+  loadErasureWindowFile,
   parseErasureWindow,
+  parseUtcInstant,
   resolveRestoreTimestamp,
 } from "../lib/restore-window.mjs";
 import {
@@ -630,6 +632,76 @@ test("RestoreWindowAuditTest scans backups, reports violations and writes metric
     assert.equal(
       spawnSync(process.execPath, ["scripts/restore-window-audit.mjs", "--bad"], { encoding: "utf8" }).status,
       2,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("RestoreWindowNegativeTest fails closed on corrupt metadata, missing sidecar, clock-invalid instants and incomplete overrides", () => {
+  const dir = mkdtempSync(join(tmpdir(), "restore-negative-"));
+  try {
+    assert.throws(() => parseUtcInstant("2027-13-40T99:00:00Z"), /not a valid UTC instant/);
+    assert.throws(() => parseUtcInstant("2027-01-02 10:00:00"), /UTC ISO-8601 instant/);
+
+    const malformed = join(dir, "broken.dump.metadata.json");
+    writeFileSync(malformed, "{broken");
+    assert.throws(
+      () => resolveRestoreTimestamp({ backupFile: join(dir, "broken.dump") }),
+      /is not valid JSON/,
+    );
+
+    const emptyMetadata = join(dir, "empty.dump.metadata.json");
+    writeFileSync(emptyMetadata, JSON.stringify({ tenantId: "t1" }));
+    assert.throws(
+      () => resolveRestoreTimestamp({ backupFile: join(dir, "empty.dump") }),
+      /has no restorePoint or createdAt/,
+    );
+
+    const missingWindow = join(dir, "missing-window.json");
+    assert.throws(() => loadErasureWindowFile(missingWindow), /does not exist/);
+    const requiredMissing = loadErasureWindowFile(missingWindow, {
+      requireMetadata: true,
+      tenantId: "t1",
+    });
+    assert.equal(requiredMissing.missing, true);
+    assert.equal(requiredMissing.expected, true);
+    const refused = checkRestoreWindow({
+      restoreTimestamp: "2027-01-02T10:00:00Z",
+      tenantId: "t1",
+      erasureWindow: requiredMissing,
+    });
+    assert.equal(refused.allowed, false);
+    assert.equal(refused.reason, "ERASURE_METADATA_MISSING");
+
+    assert.throws(
+      () => checkRestoreWindow({ restoreTimestamp: "2027-01-02T10:00:00Z", erasureWindow: { latestErasureAt: "not-a-time" } }),
+      /latestErasureAt must be a UTC ISO-8601 instant/,
+    );
+
+    assert.throws(
+      () => parseErasureWindow({ tenantId: "other", latestErasureAt: "2027-01-01T00:00:00Z" }, { tenantId: "t1" }),
+      /does not match the requested tenant/,
+    );
+    assert.throws(() => parseErasureWindow("{bad"), /is not valid JSON/);
+    assert.throws(() => parseErasureWindow([]), /must be a JSON object/);
+
+    assert.equal(
+      assertOverrideFollowUp({
+        overrideUsed: true,
+        followUpId: "follow-1",
+        reErasureRequired: true,
+        override: { actor: "operator", reason: "DR" },
+      }),
+      true,
+    );
+    assert.throws(
+      () => assertOverrideFollowUp({ overrideUsed: true, followUpId: "f", reErasureRequired: false, override: { actor: "a", reason: "r" } }),
+      /re-erasure follow-up/,
+    );
+    assert.throws(
+      () => assertOverrideFollowUp({ overrideUsed: true, followUpId: "f", reErasureRequired: true, override: { actor: "", reason: "r" } }),
+      /actor or reason/,
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

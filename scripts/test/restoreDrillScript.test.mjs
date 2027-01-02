@@ -160,6 +160,8 @@ test("restoreDrillScript.test.mjs runs Flyway validation with host gateway mappi
     const ok = run(ctx, ["--backup-file", backup]);
     assert.equal(ok.status, 0, ok.stderr);
     assert.match(logText(ctx), /--add-host host\.docker\.internal:host-gateway/);
+    // Flyway validation must not fail on the application JWT secret bean when no real key exists.
+    assert.match(logText(ctx), /JWT_SECRET=flyway-validation-only-placeholder-not-a-secret-0000/);
 
     const ctx2 = setupDocker();
     try {

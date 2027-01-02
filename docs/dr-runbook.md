@@ -139,6 +139,33 @@ The erasure watermark is the maximum of `erasure_evidence.erased_at` and
 - Tests: `RestoreWindowCheckTest`, `ErasureWindowIT`, `ErasureWindowControllerTest`,
   `scripts/test/restore-drill.test.mjs` and `scripts/test/restoreDrillScript.test.mjs`.
 
+## Latest local drill evidence (issue 748, 2027-01-02)
+
+Fresh local drills were run on commit `4fd142486ebc` against a `pg_dump -Fc` copy of the running
+Compose `full` profile database (`backups/awap-local-20270102.dump`, 367450 bytes, 96 live rows).
+This is local drill evidence only, not a production DR proof.
+
+| Drill | Result | Measured | Threshold | Evidence |
+|---|---|---:|---:|---|
+| Restore RTO + Flyway validation | PASS | RTO 27s | 14400s | [`restore-rto-20270102T171704Z-4fd142486ebc-runlocal-drill-20270102.json`](release/evidence/restore-rto-20270102T171704Z-4fd142486ebc-runlocal-drill-20270102.json) / [`.md`](release/evidence/restore-rto-20270102T171704Z-4fd142486ebc-runlocal-drill-20270102.md) |
+| PITR RPO | PASS | RPO 1.836s (last restored canary 2027-01-02T17:15:06.164Z) | 900s | [`pitr-rpo-20270102T171512Z-4fd142486ebc-runlocal-drill-20270102.json`](release/evidence/pitr-rpo-20270102T171512Z-4fd142486ebc-runlocal-drill-20270102.json) / [`.md`](release/evidence/pitr-rpo-20270102T171512Z-4fd142486ebc-runlocal-drill-20270102.md) |
+
+The PITR drill restored 2 before-target canary rows and 0 after-target rows across 5 archived WAL
+segments. The erasure-window audit was exercised against a synthetic 2027-01-01 backup with a
+2027-01-02 erasure watermark: it exited 1 with `RESTORE_BEFORE_ERASURE` and emitted
+`awap_restore_window_violations_total 1`; with an older watermark it exited 0 with zero
+violations. Negative tests for corrupt backup, missing metadata sidecar, clock-invalid timestamps,
+override without follow-up and failed audit writes live in `scripts/test/restore-drill.test.mjs`
+and `scripts/test/restoreDrillScript.test.mjs`.
+
+Two defects surfaced during this re-run were fixed:
+
+- `scripts/restore-drill.sh` now passes a non-production placeholder `JWT_SECRET` to the Flyway
+  validation container so application startup does not fail before Flyway validation.
+- The backend `validate` profile now includes `ValidationExitConfiguration`, which closes the
+  application context after a successful startup; without it the scheduler threads kept the
+  validation JVM alive and the restore drill appeared to hang after Flyway passed.
+
 ## Scheduled mandatory restore drill and quarterly cadence (issue 639)
 
 `.github/workflows/restore-drill.yml` is a mandatory gate: no step uses `continue-on-error`, so a

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "kind": "pitr-rpo-drill",
+  "passed": true,
+  "targetUtc": "2027-01-02T17:15:08.000Z",
+  "measuredRpoSeconds": 1.836,
+  "thresholdSeconds": 900,
+  "lastRestoredRowUtc": "2027-01-02T17:15:06.164Z",
+  "baseBackup": "base-20270102T171500Z.tar",
+  "walSegmentCount": 5,
+  "seededBefore": 2,
+  "seededAfter": 1,
+  "restoredBefore": 2,
+  "restoredAfter": 0,
+  "commit": "4fd142486ebc",
+  "runId": "local-drill-20270102",
+  "generatedAtUtc": "2027-01-02T17:15:12.000Z",
+  "fileBase": "pitr-rpo-20270102T171512Z-4fd142486ebc-runlocal-drill-20270102"
+}
