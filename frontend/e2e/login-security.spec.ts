@@ -75,6 +75,19 @@ test("an expired session shows a reason banner on the login page", async ({ page
 
 test("returnTo cannot become an open redirect", async ({ page }) => {
   await mockLogin(page, 200);
+  await page.route(`${API}auth/me`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        id: "user-1",
+        tenantId: "tenant-a",
+        email: "ada@acme.com",
+        fullName: "Ada Lovelace",
+        role: "TENANT_ADMIN",
+      }),
+    }),
+  );
   await page.route(`${API}auth/tenants`, (route) =>
     route.fulfill({
       status: 200,
@@ -102,6 +115,19 @@ test("returnTo cannot become an open redirect", async ({ page }) => {
 
 test("a safe returnTo survives login and tenant selection", async ({ page }) => {
   await mockLogin(page, 200);
+  await page.route(`${API}auth/me`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        id: "user-1",
+        tenantId: "tenant-a",
+        email: "ada@acme.com",
+        fullName: "Ada Lovelace",
+        role: "TENANT_ADMIN",
+      }),
+    }),
+  );
   await page.route(`${API}auth/tenants`, (route) =>
     route.fulfill({
       status: 200,

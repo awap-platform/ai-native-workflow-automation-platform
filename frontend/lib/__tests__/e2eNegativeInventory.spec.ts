@@ -51,7 +51,7 @@ describe("nightly @negative inventory", () => {
       "auth-journey.spec.ts": 1,
       "authorization-live.spec.ts": 4,
       "authorization.spec.ts": 3,
-      "error-states.spec.ts": 2,
+      "error-states.spec.ts": 3,
     });
   });
 
@@ -68,14 +68,14 @@ describe("nightly @negative inventory", () => {
   });
 
   it("matches the selection Playwright reports for the PR mode", () => {
-    // `pnpm exec playwright test --grep @negative --list` reports 6 tests in 3 files; the static
+    // `pnpm exec playwright test --grep @negative --list` reports 7 tests in 3 files; the static
     // inventory must agree, or the matrix would run a different set than the one reviewed.
     const stackOnly = new Set(stackOnlySpecs());
     const counts = negativeTagsByFile();
     const mocked = negativeSpecFiles().filter((file) => !stackOnly.has(file));
     const selected = mocked.reduce((total, file) => total + (counts[file] ?? 0), 0);
 
-    expect(selected).toBe(6);
+    expect(selected).toBe(7);
     // The stack-mode half is excluded from PR mode on purpose and runs in the End-to-End Tests job.
     const stackTagged = negativeSpecFiles().filter((file) => stackOnly.has(file));
     expect(stackTagged).toEqual(["authorization-live.spec.ts"]);

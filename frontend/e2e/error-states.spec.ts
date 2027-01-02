@@ -141,4 +141,35 @@ test.describe("task failure UX", () => {
       await expect(page.getByTestId("toast-viewport")).not.toContainText("Decision recorded");
     },
   );
+
+  test(
+    "an invalid CSRF token on a decision shows the forbidden notice and keeps the task open",
+    { tag: "@negative" },
+    async ({ page }) => {
+      await page.route(API, (route) => json(route, 200, []));
+      await page.route("**/api/v1/tasks/mine", (route) => json(route, 200, [task]));
+      await page.route("**/api/v1/tasks", (route) => json(route, 200, [task]));
+      await page.route("**/api/v1/tasks/*/*", (route) =>
+        json(route, 403, problem(403, "Invalid CSRF token."), {
+          "x-correlation-id": "corr-csrf",
+          "access-control-expose-headers": "x-correlation-id",
+        }),
+      );
+      await signIn(page);
+
+      await page.goto("/tasks");
+      await page.getByTestId("task-row-t-open").click();
+      await page.getByRole("tab", { name: "Decision" }).click();
+      await page.getByTestId("task-approve").click();
+      await page.getByRole("button", { name: "Confirm" }).click();
+
+      const error = page.getByTestId("task-error");
+      await expect(error).toContainText("You are not allowed to act on this task.");
+      await expect(error).toContainText("Correlation ID: corr-csrf");
+      // The raw status and the server's internal reason never reach the reviewer.
+      await expect(error).not.toContainText("403");
+      await expect(error).not.toContainText("Invalid CSRF token");
+      await expect(page.getByTestId("toast-viewport")).not.toContainText("Decision recorded");
+    },
+  );
 });

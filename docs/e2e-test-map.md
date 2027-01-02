@@ -45,7 +45,7 @@ screenshots and video retained on failure.
 The nightly `E2E @negative (matrix)` job runs `pnpm exec playwright test --grep @negative --workers=1`
 once per engine with `E2E_BROWSERS` set to that engine, uploads the report per browser and **fails
 when the selection is empty**, so a renamed tag cannot silently empty the matrix. The selection is
-the mocked negative suite (six tests in three files today); the stack-only negative specs stay in
+the mocked negative suite (seven tests in three files today); the stack-only negative specs stay in
 the `End-to-End Tests` job, which is where the Compose stack exists.
 
 Run a subset locally:
@@ -180,6 +180,72 @@ Coverage is measured by Jest (`coverageProvider: v8`) and enforced twice:
 Playwright keeps the journeys that cross pages or need a real browser: authentication, tenant
 isolation, workflow designer, document scan pipeline, Copilot HITL and the live stack journeys
 above.
+
+## Accessibility route and state matrix (issue 740)
+
+`e2e/accessibility.spec.ts` scans every route and state declared in
+[`e2e/a11yFixtures.ts`](../frontend/e2e/a11yFixtures.ts) with axe (`wcag2a`, `wcag2aa`, `wcag21a`,
+`wcag21aa`) and fails on any `critical` or `serious` violation. The matrix below is the complete
+set the spec iterates over (24 routes, 40 route/state pairs); every pair produces one entry in
+`frontend/a11y-report/report.json`:
+
+| Screen | Path | States scanned |
+|---|---|---|
+| `login` | `/` | empty |
+| `register` | `/register` | empty |
+| `invitation` | `/invitations/accept?token=demo-token` | empty |
+| `select-tenant` | `/select-tenant` | populated |
+| `dashboard` | `/dashboard` | empty, populated |
+| `copilot` | `/copilot` | empty, populated |
+| `tasks` | `/tasks` | empty, populated |
+| `task-detail` | `/tasks?task=task-1` | populated |
+| `workflows` | `/workflows` | empty, populated |
+| `workflow-designer` | `/workflows/designer` | empty, populated |
+| `form-builder` | `/forms/builder` | empty, populated |
+| `form-fill` | `/forms/fill` | empty, populated |
+| `documents` | `/documents` | empty, populated |
+| `notifications` | `/notifications` | empty, populated |
+| `notification-templates` | `/notification-templates` | empty, populated |
+| `analytics` | `/analytics?from=2026-11-02&to=2026-11-08` | empty, populated |
+| `admin` | `/admin` | empty, populated |
+| `operate` | `/admin/operate` | empty, populated |
+| `audit` | `/admin/audit?from=2026-11-02&to=2026-11-08` | empty, populated |
+| `instances` | `/instances` | empty, populated |
+| `instance-detail` | `/instances/inst-1` | populated |
+| `organizations` | `/organizations` | empty, populated |
+| `admin-csp` | `/admin/csp` | empty |
+| `design-system` | `/design-system` | empty |
+
+`node scripts/a11y/check-matrix-coverage.mjs a11y-report/report.json` compares the report with
+`SCREENS` and fails when a pair is missing, duplicated or no longer declared; the `End-to-End Tests`
+job runs it right after the Playwright suite, so a route dropped from the spec cannot stay green.
+The same spec adds a keyboard-focus walk on every screen, the skip-link check, landmark and `h1`
+counts, the forced-colors axe run on five screens, and `e2e/accessibility-protocol.spec.ts` covers
+the T1 to T10 and U1 to U6 structural protocol checks.
+
+The negative journeys the suite pins on the mocked stack are the unauthenticated and expired-session
+redirects (`auth-journey.spec.ts`), the tenant-scope and cross-actor authorization denials
+(`authorization.spec.ts`), a 500 inbox with retry, a 429 decision and an invalid CSRF token on a
+decision (`error-states.spec.ts`), the JS-disabled notice (`shell.spec.ts`) and the slow-network
+notice, 320 px reflow and 200% zoom checks (`responsive.spec.ts`). The live cross-tenant refusals
+run in the stack-mode `authorization-live.spec.ts`.
+
+### Local full-stack run (issue 740, 2027-01-02)
+
+Re-run on main at `a922730` against the Compose full profile (`make reset`, all health endpoints
+ready, Kafka/MinIO/Debezium provisioned, seeded tenant login verified) with the same environment as
+the `End-to-End Tests` job (`E2E_EXTERNAL_STACK=1`, `E2E_LIVE_STACK=1`, `CI=true`):
+
+- `pnpm exec playwright test --workers=1`: 481 passed, 3 conditional skips (the two
+  `tenant-verification.spec.ts` cases need the verification-on stack, and the 320 px mobile
+  `instance-detail` visual check is intentionally skipped), 0 failed.
+- One flaky retry was investigated, not accepted: `login-security.spec.ts` "returnTo cannot become
+  an open redirect" raced the real backend's 401 on `/auth/me` because the spec mocked the login and
+  tenant responses but not the current-user response, so the client saw an expired session and
+  redirected to `/?reason=expired`. Both 200-login tests now mock `/auth/me`; the file ran three
+  times with `--retries=0` (21 passed).
+- `node scripts/a11y/check-matrix-coverage.mjs a11y-report/report.json` reported all 24 routes and
+  40 states covered; the axe matrix recorded zero critical or serious violations.
 
 ## Conventions
 

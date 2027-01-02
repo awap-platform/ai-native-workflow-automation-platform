@@ -525,6 +525,10 @@ jobs:
           E2E_API_URL: http://localhost:8080
           E2E_SEED_SUFFIX: ${{ github.run_id }}-${{ github.run_attempt }}
         run: pnpm exec playwright test --workers=1
+      - name: Verify accessibility matrix coverage
+        # Issue 740: the axe report must contain an entry for every route and state in a11yFixtures.
+        working-directory: frontend
+        run: node scripts/a11y/check-matrix-coverage.mjs a11y-report/report.json
       - name: Knowledge lexical_vector migration (real OpenSearch)
         # Issue 542: the mapping migration is executed against the Compose cluster, not described.
         # The suite is skipped unless OPENSEARCH_URL is set, so the PR frontend job stays fast.
