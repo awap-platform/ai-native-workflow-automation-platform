@@ -87,7 +87,7 @@ honestly recorded manual step.
   ([`../../frontend/scripts/a11y/check-protocol-evidence.mjs`](../../frontend/scripts/a11y/check-protocol-evidence.mjs)).
   The physical NVDA/VoiceOver speech attestation is a release risk acceptance,
   recorded in
-  [`../accessibility/evidence/2026-11-24-screen-reader-protocol.json`](../accessibility/evidence/2026-11-24-screen-reader-protocol.json).
+  [`../accessibility/evidence/2027-01-02-screen-reader-protocol.json`](../accessibility/evidence/2027-01-02-screen-reader-protocol.json).
 - [x] **Canary and rollback drill** — a controlled two-deployment HTTP drill
   (`scripts/canary/drill.mjs`) promotes 5% → 25% → 100%, injects a 5xx and a
   latency spike, rolls back to the stable deployment and measures detection to

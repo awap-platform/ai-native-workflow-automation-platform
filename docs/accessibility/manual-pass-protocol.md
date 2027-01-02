@@ -98,8 +98,14 @@ Create one JSON file per run under
 
 - any T/U row is missing or not `PASS`;
 - `severityCounts.P0` or `severityCounts.P1` is greater than zero;
-- a physical AT run has no browser/AT version;
-- an automated run claims to be a physical run.
+- the evidence does not contain both an `NVDA` and a `VoiceOver` entry, or an entry lacks
+  its version, browser or OS (`platform`) metadata;
+- `executedAt` is not a valid ISO date, is in the future, or is older than 365 days;
+- `artifactHash` is missing, is not a 64-character sha256 hex digest, or does not match
+  `frontend/e2e/accessibility-protocol.spec.ts`;
+- a row with result `FAIL` carries no `defectRef`;
+- a physical AT run claims physical mode without `attestation.reviewer` or a valid
+  `attestation.signedAt`, or an automated run claims to be a physical run.
 
 ## Running the automated protocol in CI
 
