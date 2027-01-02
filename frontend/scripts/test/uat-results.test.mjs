@@ -484,3 +484,30 @@ test("sessions and findings without optional fields are handled without throwing
   assert.deepEqual(human.checks.find((check) => check.id === "open-p0").actual, ["unnamed"]);
   assert.equal(human.checks.find((check) => check.id === "sus").ok, false);
 });
+
+test("human gate fails on duplicate participant ids, missing ids and unknown roles", () => {
+  const duplicated = participants();
+  duplicated[1].id = duplicated[0].id;
+  const duplicateEval = evaluateUatResults(results({ participants: duplicated }));
+  const duplicateCheck = duplicateEval.checks.find(
+    (check) => check.id === "participant-identity",
+  );
+  assert.equal(duplicateCheck.ok, false);
+  assert.equal(duplicateCheck.actual.duplicateOrMissingIds, 1);
+  assert.deepEqual(duplicateCheck.actual.unknownRoles, []);
+
+  const badRoles = participants();
+  badRoles[0].persona = "observer";
+  delete badRoles[1].persona;
+  const roleEval = evaluateUatResults(results({ participants: badRoles }));
+  const roleCheck = roleEval.checks.find((check) => check.id === "participant-identity");
+  assert.equal(roleCheck.ok, false);
+  assert.deepEqual(roleCheck.actual.unknownRoles, ["P1", "P2"]);
+
+  const withNull = [null, ...participants().slice(1)];
+  const nullEval = evaluateUatResults(results({ participants: withNull }));
+  const nullCheck = nullEval.checks.find((check) => check.id === "participant-identity");
+  assert.equal(nullCheck.ok, false);
+  assert.equal(nullCheck.actual.duplicateOrMissingIds, 1);
+  assert.deepEqual(nullCheck.actual.unknownRoles, ["unnamed"]);
+});

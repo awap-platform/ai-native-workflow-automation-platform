@@ -26,6 +26,11 @@ and is tracked as an explicit open item rather than inferred from automation.
 | [`../../frontend/scripts/uat/check-uat-results.mjs`](../../frontend/scripts/uat/check-uat-results.mjs) | Acceptance gate for both scopes |
 | [`../../frontend/scripts/test/uat-results.test.mjs`](../../frontend/scripts/test/uat-results.test.mjs) | Unit tests for the gate itself |
 | [`../../frontend/scripts/test/uat-evidence.test.mjs`](../../frontend/scripts/test/uat-evidence.test.mjs) | Keeps the committed evidence passing the gate |
+| [`results.dry-run.json`](results.dry-run.json) | Committed internal dry-run record (not customer evidence) |
+| [`results.dry-run.schema.json`](results.dry-run.schema.json) | Schema of the internal dry-run record |
+| [`runs/2027-01-02-internal-dry-run.md`](runs/2027-01-02-internal-dry-run.md) | Run log for the internal dry run |
+| [`../../frontend/scripts/uat/run-uat-dry-run.mjs`](../../frontend/scripts/uat/run-uat-dry-run.mjs) | Conducts the internal dry run and writes the dry-run record |
+| [`../../frontend/scripts/uat/check-uat-dry-run.mjs`](../../frontend/scripts/uat/check-uat-dry-run.mjs) | Gate for the internal dry-run record and its internal-scope policy |
 
 ## Automated track
 
@@ -69,18 +74,37 @@ It fails unless all of the following hold:
 SUS is reported as `pending-human-panel`. It is **not** counted as a pass: the
 automated gate prints `PEND`, and the full gate below still requires it.
 
-### Executed result — commit `9404740`, 2026-11-23
+### Executed result — commit `df6494d`, 2027-01-02
 
 | Measure | Value | Threshold |
 |---|---|---|
 | Participants | 10 (approver, operations, tenant-admin, employee, designer) | ≥ 10 |
 | Sessions | 100 | 100 |
 | Task success | 100 / 100 (100%) | ≥ 90% |
-| Critical-path time | 1.1 s slowest | < 120 s |
+| Critical-path time | 1.2 s slowest | < 120 s |
 | Cross-tenant observations | 0 | 0 |
 | Open P0 findings | 0 | 0 |
 | Findings raised | 0 | triaged |
 | SUS | pending human panel | ≥ 80 |
+
+### Internal dry run (2027-01-02, commit `9dadf72`)
+
+The internal dry run exercises the human UAT instrument without customer participation: one
+internal conductor walked UAT-01 to UAT-10 once per internal role alias (5 participants × 10
+tasks = 50 sessions) against the production build. Result: 50/50 passed, 0 defects raised,
+tenant-isolation probe 2/2, slowest critical-path session 1.0 s, SUS `PEND`.
+
+```bash
+cd frontend
+pnpm uat:run:dry-run     # writes results.dry-run.json and the dated run log
+pnpm uat:check:dry-run   # schema, coverage, observations and internal-scope policy gate
+```
+
+The record is stored separately from customer UAT and cannot claim customer validation or a
+release approval: the gate fails if `scope` is not `internal-dry-run`, if
+`customerValidation` is not `false`, if `releaseApproval` is not `pending-human-panel` or if
+`susStatus` is anything but `PEND`. Any defect found during a dry run must be recorded in
+`findings` with an owner, and an open P0 blocks the gate.
 
 ## Human panel
 

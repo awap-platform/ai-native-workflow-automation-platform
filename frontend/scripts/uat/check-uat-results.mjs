@@ -24,7 +24,13 @@ export const REQUIRED_PARTICIPANTS = 10;
 export const REQUIRED_SUCCESS_RATE = 0.9;
 export const REQUIRED_SUS = 80;
 
-const PERSONAS = new Set(["approver", "operations", "tenant-admin", "employee", "designer"]);
+export const PERSONAS = new Set([
+  "approver",
+  "operations",
+  "tenant-admin",
+  "employee",
+  "designer",
+]);
 const FINDING_SEVERITIES = new Set(["P0", "P1", "P2"]);
 const FINDING_STATUSES = new Set(["open", "triaged", "fixed", "closed"]);
 const AUTOMATED_TOP_LEVEL = new Set([
@@ -372,6 +378,13 @@ export function evaluateUatResults(results) {
   const openP0 = findings.filter(
     (finding) => finding?.severity === "P0" && finding?.status !== "closed",
   );
+  const participantIds = participants.map((participant) => participant?.id ?? "");
+  const duplicateIds = participantIds.filter(
+    (id, index) => id === "" || participantIds.indexOf(id) !== index,
+  );
+  const unknownRoles = participants
+    .filter((participant) => !PERSONAS.has(participant?.persona))
+    .map((participant) => participant?.id ?? "unnamed");
 
   const checks = [
     {
@@ -379,6 +392,12 @@ export function evaluateUatResults(results) {
       description: `>= ${REQUIRED_PARTICIPANTS} consented participants`,
       actual: consented.length,
       ok: consented.length >= REQUIRED_PARTICIPANTS,
+    },
+    {
+      id: "participant-identity",
+      description: "every participant has a unique id and a known role",
+      actual: { duplicateOrMissingIds: duplicateIds.length, unknownRoles },
+      ok: duplicateIds.length === 0 && unknownRoles.length === 0,
     },
     {
       id: "task-coverage",
