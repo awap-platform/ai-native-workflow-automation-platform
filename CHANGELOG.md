@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.0](https://github.com/awap-platform/ai-native-workflow-automation-platform/compare/v1.8.0...v1.9.0) (2027-01-02)
+
+
+### Features
+
+* **a11y:** harden screen-reader protocol evidence gate ([#786](https://github.com/awap-platform/ai-native-workflow-automation-platform/issues/786)) ([8dc8e1d](https://github.com/awap-platform/ai-native-workflow-automation-platform/commit/8dc8e1d45097137bc324992f4ec328bf18e7b97b)), refs [#745](https://github.com/awap-platform/ai-native-workflow-automation-platform/issues/745)
+* **canary:** refresh local canary rollback evidence and harden gate ([#790](https://github.com/awap-platform/ai-native-workflow-automation-platform/issues/790)) ([524bf67](https://github.com/awap-platform/ai-native-workflow-automation-platform/commit/524bf6727c3df3d0cbd0956b2a92877ef235556e)), refs [#749](https://github.com/awap-platform/ai-native-workflow-automation-platform/issues/749)
+* **dr:** refresh local restore and PITR drill evidence ([#789](https://github.com/awap-platform/ai-native-workflow-automation-platform/issues/789)) ([9aa651f](https://github.com/awap-platform/ai-native-workflow-automation-platform/commit/9aa651fd2a00007df54dbaf582916215d804d54e)), refs [#748](https://github.com/awap-platform/ai-native-workflow-automation-platform/issues/748)
+* **e2e:** gate accessibility matrix coverage and fix full-stack flake ([#780](https://github.com/awap-platform/ai-native-workflow-automation-platform/issues/780)) ([396a9cb](https://github.com/awap-platform/ai-native-workflow-automation-platform/commit/396a9cb8ca1d2fcc810372136be7db10a24af1a6)), refs [#740](https://github.com/awap-platform/ai-native-workflow-automation-platform/issues/740)
+* **load:** measure local baseline, peak and overload capacity ([#788](https://github.com/awap-platform/ai-native-workflow-automation-platform/issues/788)) ([4fd1424](https://github.com/awap-platform/ai-native-workflow-automation-platform/commit/4fd142486ebcf7c648abf3274996915f60d1605f)), refs [#747](https://github.com/awap-platform/ai-native-workflow-automation-platform/issues/747)
+* **observability:** cover every alert and recording rule with promtool tests ([#781](https://github.com/awap-platform/ai-native-workflow-automation-platform/issues/781)) ([6a5e780](https://github.com/awap-platform/ai-native-workflow-automation-platform/commit/6a5e780fd7931df9ae77033fc258a59511ca20b3)), refs [#741](https://github.com/awap-platform/ai-native-workflow-automation-platform/issues/741)
+* **security:** require CodeQL and fail closed in the secret gate ([#783](https://github.com/awap-platform/ai-native-workflow-automation-platform/issues/783)) ([df6494d](https://github.com/awap-platform/ai-native-workflow-automation-platform/commit/df6494d493a7c196e647c4b76a8da85b12842bad)), refs [#742](https://github.com/awap-platform/ai-native-workflow-automation-platform/issues/742)
+* **smoke:** run the local full-stack demo journey end to end ([#787](https://github.com/awap-platform/ai-native-workflow-automation-platform/issues/787)) ([3d1f696](https://github.com/awap-platform/ai-native-workflow-automation-platform/commit/3d1f6962da3e9003c4a95ce45045db5ff65e217f)), refs [#746](https://github.com/awap-platform/ai-native-workflow-automation-platform/issues/746)
+* **uat:** execute an internal UAT dry run with its own gate ([#785](https://github.com/awap-platform/ai-native-workflow-automation-platform/issues/785)) ([c48c036](https://github.com/awap-platform/ai-native-workflow-automation-platform/commit/c48c0369c6a106347029da273d842386ea914f9a)), refs [#744](https://github.com/awap-platform/ai-native-workflow-automation-platform/issues/744)
+* **uat:** re-run automated UAT and enforce the evidence schema ([#784](https://github.com/awap-platform/ai-native-workflow-automation-platform/issues/784)) ([9dadf72](https://github.com/awap-platform/ai-native-workflow-automation-platform/commit/9dadf722351cc84c17b5dbcc9717b29d9b1ce9da)), refs [#743](https://github.com/awap-platform/ai-native-workflow-automation-platform/issues/743)
+
 ## [1.8.0](https://github.com/awap-platform/ai-native-workflow-automation-platform/compare/v1.7.1...v1.8.0) (2026-12-31)
 
 
