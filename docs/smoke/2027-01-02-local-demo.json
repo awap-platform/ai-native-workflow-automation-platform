@@ -1,0 +1,109 @@
+{
+  "executedAt": "2027-01-02T15:22:28.073Z",
+  "finishedAt": "2027-01-02T15:25:21.598Z",
+  "commit": "8dc8e1d45097137bc324992f4ec328bf18e7b97b",
+  "baseUrl": "http://localhost:8080",
+  "frontendUrl": "http://localhost:3000",
+  "environment": "local Compose full profile",
+  "ok": true,
+  "steps": [
+    {
+      "name": "tracing pipeline",
+      "status": "PASS",
+      "detail": "verify-tracing.sh OK"
+    },
+    {
+      "name": "backend readiness",
+      "status": "PASS",
+      "detail": "200 UP"
+    },
+    {
+      "name": "seed tenant and login",
+      "status": "PASS",
+      "detail": {
+        "slug": "observability-smoke-1798903348074",
+        "userId": "4c9bec4c-c7be-4882-b630-b1d22cd3a2a2",
+        "tenantId": "fce60eae-d9e2-4e9f-a84d-094720440dff"
+      }
+    },
+    {
+      "name": "publish workflow",
+      "status": "PASS",
+      "detail": {
+        "id": "eca555f7-c160-4779-b9be-7a4b4a99df80",
+        "tenantId": "fce60eae-d9e2-4e9f-a84d-094720440dff",
+        "name": "Demo smoke 1798903348074",
+        "description": "Full-stack smoke journey",
+        "status": "PUBLISHED",
+        "currentVersion": 1,
+        "createdAt": "2027-01-02T15:22:28.291090Z",
+        "updatedAt": "2027-01-02T15:22:28.307435885Z",
+        "createdBy": null,
+        "processSla": null
+      }
+    },
+    {
+      "name": "start workflow to COMPLETED",
+      "status": "PASS",
+      "detail": {
+        "id": "d4edc474-5419-48c4-ad8d-2f9b3c221bbc",
+        "tenantId": "fce60eae-d9e2-4e9f-a84d-094720440dff",
+        "workflowDefinitionId": "eca555f7-c160-4779-b9be-7a4b4a99df80",
+        "workflowVersion": 1,
+        "state": "COMPLETED",
+        "contextJson": "{\"source\":\"smoke-demo\"}",
+        "idempotencyKey": null,
+        "createdAt": "2027-01-02T15:22:28.319257Z",
+        "updatedAt": "2027-01-02T15:22:28.347615Z",
+        "parentInstanceId": null,
+        "slaDeadlineAt": null,
+        "slaTargetSeconds": null,
+        "slaWarningOffsetsSeconds": [],
+        "slaPausedAt": null
+      }
+    },
+    {
+      "name": "submit form",
+      "status": "PASS",
+      "detail": "form b21008a6-ddb9-41e8-a8aa-e7a0e4e44518 submission stored"
+    },
+    {
+      "name": "approve and reject tasks",
+      "status": "PASS",
+      "detail": "APPROVED and REJECTED stored"
+    },
+    {
+      "name": "upload and scan clean document",
+      "status": "PASS",
+      "detail": "file a4d8659f-6966-4713-87d2-3a25089bf366 PROMOTED"
+    },
+    {
+      "name": "infected document stays blocked",
+      "status": "PASS",
+      "detail": "file 21fe109d-31b8-4157-b3c3-3e4ea8f6983a INFECTED and download blocked"
+    },
+    {
+      "name": "notification delivery",
+      "status": "PASS",
+      "detail": "WORKFLOW_COMPLETED:d4edc474-5419-48c4-ad8d-2f9b3c221bbc"
+    },
+    {
+      "name": "analytics event query",
+      "status": "PASS",
+      "detail": "WORKFLOW_COMPLETED >= 1"
+    },
+    {
+      "name": "copilot query",
+      "status": "PASS",
+      "detail": "knowledge_search: I don't know. I could not find a tenant document that answers this question, so "
+    },
+    {
+      "name": "readiness fails closed when Redis stops",
+      "status": "PASS",
+      "detail": {
+        "degradedStatus": 503,
+        "frontendStatus": 200
+      }
+    }
+  ]
+}

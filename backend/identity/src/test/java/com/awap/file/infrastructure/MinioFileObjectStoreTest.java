@@ -3,19 +3,24 @@ package com.awap.file.infrastructure;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.awap.file.domain.FileStorageException;
+import io.minio.BucketExistsArgs;
 import io.minio.ComposeObjectArgs;
 import io.minio.MinioClient;
+import io.minio.SetBucketLifecycleArgs;
 import io.minio.StatObjectArgs;
 import io.minio.StatObjectResponse;
+import io.minio.messages.LifecycleRule;
 import java.util.List;
 import okhttp3.Headers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 /**
  * Unit proof for the resumable-upload additions to the MinIO adapter (issue #372): the size probe
@@ -78,5 +83,31 @@ class MinioFileObjectStoreTest {
     assertThatThrownBy(() -> store.compose("awap-quarantine", "target", List.of("a")))
         .isInstanceOf(FileStorageException.class)
         .hasMessageContaining("Could not compose");
+  }
+
+  @Test
+  void ensureBucketSendsAnExpirationWithoutTheDeleteMarkerFlag() throws Exception {
+    when(client.bucketExists(any(BucketExistsArgs.class))).thenReturn(true);
+
+    store.ensureBucket("awap-quarantine", true, 7);
+
+    ArgumentCaptor<SetBucketLifecycleArgs> captor =
+        ArgumentCaptor.forClass(SetBucketLifecycleArgs.class);
+    verify(client).setBucketLifecycle(captor.capture());
+    LifecycleRule rule = captor.getValue().config().rules().getFirst();
+    assertThat(rule.expiration().days()).isEqualTo(7);
+    assertThat(rule.expiration().expiredObjectDeleteMarker()).isNull();
+  }
+
+  @Test
+  void ensureBucketWrapsLifecycleFailuresWithTheBucketName() throws Exception {
+    when(client.bucketExists(any(BucketExistsArgs.class))).thenReturn(true);
+    doThrow(new RuntimeException("ExpiredObjectDeleteMarker must not be provided"))
+        .when(client)
+        .setBucketLifecycle(any(SetBucketLifecycleArgs.class));
+
+    assertThatThrownBy(() -> store.ensureBucket("awap-quarantine", false, 7))
+        .isInstanceOf(FileStorageException.class)
+        .hasMessageContaining("Could not provision bucket awap-quarantine");
   }
 }

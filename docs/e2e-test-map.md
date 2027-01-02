@@ -230,6 +230,41 @@ decision (`error-states.spec.ts`), the JS-disabled notice (`shell.spec.ts`) and 
 notice, 320 px reflow and 200% zoom checks (`responsive.spec.ts`). The live cross-tenant refusals
 run in the stack-mode `authorization-live.spec.ts`.
 
+
+### Local full-stack demo smoke (issue 746, 2027-01-02)
+
+Run the deterministic business journey against the Compose full profile after
+`make reset && make up` (with `AI_INTERNAL_TOKEN` and `AI_ACTOR_SECRET` set as described in
+`infra/.env.example`):
+
+```sh
+node infra/scripts/smoke-demo.mjs --evidence docs/smoke/2027-01-02-local-demo.json
+```
+
+The script exits non-zero with the failing step name. It asserts observable state at
+every step, not only HTTP status: tenant seed and login, workflow definition publish,
+workflow instance COMPLETED, form submission listed, task APPROVED and REJECTED,
+clean document PROMOTED and downloadable, EICAR document INFECTED with download 403,
+WORKFLOW_COMPLETED notification delivered, analytics count >= 1 and the Copilot
+knowledge search answering with an explicit no-answer (or a citation). It also runs
+`scripts/verify-tracing.sh` and stops Redis to prove readiness returns 503 while the
+frontend shell still renders (200), then restores Redis and waits for 200 UP.
+
+Recorded run: 13 steps passed, evidence in `docs/smoke/2027-01-02-local-demo.json`.
+Defects found and fixed with regression runs during this smoke:
+
+- `scripts/verify-tracing.sh` rejected the base profile value
+  `probability: ${OTLP_SAMPLING_PROBABILITY:1.0}`; it now accepts the env placeholder
+  whose default is 1.0.
+- `MinioFileObjectStore` sent `ExpiredObjectDeleteMarker=false` together with
+  expiration days, which current MinIO rejects and broke every document upload on a
+  fresh stack; it now omits the marker flag and logs the failing bucket, with unit
+  tests covering the lifecycle payload and the wrapped failure.
+
+Port conflict preflight remains covered by `infra/test/stack.test.mjs`
+(`assertPortsFree`), and the unit suite `infra/test/smoke-demo.test.mjs` covers every
+assertion and the readiness negative flow with fakes.
+
 ### Local full-stack run (issue 740, 2027-01-02)
 
 Re-run on main at `a922730` against the Compose full profile (`make reset`, all health endpoints
