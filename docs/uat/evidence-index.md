@@ -7,13 +7,14 @@ the human panel is still a template and must not be reported as done.
 
 | Field | Value |
 |---|---|
-| Release candidate | commit `9404740` on `main` (build from `pnpm build`) |
+| Release candidate | commit `df6494d` on `main` (build from `pnpm build`) |
 | Environment | production build served on `http://localhost:3100`, deterministic mocked API, Chromium |
 | Participants | 10 scripted personas: 2 approver, 2 operations, 2 tenant-admin, 2 employee, 2 designer |
-| Session date | 2026-11-23 |
+| Session date | 2027-01-02 |
 | Results file | [`results.automated.json`](results.automated.json) |
-| Run log | [`runs/2026-11-23-automated.md`](runs/2026-11-23-automated.md) |
+| Run log | [`runs/2027-01-02-automated.md`](runs/2027-01-02-automated.md) |
 | Gate | `pnpm uat:check:automated` → all objective checks PASS, SUS `PEND` |
+| Traceability | Results carry `commit`, `executedAt`, `participantCount`, `taskCount` and `criticalPathSeconds`; schema and gate checked by `pnpm uat:check:automated` |
 | Reproduce | `pnpm build && pnpm start -p 3100 &` then `E2E_EXTERNAL_STACK=1 E2E_BASE_URL=http://localhost:3100 pnpm uat:run` |
 
 ### Task evidence
@@ -36,7 +37,7 @@ the human panel is still a template and must not be reported as done.
 | Field | Value |
 |---|---|
 | Task success rate | 100 / 100 = **100%** (≥ 90% required) |
-| Critical-path time | 1.1 s slowest (T8 limit 120 s) |
+| Critical-path time | 1.2 s slowest (T8 limit 120 s, strict boundary) |
 | Tenant-isolation probe | 2 / 2 passed; cross-tenant observations **0** |
 | Open P0 findings | **0** |
 | Findings raised | **0** |

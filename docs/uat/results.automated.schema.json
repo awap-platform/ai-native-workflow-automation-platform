@@ -7,8 +7,14 @@
   "required": [
     "releaseTag",
     "environment",
+    "commit",
+    "executedAt",
+    "participantCount",
+    "taskCount",
+    "criticalPathSeconds",
     "participants",
     "sessions",
+    "susScores",
     "findings",
     "tenantIsolationFailures"
   ],
@@ -17,6 +23,11 @@
     "_note": { "type": "string" },
     "releaseTag": { "type": "string", "minLength": 1 },
     "environment": { "type": "string", "minLength": 1 },
+    "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "executedAt": { "type": "string", "format": "date-time" },
+    "participantCount": { "type": "integer", "minimum": 10 },
+    "taskCount": { "type": "integer", "const": 10 },
+    "criticalPathSeconds": { "type": "number", "minimum": 0, "exclusiveMaximum": 120 },
     "participants": {
       "type": "array",
       "minItems": 10,

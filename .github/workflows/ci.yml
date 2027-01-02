@@ -362,6 +362,11 @@ jobs:
           node --test "scripts/test/accessibility-protocol-evidence.test.mjs"
           node scripts/a11y/check-protocol-evidence.mjs
         working-directory: frontend
+      - name: Automated UAT evidence gate
+        # Issue 743: the committed run must match the schema and every objective
+        # threshold; SUS stays pending until a human panel runs.
+        run: pnpm uat:check:automated
+        working-directory: frontend
       - name: Type check
         run: pnpm typecheck
         working-directory: frontend

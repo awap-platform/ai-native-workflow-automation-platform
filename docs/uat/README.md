@@ -7,7 +7,7 @@ and is tracked as an explicit open item rather than inferred from automation.
 
 | Track | What it measures | Status |
 |---|---|---|
-| Automated persona UAT | task success, time on task, error rate, tenant isolation, degraded-mode behaviour | **executed 2026-11-23** |
+| Automated persona UAT | task success, time on task, error rate, tenant isolation, degraded-mode behaviour | **executed 2027-01-02** |
 | Human panel | SUS score, qualitative findings, NVDA/VoiceOver notes, consent | not executed — instrument ready |
 
 ## Artifacts
@@ -19,7 +19,7 @@ and is tracked as an explicit open item rather than inferred from automation.
 | [`../../frontend/scripts/uat/run-uat.mjs`](../../frontend/scripts/uat/run-uat.mjs) | Executes every task once per participant and writes the results file |
 | [`results.automated.json`](results.automated.json) | Committed result of the executed run |
 | [`results.automated.schema.json`](results.automated.schema.json) | Shape of the automated results file |
-| [`runs/2026-11-23-automated.md`](runs/2026-11-23-automated.md) | Per-task run log for the executed run |
+| [`runs/2027-01-02-automated.md`](runs/2027-01-02-automated.md) | Per-task run log for the executed run |
 | [`results.schema.json`](results.schema.json) | Shape of the *human* results file (includes SUS) |
 | [`results.example.json`](results.example.json) | Clearly-marked template; never evidence |
 | [`evidence-index.md`](evidence-index.md) | Evidence index for both tracks |
