@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
+import YAML from "yaml";
 
 import {
   buildHandoverReminder,
@@ -294,5 +295,116 @@ test("oncallRotation.test.mjs documents the paging test and fallback in the runb
     } else {
       assert.ok(RUNBOOK.includes(required), `runbook missing ${required}`);
     }
+  }
+});
+
+test("oncallRotation.test.mjs routes critical and warning alerts to paging with channel fallback", () => {
+  const doc = YAML.parse(ALERTMANAGER);
+  const matchReceivers = (labels) =>
+    doc.route.routes
+      .filter((route) =>
+        route.matchers.every((matcher) => {
+          const [, key, value] = matcher.match(/^(\w+)="([^"]*)"$/) ?? [];
+          return key && labels[key] === value;
+        }),
+      )
+      .map((route) => route.receiver);
+  assert.deepEqual(matchReceivers({ severity: "critical" }), ["oncall-primary", "oncall-channel"]);
+  assert.deepEqual(matchReceivers({ severity: "warning" }), ["oncall-primary", "oncall-channel"]);
+  for (const route of doc.route.routes.filter((entry) => entry.receiver === "oncall-primary")) {
+    const fallback = doc.route.routes.find(
+      (candidate) =>
+        candidate.receiver === "oncall-channel" &&
+        JSON.stringify(candidate.matchers) === JSON.stringify(route.matchers),
+    );
+    assert.ok(fallback, `missing fallback route for ${JSON.stringify(route.matchers)}`);
+    assert.equal(route.continue, true);
+    assert.equal(fallback.continue, true);
+  }
+  const receivers = doc.receivers.map((receiver) => receiver.name);
+  for (const name of ["default", "oncall-primary", "oncall-channel", "engineering-lead", "security-owner"]) {
+    assert.ok(receivers.includes(name), `missing Alertmanager receiver ${name}`);
+  }
+  const brokenWarning = clone();
+  brokenWarning.alert_routes = brokenWarning.alert_routes.filter(
+    (route) => route.matchers.severity !== "warning",
+  );
+  assert.match(validate(brokenWarning).join("\n"), /warning alert .* has no route/);
+  const channelOnlyCritical = clone();
+  channelOnlyCritical.alert_routes[0].destination = "oncall-channel";
+  const criticalViolations = validate(channelOnlyCritical).join("\n");
+  assert.match(criticalViolations, /must be a paging destination/);
+  assert.match(criticalViolations, /critical alert .* has no paging route/);
+});
+
+test("oncallRotation.test.mjs validates timezone, schema version, malformed JSON and two-week handover outputs", () => {
+  const badTimezone = clone();
+  badTimezone.rotation.timezone = "Europe/Istanbul";
+  assert.match(validate(badTimezone).join("\n"), /timezone must be UTC/);
+  const badSchema = clone();
+  badSchema.schema_version = 2;
+  assert.match(validate(badSchema).join("\n"), /schema_version must be 1/);
+  const badProvider = clone();
+  badProvider.paging_provider.name = "";
+  badProvider.paging_provider.config_file = "";
+  badProvider.paging_provider.fallback_channel = "oncall";
+  const providerViolations = validate(badProvider).join("\n");
+  assert.match(providerViolations, /paging_provider\.name is required/);
+  assert.match(providerViolations, /paging_provider\.config_file is required/);
+  assert.match(providerViolations, /fallback_channel must be a #channel alias/);
+  const badMethod = clone();
+  badMethod.handover.day = "Tuesday";
+  badMethod.handover.time_utc = "9am";
+  assert.match(validate(badMethod).join("\n"), /handover\.day must be Monday/);
+  assert.match(validate(badMethod).join("\n"), /handover\.time_utc must be HH:MM/);
+  assert.deepEqual(validate({}, {}), validate({}, {}) );
+
+  const reminderForNextWeek = buildHandoverReminder(CONFIG, "2027-01-11");
+  assert.deepEqual(reminderForNextWeek.recipients, [
+    "primary-b",
+    "secondary-b",
+    "primary-a",
+    "secondary-a",
+    "#awap-oncall",
+  ]);
+  const nonMonday = buildHandoverReminder(CONFIG, "2027-01-06");
+  assert.equal(nonMonday.week_start, "2027-01-04");
+  assert.equal(nonMonday.outgoing.primary, "primary-a");
+
+  const dir = mkdtempSync(join(tmpdir(), "oncall-drill-"));
+  try {
+    const md = join(dir, "week2.md");
+    const json = join(dir, "week2.json");
+    const mdRun = spawnSync(
+      process.execPath,
+      ["scripts/oncall-handover-reminder.mjs", "--date", "2027-01-11", "--format", "markdown", "--output", md],
+      { cwd: ROOT, encoding: "utf8" },
+    );
+    assert.equal(mdRun.status, 0, mdRun.stderr);
+    const mdText = readFileSync(md, "utf8");
+    assert.match(mdText, /On-call handover 2027-01-11/);
+    assert.match(mdText, /Recipients: primary-b, secondary-b, primary-a, secondary-a, #awap-oncall/);
+    const jsonRun = spawnSync(
+      process.execPath,
+      ["scripts/oncall-handover-reminder.mjs", "--date", "2027-01-06", "--format", "json", "--output", json],
+      { cwd: ROOT, encoding: "utf8", env: { ...process.env, ONCALL_REMINDER_WEBHOOK_URL: "" } },
+    );
+    assert.equal(jsonRun.status, 0, jsonRun.stderr);
+    const parsed = JSON.parse(readFileSync(json, "utf8"));
+    assert.equal(parsed.week_start, "2027-01-04");
+    assert.equal(parsed.outgoing.primary, "primary-a");
+    assert.equal(parsed.incoming.primary, "primary-b");
+
+    const badConfig = join(dir, "bad-rotation.json");
+    writeFileSync(badConfig, "{bad");
+    const malformed = spawnSync(
+      process.execPath,
+      ["scripts/validate-oncall-rotation.mjs", "--config", badConfig],
+      { cwd: ROOT, encoding: "utf8" },
+    );
+    assert.equal(malformed.status, 1);
+    assert.match(malformed.stderr, /cannot read rotation config/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
