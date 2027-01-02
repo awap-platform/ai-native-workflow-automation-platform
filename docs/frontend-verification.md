@@ -19,7 +19,7 @@ This record captures a reproducible local run of every frontend quality gate on 
 | `pnpm lint:inline` | 0 inline-style occurrences across 0 files |
 | `pnpm lint:colors` | 0 hard-coded colours |
 | `pnpm lint:console` | `console policy: ok` |
-| `pnpm a11y:protocol:check` | screen-reader protocol evidence complete (`docs/accessibility/evidence/2026-11-24-screen-reader-protocol.json`) |
+| `pnpm a11y:protocol:check` | screen-reader protocol evidence complete (`docs/accessibility/evidence/2027-01-02-screen-reader-protocol.json`) |
 | `pnpm exec jest --runInBand --coverage` | 115 suites, 899 tests, 3 snapshots, 0 failures; coverage 78.23% lines/statements, 83.69% branches, 73.24% functions |
 | `pnpm coverage:trend` | coverage ratchet passed (branch tolerance 0) |
 | `pnpm coverage:changed` | no changed source lines, changed-line gate passed |

@@ -1,8 +1,9 @@
 {
   "issue": 366,
-  "executedAt": "2026-11-24",
+  "executedAt": "2027-01-02",
   "executor": "release-engineering",
   "executionMode": "automated-accessibility-tree-protocol",
+  "artifactHash": "465ad46044fd1a7ad4901268e809983cbf1ca8aeb95862dcd108e37146fac568",
   "assistiveTechnology": [
     {
       "name": "NVDA protocol",
@@ -106,7 +107,7 @@
     "P0": 0,
     "P1": 0
   },
-  "limitations": "This run executes the exact protocol against the Chromium accessibility tree in Linux CI. It proves roles, names, descriptions, focus order and live-region semantics, but it cannot capture the synthesized speech of NVDA or VoiceOver. The physical NVDA + Windows and VoiceOver + macOS passes remain a release-ticket attestation; see riskAcceptance.",
+  "limitations": "Re-run of the protocol spec on 2027-01-02 executed T1 to T10 and U1 to U6 against the Chromium accessibility tree on Linux (15 passed). It proves roles, names, descriptions, focus order and live-region semantics, but it cannot capture the synthesized speech of NVDA or VoiceOver. The physical NVDA + Windows and VoiceOver + macOS passes remain a release-ticket attestation; see riskAcceptance.",
   "riskAcceptance": {
     "required": true,
     "owner": "release-engineering",

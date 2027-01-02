@@ -272,5 +272,12 @@ an executable test.
 
 A failed step is a release blocker. The automated protocol run is evidence for
 the accessibility-tree contract; physical NVDA and VoiceOver speech output is a
-release-ticket attestation. The current status, limitations and owner are in
-[`accessibility/evidence/2026-11-24-screen-reader-protocol.json`](accessibility/evidence/2026-11-24-screen-reader-protocol.json).
+release-ticket attestation. The gate requires both NVDA and VoiceOver rows with
+browser and OS metadata, a fresh date (not future, at most 365 days old), a
+sha256 `artifactHash` matching the protocol spec, a `defectRef` on any failed
+row, and a reviewer attestation for `physical-at` evidence. The current
+status, limitations and owner are in
+[`accessibility/evidence/2027-01-02-screen-reader-protocol.json`](accessibility/evidence/2027-01-02-screen-reader-protocol.json).
+The physical NVDA (Windows) and VoiceOver (macOS/iOS) sessions were not executed
+in this Linux environment; the automated protocol re-ran 15 cases on 2027-01-02
+and the physical attestation remains an open release-ticket risk acceptance.
