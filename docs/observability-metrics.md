@@ -123,17 +123,26 @@ must be added there before the script (and the static `node:test` suite) accepts
 ### Alert firing tests
 
 [`infra/prometheus/test/alert-rules.test.yml`](../infra/prometheus/test/alert-rules.test.yml)
-runs the real rule file through `promtool test rules`, covering both the firing and the quiet case
-for the four alerts added in #130:
+runs the real rule file through `promtool test rules` and (issue 741) covers every alert and
+recording rule declared there: firing fixtures for every threshold alert plus `promql_expr_test`
+samples for the fourteen SLO recording rules. The CDC suite
+([`cdc-alert-rules.test.yml`](../infra/prometheus/test/cdc-alert-rules.test.yml)) and the RUM suite
+([`rum-alert-rules.test.yml`](../infra/prometheus/test/rum-alert-rules.test.yml)) cover their rule
+files the same way:
 
 ```bash
 docker run --rm -v "$PWD/infra/prometheus:/etc/prometheus" \
   --entrypoint promtool prom/prometheus:v2.55.0 \
   test rules /etc/prometheus/test/alert-rules.test.yml
+docker run --rm -v "$PWD/infra/prometheus:/etc/prometheus" \
+  --entrypoint promtool prom/prometheus:v2.55.0 \
+  test rules /etc/prometheus/test/rum-alert-rules.test.yml
 ```
 
-The suite asserts the exact alert labels and the rendered annotations (including `runbook_url`),
-so a broken template or a removed runbook link fails CI as well.
+The suites assert the exact alert labels and the rendered annotations (including `runbook_url`),
+so a broken template or a removed runbook link fails CI as well. The
+`ruleTestCoverage.test.mjs` guard fails when a declared alert or recording rule has no entry in
+its promtool suite, or when CI stops running one of the suites.
 
 ### Findings
 

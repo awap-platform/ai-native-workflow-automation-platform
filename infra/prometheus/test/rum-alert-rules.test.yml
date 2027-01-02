@@ -1,0 +1,133 @@
+rule_files:
+  - ../rum-alert-rules.yml
+evaluation_interval: 1m
+tests:
+  # AwapRumLcpP75Slow: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_rum_vital_milliseconds_bucket{metric="LCP",route="/dashboard",release="2027.01",le="2500"}'
+        values: '0+10x60'
+      - series: 'awap_rum_vital_milliseconds_bucket{metric="LCP",route="/dashboard",release="2027.01",le="4000"}'
+        values: '0+20x60'
+      - series: 'awap_rum_vital_milliseconds_bucket{metric="LCP",route="/dashboard",release="2027.01",le="+Inf"}'
+        values: '0+20x60'
+      - series: 'awap_rum_vital_samples_total{metric="LCP",route="/dashboard",release="2027.01"}'
+        values: '0+20x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: AwapRumLcpP75Slow
+        exp_alerts:
+          - exp_labels:
+              release: "2027.01"
+              route: "/dashboard"
+              severity: "warning"
+            exp_annotations:
+              description: "The p75 LCP for /dashboard at release 2027.01 is 3.25s over the last 30 minutes with more than 50 samples. Check the dashboard panel 'Real-user LCP p75 by route and release'."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#rum-vitals-alerts"
+              summary: "Real-user LCP p75 is above 2.5 s on /dashboard"
+
+  # AwapRumLcpP75Critical: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_rum_vital_milliseconds_bucket{metric="LCP",route="/dashboard",release="2027.01",le="2500"}'
+        values: '0+2x60'
+      - series: 'awap_rum_vital_milliseconds_bucket{metric="LCP",route="/dashboard",release="2027.01",le="6000"}'
+        values: '0+10x60'
+      - series: 'awap_rum_vital_milliseconds_bucket{metric="LCP",route="/dashboard",release="2027.01",le="+Inf"}'
+        values: '0+10x60'
+      - series: 'awap_rum_vital_samples_total{metric="LCP",route="/dashboard",release="2027.01"}'
+        values: '0+10x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: AwapRumLcpP75Critical
+        exp_alerts:
+          - exp_labels:
+              release: "2027.01"
+              route: "/dashboard"
+              severity: "critical"
+            exp_annotations:
+              description: "The p75 LCP for /dashboard at release 2027.01 exceeds 4 s over the last 30 minutes, which is the poor band. Compare the release against the previous one before promoting it."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#rum-vitals-alerts"
+              summary: "Real-user LCP p75 is in the poor band on /dashboard"
+
+  # AwapRumInpP75Slow: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_rum_vital_milliseconds_bucket{metric="INP",route="/tasks",release="2027.01",le="200"}'
+        values: '0+5x60'
+      - series: 'awap_rum_vital_milliseconds_bucket{metric="INP",route="/tasks",release="2027.01",le="500"}'
+        values: '0+10x60'
+      - series: 'awap_rum_vital_milliseconds_bucket{metric="INP",route="/tasks",release="2027.01",le="+Inf"}'
+        values: '0+10x60'
+      - series: 'awap_rum_vital_samples_total{metric="INP",route="/tasks",release="2027.01"}'
+        values: '0+10x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: AwapRumInpP75Slow
+        exp_alerts:
+          - exp_labels:
+              release: "2027.01"
+              route: "/tasks"
+              severity: "warning"
+            exp_annotations:
+              description: "Interaction to Next Paint for /tasks at release 2027.01 spends the 30 minute window above the good threshold with a usable sample size."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#rum-vitals-alerts"
+              summary: "Real-user INP p75 is above 200 ms on /tasks"
+
+  # AwapRumClsP75High: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_rum_cls_bucket{route="/dashboard",release="2027.01",le="0.1"}'
+        values: '0+5x60'
+      - series: 'awap_rum_cls_bucket{route="/dashboard",release="2027.01",le="0.5"}'
+        values: '0+10x60'
+      - series: 'awap_rum_cls_bucket{route="/dashboard",release="2027.01",le="+Inf"}'
+        values: '0+10x60'
+      - series: 'awap_rum_vital_samples_total{metric="CLS",route="/dashboard",release="2027.01"}'
+        values: '0+10x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: AwapRumClsP75High
+        exp_alerts:
+          - exp_labels:
+              release: "2027.01"
+              route: "/dashboard"
+              severity: "warning"
+            exp_annotations:
+              description: "Cumulative layout shift for /dashboard at release 2027.01 is above the good threshold; check for late-loading banners, fonts or images."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#rum-vitals-alerts"
+              summary: "Real-user CLS p75 is above 0.1 on /dashboard"
+
+  # AwapRumSamplesMissing: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_http_requests_total'
+        values: '0+10x90'
+      - series: 'awap_rum_vital_samples_total{metric="LCP",route="/dashboard",release="2027.01"}'
+        values: '0x90'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: AwapRumSamplesMissing
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              description: "The ingest route is up but no samples reached Prometheus for 30 minutes. Check the rum_vitals flag, an ad-blocker driven coverage drop, and the scrape target /api/rum/metrics."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#rum-vitals-alerts"
+              summary: "No real-user vitals are arriving while traffic continues"
+
+  # AwapRumIngestDropping: firing case
+  - interval: 1m
+    input_series:
+      - series: 'awap_rum_ingest_dropped_total{reason="unknown_metric"}'
+        values: '0+120x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: AwapRumIngestDropping
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+            exp_annotations:
+              description: "Beacons are being rejected (). The usual causes are an unknown metric name, a non-semantic release label or the cardinality cap."
+              runbook_url: "https://github.com/awap-platform/ai-native-workflow-automation-platform/blob/main/docs/operations-runbook.md#rum-vitals-alerts"
+              summary: "The RUM ingest route is dropping beacons"
