@@ -67,6 +67,9 @@ REQUIRED_CHECKS=(
   "Vulnerability Scan"
   "Secret Scan"
   "Dependency Scan"
+  # Issue #742: CodeQL code scanning is a blocking security check. Its status context is the
+  # workflow's code scanning result (`name: CodeQL` in codeql.yml), not a ci.yml job.
+  "CodeQL"
   # Issue #193: a missing, invalid or policy-violating release SBOM blocks the merge.
   "SBOM"
   "Code Quality"
@@ -333,6 +336,14 @@ job_names() {
   grep -E '^    name: .+' "$file" | sed -E 's/^    name:[[:space:]]*//; s/[[:space:]]*$//'
 }
 
+# Code scanning publishes a check named after the CodeQL workflow, so the workflow name is the
+# status context engineers see on the PR.
+workflow_name() {
+  local file="$1"
+  [ -f "$file" ] || return 0
+  grep -E '^name: .+' "$file" | head -1 | sed -E 's/^name:[[:space:]]*//; s/[[:space:]]*$//'
+}
+
 # Expand the Docker Build matrix into the status contexts GitHub actually creates:
 # `<caller job name> / <called job name> (<matrix values>)`.
 reusable_matrix_checks() {
@@ -383,7 +394,8 @@ validate_policy() {
   local ci="$WORKFLOWS_DIR/ci.yml"
   local compatibility="$WORKFLOWS_DIR/version-compatibility.yml"
   local zap="$WORKFLOWS_DIR/zap-scan.yml"
-  local names="" matrix_checks="" available="" name check
+  local codeql="$WORKFLOWS_DIR/codeql.yml"
+  local names="" matrix_checks="" workflow_checks="" available="" name check
 
   if [ ! -f "$ci" ] && [ ! -f "$compatibility" ]; then
     die "error_workflows_missing" \
@@ -392,7 +404,8 @@ validate_policy() {
 
   names="$(job_names "$ci"; job_names "$compatibility"; job_names "$zap")"
   matrix_checks="$(reusable_matrix_checks)"
-  available="$(printf '%s\n%s\n' "$names" "$matrix_checks")"
+  workflow_checks="$(workflow_name "$codeql")"
+  available="$(printf '%s\n%s\n%s\n' "$names" "$matrix_checks" "$workflow_checks")"
 
   for check in "${REQUIRED_CHECKS[@]}"; do
     if ! grep -Fxq -- "$check" <<<"$available"; then
