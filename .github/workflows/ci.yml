@@ -367,6 +367,11 @@ jobs:
         # threshold; SUS stays pending until a human panel runs.
         run: pnpm uat:check:automated
         working-directory: frontend
+      - name: Internal UAT dry-run evidence gate
+        # Issue 744: the dry-run record stays internal, covered per task and free of
+        # customer validation or release approval claims.
+        run: pnpm uat:check:dry-run
+        working-directory: frontend
       - name: Type check
         run: pnpm typecheck
         working-directory: frontend

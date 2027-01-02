@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://awap.dev/schemas/uat-results-dry-run.json",
+  "title": "Internal UAT dry-run results",
+  "description": "Produced by frontend/scripts/uat/run-uat-dry-run.mjs. Internal scope only; never contains customer validation, release approval or SUS scores.",
+  "type": "object",
+  "required": [
+    "scope",
+    "releaseTag",
+    "commit",
+    "executedAt",
+    "environment",
+    "method",
+    "customerValidation",
+    "releaseApproval",
+    "susStatus",
+    "participants",
+    "sessions",
+    "findings",
+    "tenantIsolationFailures"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "_note": { "type": "string" },
+    "scope": { "type": "string", "const": "internal-dry-run" },
+    "releaseTag": { "type": "string", "minLength": 1 },
+    "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "executedAt": { "type": "string", "format": "date-time" },
+    "environment": { "type": "string", "minLength": 1 },
+    "method": { "type": "string", "minLength": 1 },
+    "customerValidation": { "type": "boolean", "const": false },
+    "releaseApproval": { "type": "string", "const": "pending-human-panel" },
+    "susStatus": { "type": "string", "const": "PEND" },
+    "participants": {
+      "type": "array",
+      "minItems": 5,
+      "items": {
+        "type": "object",
+        "required": ["id", "role", "kind"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "role": {
+            "type": "string",
+            "enum": ["approver", "operations", "tenant-admin", "employee", "designer"]
+          },
+          "kind": { "type": "string", "const": "internal" }
+        }
+      }
+    },
+    "sessions": {
+      "type": "array",
+      "minItems": 50,
+      "items": {
+        "type": "object",
+        "required": ["participantId", "taskId", "success", "durationSeconds", "errors", "notes"],
+        "additionalProperties": false,
+        "properties": {
+          "participantId": { "type": "string", "minLength": 1 },
+          "taskId": {
+            "type": "string",
+            "enum": ["UAT-01", "UAT-02", "UAT-03", "UAT-04", "UAT-05", "UAT-06", "UAT-07", "UAT-08", "UAT-09", "UAT-10"]
+          },
+          "success": { "type": "boolean" },
+          "durationSeconds": { "type": "number", "minimum": 0 },
+          "errors": { "type": "integer", "minimum": 0 },
+          "notes": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "severity", "status", "owner"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "title": { "type": "string", "minLength": 1 },
+          "severity": { "type": "string", "enum": ["P0", "P1", "P2"] },
+          "status": { "type": "string", "enum": ["open", "triaged", "fixed", "closed"] },
+          "owner": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "tenantIsolationFailures": { "type": "integer", "minimum": 0 }
+  }
+}

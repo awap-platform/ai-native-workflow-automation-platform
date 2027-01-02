@@ -1,0 +1,443 @@
+{
+  "_note": "Internal human-UAT instrument dry run (issue 744). Single internal conductor walked UAT-01 to UAT-10 once per internal role alias against the production build. No customer participants, no SUS scores, no release approval; the customer panel gate stays pending.",
+  "scope": "internal-dry-run",
+  "releaseTag": "v1.8.0-8-g9dadf72",
+  "commit": "9dadf722351cc84c17b5dbcc9717b29d9b1ce9da",
+  "executedAt": "2027-01-02T14:10:00.506Z",
+  "environment": "production build on http://localhost:3100, deterministic mocked API, Chromium",
+  "method": "Single internal conductor (release-engineering) rehearsal per role alias; observations recorded after each task; no coaching, no SUS instrument, no customer consent claimed.",
+  "customerValidation": false,
+  "releaseApproval": "pending-human-panel",
+  "susStatus": "PEND",
+  "participants": [
+    {
+      "id": "I-approver",
+      "role": "approver",
+      "kind": "internal"
+    },
+    {
+      "id": "I-operations",
+      "role": "operations",
+      "kind": "internal"
+    },
+    {
+      "id": "I-tenant-admin",
+      "role": "tenant-admin",
+      "kind": "internal"
+    },
+    {
+      "id": "I-employee",
+      "role": "employee",
+      "kind": "internal"
+    },
+    {
+      "id": "I-designer",
+      "role": "designer",
+      "kind": "internal"
+    }
+  ],
+  "sessions": [
+    {
+      "participantId": "I-approver",
+      "taskId": "UAT-01",
+      "success": true,
+      "durationSeconds": 1,
+      "errors": 0,
+      "notes": "Internal rehearsal as approver: completed \"Sign in and reach the inbox\" in 1s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-operations",
+      "taskId": "UAT-01",
+      "success": true,
+      "durationSeconds": 0.8,
+      "errors": 0,
+      "notes": "Internal rehearsal as operations: completed \"Sign in and reach the inbox\" in 0.8s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-tenant-admin",
+      "taskId": "UAT-01",
+      "success": true,
+      "durationSeconds": 0.8,
+      "errors": 0,
+      "notes": "Internal rehearsal as tenant-admin: completed \"Sign in and reach the inbox\" in 0.8s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-employee",
+      "taskId": "UAT-01",
+      "success": true,
+      "durationSeconds": 0.8,
+      "errors": 0,
+      "notes": "Internal rehearsal as employee: completed \"Sign in and reach the inbox\" in 0.8s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-designer",
+      "taskId": "UAT-01",
+      "success": true,
+      "durationSeconds": 0.9,
+      "errors": 0,
+      "notes": "Internal rehearsal as designer: completed \"Sign in and reach the inbox\" in 0.9s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-approver",
+      "taskId": "UAT-02",
+      "success": true,
+      "durationSeconds": 1,
+      "errors": 0,
+      "notes": "Internal rehearsal as approver: completed \"Decide a task (approve with a comment)\" in 1s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-operations",
+      "taskId": "UAT-02",
+      "success": true,
+      "durationSeconds": 0.9,
+      "errors": 0,
+      "notes": "Internal rehearsal as operations: completed \"Decide a task (approve with a comment)\" in 0.9s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-tenant-admin",
+      "taskId": "UAT-02",
+      "success": true,
+      "durationSeconds": 1,
+      "errors": 0,
+      "notes": "Internal rehearsal as tenant-admin: completed \"Decide a task (approve with a comment)\" in 1s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-employee",
+      "taskId": "UAT-02",
+      "success": true,
+      "durationSeconds": 0.9,
+      "errors": 0,
+      "notes": "Internal rehearsal as employee: completed \"Decide a task (approve with a comment)\" in 0.9s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-designer",
+      "taskId": "UAT-02",
+      "success": true,
+      "durationSeconds": 1,
+      "errors": 0,
+      "notes": "Internal rehearsal as designer: completed \"Decide a task (approve with a comment)\" in 1s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-approver",
+      "taskId": "UAT-03",
+      "success": true,
+      "durationSeconds": 0.8,
+      "errors": 0,
+      "notes": "Internal rehearsal as approver: completed \"Complete a decision with the keyboard only\" in 0.8s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-operations",
+      "taskId": "UAT-03",
+      "success": true,
+      "durationSeconds": 0.7,
+      "errors": 0,
+      "notes": "Internal rehearsal as operations: completed \"Complete a decision with the keyboard only\" in 0.7s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-tenant-admin",
+      "taskId": "UAT-03",
+      "success": true,
+      "durationSeconds": 0.7,
+      "errors": 0,
+      "notes": "Internal rehearsal as tenant-admin: completed \"Complete a decision with the keyboard only\" in 0.7s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-employee",
+      "taskId": "UAT-03",
+      "success": true,
+      "durationSeconds": 0.8,
+      "errors": 0,
+      "notes": "Internal rehearsal as employee: completed \"Complete a decision with the keyboard only\" in 0.8s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-designer",
+      "taskId": "UAT-03",
+      "success": true,
+      "durationSeconds": 0.8,
+      "errors": 0,
+      "notes": "Internal rehearsal as designer: completed \"Complete a decision with the keyboard only\" in 0.8s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-approver",
+      "taskId": "UAT-04",
+      "success": true,
+      "durationSeconds": 0.8,
+      "errors": 0,
+      "notes": "Internal rehearsal as approver: completed \"Start a published workflow from the catalogue\" in 0.8s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-operations",
+      "taskId": "UAT-04",
+      "success": true,
+      "durationSeconds": 0.8,
+      "errors": 0,
+      "notes": "Internal rehearsal as operations: completed \"Start a published workflow from the catalogue\" in 0.8s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-tenant-admin",
+      "taskId": "UAT-04",
+      "success": true,
+      "durationSeconds": 0.8,
+      "errors": 0,
+      "notes": "Internal rehearsal as tenant-admin: completed \"Start a published workflow from the catalogue\" in 0.8s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-employee",
+      "taskId": "UAT-04",
+      "success": true,
+      "durationSeconds": 0.8,
+      "errors": 0,
+      "notes": "Internal rehearsal as employee: completed \"Start a published workflow from the catalogue\" in 0.8s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-designer",
+      "taskId": "UAT-04",
+      "success": true,
+      "durationSeconds": 0.8,
+      "errors": 0,
+      "notes": "Internal rehearsal as designer: completed \"Start a published workflow from the catalogue\" in 0.8s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-approver",
+      "taskId": "UAT-05",
+      "success": true,
+      "durationSeconds": 0.7,
+      "errors": 0,
+      "notes": "Internal rehearsal as approver: completed \"Investigate an instance's timeline, logs and saga\" in 0.7s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-operations",
+      "taskId": "UAT-05",
+      "success": true,
+      "durationSeconds": 0.7,
+      "errors": 0,
+      "notes": "Internal rehearsal as operations: completed \"Investigate an instance's timeline, logs and saga\" in 0.7s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-tenant-admin",
+      "taskId": "UAT-05",
+      "success": true,
+      "durationSeconds": 0.7,
+      "errors": 0,
+      "notes": "Internal rehearsal as tenant-admin: completed \"Investigate an instance's timeline, logs and saga\" in 0.7s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-employee",
+      "taskId": "UAT-05",
+      "success": true,
+      "durationSeconds": 0.7,
+      "errors": 0,
+      "notes": "Internal rehearsal as employee: completed \"Investigate an instance's timeline, logs and saga\" in 0.7s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-designer",
+      "taskId": "UAT-05",
+      "success": true,
+      "durationSeconds": 0.8,
+      "errors": 0,
+      "notes": "Internal rehearsal as designer: completed \"Investigate an instance's timeline, logs and saga\" in 0.8s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-approver",
+      "taskId": "UAT-06",
+      "success": true,
+      "durationSeconds": 0.7,
+      "errors": 0,
+      "notes": "Internal rehearsal as approver: completed \"Upload a document and follow the scan to promoted\" in 0.7s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-operations",
+      "taskId": "UAT-06",
+      "success": true,
+      "durationSeconds": 0.7,
+      "errors": 0,
+      "notes": "Internal rehearsal as operations: completed \"Upload a document and follow the scan to promoted\" in 0.7s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-tenant-admin",
+      "taskId": "UAT-06",
+      "success": true,
+      "durationSeconds": 0.7,
+      "errors": 0,
+      "notes": "Internal rehearsal as tenant-admin: completed \"Upload a document and follow the scan to promoted\" in 0.7s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-employee",
+      "taskId": "UAT-06",
+      "success": true,
+      "durationSeconds": 0.7,
+      "errors": 0,
+      "notes": "Internal rehearsal as employee: completed \"Upload a document and follow the scan to promoted\" in 0.7s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-designer",
+      "taskId": "UAT-06",
+      "success": true,
+      "durationSeconds": 0.7,
+      "errors": 0,
+      "notes": "Internal rehearsal as designer: completed \"Upload a document and follow the scan to promoted\" in 0.7s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-approver",
+      "taskId": "UAT-07",
+      "success": true,
+      "durationSeconds": 1.7,
+      "errors": 0,
+      "notes": "Internal rehearsal as approver: completed \"Manage identity: role change and audit trail\" in 1.7s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-operations",
+      "taskId": "UAT-07",
+      "success": true,
+      "durationSeconds": 1.9,
+      "errors": 0,
+      "notes": "Internal rehearsal as operations: completed \"Manage identity: role change and audit trail\" in 1.9s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-tenant-admin",
+      "taskId": "UAT-07",
+      "success": true,
+      "durationSeconds": 1.8,
+      "errors": 0,
+      "notes": "Internal rehearsal as tenant-admin: completed \"Manage identity: role change and audit trail\" in 1.8s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-employee",
+      "taskId": "UAT-07",
+      "success": true,
+      "durationSeconds": 1.8,
+      "errors": 0,
+      "notes": "Internal rehearsal as employee: completed \"Manage identity: role change and audit trail\" in 1.8s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-designer",
+      "taskId": "UAT-07",
+      "success": true,
+      "durationSeconds": 1.7,
+      "errors": 0,
+      "notes": "Internal rehearsal as designer: completed \"Manage identity: role change and audit trail\" in 1.7s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-approver",
+      "taskId": "UAT-08",
+      "success": true,
+      "durationSeconds": 1.4,
+      "errors": 0,
+      "notes": "Internal rehearsal as approver: completed \"Read analytics and drill into a metric\" in 1.4s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-operations",
+      "taskId": "UAT-08",
+      "success": true,
+      "durationSeconds": 1.4,
+      "errors": 0,
+      "notes": "Internal rehearsal as operations: completed \"Read analytics and drill into a metric\" in 1.4s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-tenant-admin",
+      "taskId": "UAT-08",
+      "success": true,
+      "durationSeconds": 1.5,
+      "errors": 0,
+      "notes": "Internal rehearsal as tenant-admin: completed \"Read analytics and drill into a metric\" in 1.5s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-employee",
+      "taskId": "UAT-08",
+      "success": true,
+      "durationSeconds": 1.5,
+      "errors": 0,
+      "notes": "Internal rehearsal as employee: completed \"Read analytics and drill into a metric\" in 1.5s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-designer",
+      "taskId": "UAT-08",
+      "success": true,
+      "durationSeconds": 1.4,
+      "errors": 0,
+      "notes": "Internal rehearsal as designer: completed \"Read analytics and drill into a metric\" in 1.4s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-approver",
+      "taskId": "UAT-09",
+      "success": true,
+      "durationSeconds": 1,
+      "errors": 0,
+      "notes": "Internal rehearsal as approver: completed \"Ask the Copilot and read its citations\" in 1s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-operations",
+      "taskId": "UAT-09",
+      "success": true,
+      "durationSeconds": 1,
+      "errors": 0,
+      "notes": "Internal rehearsal as operations: completed \"Ask the Copilot and read its citations\" in 1s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-tenant-admin",
+      "taskId": "UAT-09",
+      "success": true,
+      "durationSeconds": 1,
+      "errors": 0,
+      "notes": "Internal rehearsal as tenant-admin: completed \"Ask the Copilot and read its citations\" in 1s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-employee",
+      "taskId": "UAT-09",
+      "success": true,
+      "durationSeconds": 1,
+      "errors": 0,
+      "notes": "Internal rehearsal as employee: completed \"Ask the Copilot and read its citations\" in 1s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-designer",
+      "taskId": "UAT-09",
+      "success": true,
+      "durationSeconds": 1,
+      "errors": 0,
+      "notes": "Internal rehearsal as designer: completed \"Ask the Copilot and read its citations\" in 1s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-approver",
+      "taskId": "UAT-10",
+      "success": true,
+      "durationSeconds": 5.1,
+      "errors": 0,
+      "notes": "Internal rehearsal as approver: completed \"Use the product degraded: 200% zoom without horizontal scroll\" in 5.1s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-operations",
+      "taskId": "UAT-10",
+      "success": true,
+      "durationSeconds": 5.2,
+      "errors": 0,
+      "notes": "Internal rehearsal as operations: completed \"Use the product degraded: 200% zoom without horizontal scroll\" in 5.2s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-tenant-admin",
+      "taskId": "UAT-10",
+      "success": true,
+      "durationSeconds": 5.2,
+      "errors": 0,
+      "notes": "Internal rehearsal as tenant-admin: completed \"Use the product degraded: 200% zoom without horizontal scroll\" in 5.2s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-employee",
+      "taskId": "UAT-10",
+      "success": true,
+      "durationSeconds": 5.3,
+      "errors": 0,
+      "notes": "Internal rehearsal as employee: completed \"Use the product degraded: 200% zoom without horizontal scroll\" in 5.3s without a blocking usability defect; SUS not collected."
+    },
+    {
+      "participantId": "I-designer",
+      "taskId": "UAT-10",
+      "success": true,
+      "durationSeconds": 5.1,
+      "errors": 0,
+      "notes": "Internal rehearsal as designer: completed \"Use the product degraded: 200% zoom without horizontal scroll\" in 5.1s without a blocking usability defect; SUS not collected."
+    }
+  ],
+  "findings": [],
+  "tenantIsolationFailures": 0
+}

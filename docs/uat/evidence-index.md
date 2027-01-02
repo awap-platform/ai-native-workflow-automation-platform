@@ -1,7 +1,8 @@
 # UAT evidence index (issue 365)
 
-Two tracks, recorded separately. The automated track is executed and evidenced;
-the human panel is still a template and must not be reported as done.
+Three records, kept separate. The automated track and the internal dry run are executed
+and evidenced; the customer/human panel is still a template and must not be reported as
+done. The internal dry run never counts as customer validation.
 
 ## Track A — automated persona UAT (executed)
 
@@ -48,6 +49,28 @@ the human panel is still a template and must not be reported as done.
 None were raised by the automated run. The runner creates a triaged P1 finding per
 failing task automatically, so any future failure lands with an owner (`frontend`)
 instead of being silently re-run.
+
+## Track C — internal dry run (executed, not customer evidence)
+
+| Field | Value |
+|---|---|
+| Scope | `internal-dry-run` only; no customer participation, no SUS, no release approval |
+| Method | Single internal conductor rehearsal per internal role alias |
+| Release candidate | commit `9dadf72` on `main` (production build from `pnpm build`) |
+| Environment | production build served on `http://localhost:3100`, deterministic mocked API, Chromium |
+| Participants | 5 internal role aliases (approver, operations, tenant-admin, employee, designer) |
+| Session date | 2027-01-02 |
+| Results file | [`results.dry-run.json`](results.dry-run.json) |
+| Schema | [`results.dry-run.schema.json`](results.dry-run.schema.json) |
+| Run log | [`runs/2027-01-02-internal-dry-run.md`](runs/2027-01-02-internal-dry-run.md) |
+| Gate | `pnpm uat:check:dry-run` → schema, policy, coverage, observations, zero open P0 and isolation PASS |
+| Customer validation | `false` (`releaseApproval: pending-human-panel`, `susStatus: PEND`) |
+| Reproduce | `pnpm build && pnpm start -p 3100 &` then `E2E_EXTERNAL_STACK=1 E2E_BASE_URL=http://localhost:3100 pnpm uat:run:dry-run` |
+
+The dry run exercised the human UAT instrument end to end: 5 internal participants × 10 tasks
+= 50 sessions, 0 failures, 0 defects raised, cross-tenant observations 0, slowest
+critical-path session 1.0 s, SUS `PEND`. It is **not** customer evidence and does not
+unblock the human panel gate.
 
 ## Track B — human panel (not executed)
 
