@@ -287,6 +287,7 @@ FLYWAY_VALIDATE_OUTPUT=$(docker run --rm \
   -e "DB_PASSWORD=${FLYWAY_PASSWORD}" \
   -e "FLYWAY_USER=${FLYWAY_USER}" \
   -e "FLYWAY_PASSWORD=${FLYWAY_PASSWORD}" \
+  -e "JWT_SECRET=flyway-validation-only-placeholder-not-a-secret-0000" \
   --entrypoint java \
   "$BACKEND_IMAGE" \
   -cp /app/app.jar org.springframework.boot.loader.launch.PropertiesLauncher \
