@@ -1610,6 +1610,8 @@ jobs:
       - name: Scenario, retry-model and CDC trigger tests
         run: >-
           node --test "load-test/test/*.test.mjs"
+      - name: Capacity result parser and threshold tests (issue 747)
+        run: node --test "scripts/test/loadResult.test.mjs"
       - name: Validate the k6 script bundles
         run: >-
           npx --yes esbuild@0.25.0 load-test/k6/awap-load-test.js
