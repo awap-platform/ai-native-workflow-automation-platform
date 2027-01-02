@@ -18,8 +18,10 @@ cd "$(dirname "$0")/.."
 BACKEND_YML=backend/identity/src/main/resources/application.yml
 COLLECTOR_YML=infra/otel-collector/otel-collector-config.yml
 
-# 1. Backend sampling must be 100% so every request produces a traceId.
-if ! grep -qE 'probability:[[:space:]]*1\.0' "$BACKEND_YML"; then
+# 1. Backend sampling must be 100% so every request produces a traceId. The base
+# profile keeps the local default 1.0 behind an env placeholder, so accept that
+# form as well as a literal 1.0.
+if ! grep -qE 'probability:[[:space:]]*(1\.0\b|\$\{OTLP_SAMPLING_PROBABILITY:1\.0\})' "$BACKEND_YML"; then
   echo "verify-tracing: FAIL management.tracing.sampling.probability is not 1.0" >&2
   exit 1
 fi

@@ -76,6 +76,7 @@ public class MinioFileObjectStore implements FileObjectStore {
       }
       applyLifecycle(bucket, retentionDays);
     } catch (Exception ex) {
+      log.warn("Could not provision bucket {}: {}", bucket, ex.getMessage());
       throw new FileStorageException("Could not provision bucket " + bucket, ex);
     }
   }
@@ -101,7 +102,7 @@ public class MinioFileObjectStore implements FileObjectStore {
         new LifecycleRule(
             Status.ENABLED,
             new AbortIncompleteMultipartUpload(1),
-            new Expiration((ZonedDateTime) null, expireDays, false),
+            new Expiration((ZonedDateTime) null, expireDays, null),
             new RuleFilter(""),
             "awap-expire-" + bucket,
             new NoncurrentVersionExpiration(expireDays),
