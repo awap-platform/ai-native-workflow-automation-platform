@@ -122,3 +122,32 @@ mapping and retry behaviour, and the workflow policy:
 
 Both run in the `Vulnerability Scan` job before the gate, so a change to the contract is verified on
 the same PR that changes it.
+
+`scripts/test/securityGates.test.mjs` (issue #742) asserts that every security context (CodeQL,
+Code Quality, Vulnerability Scan, Secret Scan, Dependency Scan and ZAP Scan) is required by the
+committed branch-protection policy, that Trivy fails on a synthetic HIGH finding, that the ZAP gate
+rejects High and Medium findings and a tampered accepted baseline, that the ZAP rules file is
+mounted, that the Dependency Scan job fails without an NVD API key and that the staged secret
+scanner rejects a synthetic staged secret. `scripts/test/check-secrets.test.mjs` proves the
+`scripts/check-secrets.sh` plain-text gate on temp repositories: a clean tree passes, a plain-text
+YAML secret or Kubernetes `stringData` fails, build output (`node_modules`, `target`) is ignored,
+tracked gitleaks findings fail with the file and rule named, untracked build findings pass, and a
+missing or malformed gitleaks report fails closed. The `Secret Scan` job runs `check-secrets.sh` and
+its test, and the `Vulnerability Scan` job runs `securityGates.test.mjs`.
+
+## Security scan re-validation (issue 742, 2027-01-02)
+
+Inspected on main after the `#741` merge (`6a5e780`):
+
+- Code scanning alerts: 0 open. Secret scanning alerts: 0, with secret scanning and push protection
+  enabled and the two GHAS-only features disabled by the reviewed entitlement decision.
+- Dependabot alerts: 0 open (29 fixed, 1 auto-dismissed). The three medium alerts named in the issue
+  are fixed.
+- `sh scripts/check-secrets.sh`: exits 0 on the working tree. The script now matches the CI
+  working-tree gitleaks scan (`--no-git --config .gitleaks.toml`), filters findings to
+  git-tracked files so local build output cannot fail it, skips vendor and build directories in
+  the literal scan, and fails closed when the gitleaks report is missing or malformed.
+- Branch protection: `CodeQL` was the only security check missing from the required contexts. It
+  is now in `REQUIRED_CHECKS`, the committed policy snapshot and the governance list (27 contexts),
+  the live branch protection was applied and `--verify` reports a match.
+- The `CodeQL`, `Secret Scan` and `Vulnerability Scan` checks pass on this PR.

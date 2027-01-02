@@ -19,9 +19,9 @@ This document defines the protection of the `main` branch, the issue/PR label ta
 
 ### Required status checks
 
-The names are defined once in the `REQUIRED_CHECKS` array of [`apply-branch-protection.sh`](../scripts/apply-branch-protection.sh). The script validates every name against the job names in [`ci.yml`](../.github/workflows/ci.yml) and [`version-compatibility.yml`](../.github/workflows/version-compatibility.yml), and against the per-matrix contexts derived from [`docker-build.yml`](../.github/workflows/docker-build.yml); an unknown name or an unlisted unconditional job/matrix entry fails the run, so renaming or reshaping a workflow cannot leave a PR permanently pending.
+The names are defined once in the `REQUIRED_CHECKS` array of [`apply-branch-protection.sh`](../scripts/apply-branch-protection.sh). The script validates every name against the job names in [`ci.yml`](../.github/workflows/ci.yml), [`version-compatibility.yml`](../.github/workflows/version-compatibility.yml) and [`zap-scan.yml`](../.github/workflows/zap-scan.yml), the workflow name in [`codeql.yml`](../.github/workflows/codeql.yml), and the per-matrix contexts derived from [`docker-build.yml`](../.github/workflows/docker-build.yml); an unknown name or an unlisted unconditional job/matrix entry fails the run, so renaming or reshaping a workflow cannot leave a PR permanently pending.
 
-The reviewed policy enforces 26 contexts on the current head; the list below must match
+The reviewed policy enforces 27 contexts on the current head; the list below must match
 `REQUIRED_CHECKS` in the script, the committed snapshot and the live protection.
 `scripts/test/apply-branch-protection.test.mjs` fails when this list and the script diverge.
 
@@ -33,6 +33,7 @@ The reviewed policy enforces 26 contexts on the current head; the list below mus
 - `Vulnerability Scan`
 - `Secret Scan`
 - `Dependency Scan`
+- `CodeQL`
 - `SBOM`
 - `Code Quality`
 - `Docker Build / Build Images (awap-backend, backend/Dockerfile, .)`
@@ -68,7 +69,7 @@ The `awap-platform/maintainers` team currently has a single member and GitHub ne
 
 **Accepted risk (issue 733).** With one maintainer, no pull request can receive an independent
 human approval before merge. The accepted risk is that a defect could reach `main` without a second
-reviewer; the compensating controls are the 26 required status checks on the current head, admin
+reviewer; the compensating controls are the 27 required status checks on the current head, admin
 enforcement, conversation resolution, the force-push and deletion blocks, and the fact that every
 merged commit remains reviewable afterwards. This standing acceptance is not a break-glass window:
 it has no incident, no expiry and no restored approval count, and
@@ -139,7 +140,7 @@ in the last column is the check:
 | Dependabot alerts | Enabled | `gh api repos/OWNER/REPO/vulnerability-alerts -i` returns `204` |
 | Dependabot security updates | **Disabled**: Renovate opens the security PRs (see below) | `... .security_and_analysis.dependabot_security_updates.status` must read `disabled` |
 | Private vulnerability reporting | Enabled | `gh api repos/OWNER/REPO/private-vulnerability-reporting --jq .enabled` |
-| Code scanning | The `CodeQL` workflow (advanced setup) | the required check plus the `CodeQL` job in [`ci.yml`](../.github/workflows/ci.yml) |
+| Code scanning | The `CodeQL` workflow (advanced setup) | the required `CodeQL` check published by [`codeql.yml`](../.github/workflows/codeql.yml) |
 | Default workflow token | Read-only, with per-workflow `permissions:` blocks | `gh api repos/OWNER/REPO/actions/permissions/workflow` |
 
 Do not enable `sha_pinning_required` until every `uses:` reference is pinned to a

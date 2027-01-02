@@ -760,7 +760,7 @@ jobs:
       - name: Security gate tooling tests
         run: |
           node scripts/ci/check-workflow-safety.mjs
-          node --test scripts/test/security-gates.test.mjs
+          node --test scripts/test/security-gates.test.mjs scripts/test/securityGates.test.mjs
       - name: Merge the SBOM and filesystem reports
         run: |
           jq -s '.[0].Results = ((.[0].Results // []) + (.[1].Results // [])) | .[0]' \
@@ -840,6 +840,11 @@ jobs:
         # Issue #419: scan the working tree. Known historical placeholders are handled by the
         # rotation runbook (docs/secret-rotation.md), so a rotated value cannot fail CI forever.
         run: gitleaks detect --source . --no-git --config .gitleaks.toml --redact --verbose
+      - name: Plain-text secret gate
+        # Issue #742: the local defense-in-depth script runs in CI too and is self-tested.
+        run: |
+          sh scripts/check-secrets.sh
+          node --test scripts/test/check-secrets.test.mjs
       - name: Gitleaks rule self-test
         # Issue #419: prove the YAML, env, high-entropy and PEM rules detect a fixture.
         run: node --test scripts/test/gitleaks-rules.test.mjs

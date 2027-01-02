@@ -131,7 +131,10 @@ function dockerMatrixEntries(names) {
 
 async function writeWorkflows(directory, names) {
   await mkdir(directory, { recursive: true });
-  const simpleNames = names.filter((name) => !name.startsWith(DOCKER_CHECK_PREFIX));
+  // CodeQL is the code-scanning check published by codeql.yml, not a ci.yml job.
+  const simpleNames = names.filter(
+    (name) => !name.startsWith(DOCKER_CHECK_PREFIX) && name !== "CodeQL",
+  );
   await writeFile(
     path.join(directory, "ci.yml"),
     [
@@ -171,6 +174,10 @@ async function writeWorkflows(directory, names) {
   await writeFile(
     path.join(directory, "version-compatibility.yml"),
     "name: Version Compatibility\njobs:\n  versions:\n    name: Verify Versions\n    runs-on: ubuntu-latest\n",
+  );
+  await writeFile(
+    path.join(directory, "codeql.yml"),
+    "name: CodeQL\non:\n  pull_request:\njobs:\n  analyze:\n    name: Analyze\n    runs-on: ubuntu-latest\n",
   );
 }
 
@@ -265,6 +272,7 @@ test("the committed policy snapshot matches --expected", async () => {
     "Vulnerability Scan",
     "Secret Scan",
     "Dependency Scan",
+    "CodeQL",
     "SBOM",
     "Code Quality",
     "Docker Build / Build Images (awap-backend, backend/Dockerfile, .)",
@@ -461,6 +469,15 @@ test("an unknown required check and an unlisted workflow job are rejected", asyn
   assert.match(unlisted.stderr, /workflow job 'Rogue Job' is neither required/);
 });
 
+test("the CodeQL required check fails when the CodeQL workflow is absent or renamed", async () => {
+  const harness = await createHarness();
+  const workflow = path.join(harness.workflows, "codeql.yml");
+  await writeFile(workflow, "name: Static Analysis\njobs: {}\n");
+  const result = runScenario(harness, ["--dry-run"]);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /required check 'CodeQL' does not match any workflow job or matrix context/);
+});
+
 test("an extra Docker Build matrix entry must be added to REQUIRED_CHECKS", async () => {
   const harness = await createHarness();
   const workflow = path.join(harness.workflows, "docker-build.yml");
@@ -563,7 +580,7 @@ function policyWith(mutator) {
 }
 
 test("verify fails when any required context is removed, including ZAP Scan", async () => {
-  assert.equal(REQUIRED_CHECKS.length, 26);
+  assert.equal(REQUIRED_CHECKS.length, 27);
   assert.ok(REQUIRED_CHECKS.includes("ZAP Scan"));
   const harness = await createHarness();
   for (const check of REQUIRED_CHECKS) {
@@ -672,7 +689,7 @@ test("verify fails clearly on malformed or missing protection responses", async 
 test("the committed snapshot records the verified policy shape and governance lists every context", async () => {
   const snapshot = JSON.parse(await readFile(POLICY, "utf8"));
   assert.equal(snapshot.required_status_checks.strict, true);
-  assert.equal(snapshot.required_status_checks.contexts.length, 26);
+  assert.equal(snapshot.required_status_checks.contexts.length, 27);
   assert.equal(snapshot.enforce_admins, true);
   assert.equal(snapshot.allow_force_pushes, false);
   assert.equal(snapshot.allow_deletions, false);
@@ -687,7 +704,7 @@ test("the committed snapshot records the verified policy shape and governance li
   assert.deepEqual(listed, REQUIRED_CHECKS);
   assert.ok(listed.includes("ZAP Scan"));
   assert.match(governance, /Accepted risk \(issue 733\)/);
-  assert.match(governance, /26 required status checks/);
+  assert.match(governance, /27 required status checks/);
   const breakGlass = await readFile(BREAK_GLASS_DOC, "utf8");
   assert.match(breakGlass, /Standing single-maintainer review policy/);
   assert.match(breakGlass, /not a break-glass window/);

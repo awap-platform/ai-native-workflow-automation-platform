@@ -10,6 +10,7 @@
       "Vulnerability Scan",
       "Secret Scan",
       "Dependency Scan",
+      "CodeQL",
       "SBOM",
       "Code Quality",
       "Docker Build / Build Images (awap-backend, backend/Dockerfile, .)",
