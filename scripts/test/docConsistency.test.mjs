@@ -75,18 +75,18 @@ test("docConsistency.test.mjs reconciles rollback drill status with the evidence
   assert.match(stalePhase10.join("\n"), /phase 10 readiness still claims the canary was not executed/);
   const wrongNumbers = checkRollbackDrillConsistency({
     operationsText: docs["docs/operations-runbook.md"],
-    releaseText: docs["docs/release-runbook.md"].replace("Detection took 37 ms", "Detection took 43 ms"),
+    releaseText: docs["docs/release-runbook.md"].replace("Detection took 35 ms", "Detection took 43 ms"),
     phase10Text: docs["docs/ui-ux/phase-10-release-readiness.md"],
     evidence,
   });
-  assert.match(wrongNumbers.join("\n"), /detection time does not match evidence \(37 ms\)/);
+  assert.match(wrongNumbers.join("\n"), /detection time does not match evidence \(35 ms\)/);
   const wrongDate = checkRollbackDrillConsistency({
     operationsText: docs["docs/operations-runbook.md"],
-    releaseText: docs["docs/release-runbook.md"].replaceAll("2026-11-24", "2026-11-25"),
+    releaseText: docs["docs/release-runbook.md"].replaceAll("2027-01-02", "2027-01-03"),
     phase10Text: docs["docs/ui-ux/phase-10-release-readiness.md"],
     evidence,
   });
-  assert.match(wrongDate.join("\n"), /does not record the executed rollback drill date 2026-11-24/);
+  assert.match(wrongDate.join("\n"), /does not record the executed rollback drill date 2027-01-02/);
   const missingEvidence = checkRollbackDrillConsistency({
     operationsText: docs["docs/operations-runbook.md"],
     releaseText: docs["docs/release-runbook.md"],

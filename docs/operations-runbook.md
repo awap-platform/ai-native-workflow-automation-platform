@@ -1428,7 +1428,7 @@ The canary itself is driven by the release workflow; this runbook is the
 on-call contract. The full procedure, including the drill, lives in
 [`release-runbook.md`](release-runbook.md#rollback-runbook-rto--30-minutes).
 
-> Status: the local canary and rollback drill executed on 2026-11-24 in the controlled local HTTP harness (`local-http-canary-harness`, not production). Evidence: [`docs/release/evidence/canary-drill.json`](../docs/release/evidence/canary-drill.json) and [`2026-11-24-canary-drill.md`](../docs/release/evidence/2026-11-24-canary-drill.md). A live production canary remains deferred with the risk acceptance recorded in the evidence.
+> Status: the local canary and rollback drill executed on 2027-01-02 in the controlled local HTTP harness (`local-http-canary-harness`, not production). Evidence: [`docs/release/evidence/canary-drill.json`](../docs/release/evidence/canary-drill.json) and [`2027-01-02-canary-drill.md`](../docs/release/evidence/2027-01-02-canary-drill.md). A live production canary remains deferred with the risk acceptance recorded in the evidence.
 
 ## O36 — JWT denials and revocation
 

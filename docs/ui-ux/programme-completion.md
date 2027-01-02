@@ -93,7 +93,7 @@ honestly recorded manual step.
   latency spike, rolls back to the stable deployment and measures detection to
   restore. Evidence:
   [`../release/evidence/canary-drill.json`](../release/evidence/canary-drill.json)
-  and [`../release/evidence/2026-11-24-canary-drill.md`](../release/evidence/2026-11-24-canary-drill.md).
+  and [`../release/evidence/2027-01-02-canary-drill.md`](../release/evidence/2027-01-02-canary-drill.md).
   `node scripts/check-canary-evidence.mjs` enforces the policy, RTO, alert,
   tenant-isolation and T1–T10/U1–U6 rows. The production traffic shift is
   explicitly deferred with the risk acceptance in the evidence.

@@ -255,9 +255,9 @@ make coverage-baseline
   [`../observability-rum.md`](../observability-rum.md).
 - The production canary was not executed: no production traffic was shifted and
   no live production rollback was triggered. The local HTTP canary and rollback
-  drill executed on 2026-11-24 with evidence in
+  drill executed on 2027-01-02 with evidence in
   [`../release/evidence/canary-drill.json`](../release/evidence/canary-drill.json)
-  and [`../release/evidence/2026-11-24-canary-drill.md`](../release/evidence/2026-11-24-canary-drill.md);
+  and [`../release/evidence/2027-01-02-canary-drill.md`](../release/evidence/2027-01-02-canary-drill.md);
   the policy, alerts and runbook are implemented and validated.
 - UAT has not been run; [`../uat-plan.md`](../uat-plan.md) records the tasks,
   threshold and the evidence required.

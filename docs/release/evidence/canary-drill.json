@@ -1,7 +1,7 @@
 {
   "issue": 367,
-  "executedAt": "2026-11-24T15:19:37.756Z",
-  "startedAt": "2026-11-24T15:19:31.292Z",
+  "executedAt": "2027-01-02T17:47:59.987Z",
+  "startedAt": "2027-01-02T17:47:53.562Z",
   "environment": "local-http-canary-harness",
   "liveProduction": false,
   "policy": {
@@ -27,7 +27,7 @@
       "requests": 120,
       "errors": 0,
       "errorRate": 0,
-      "p95Ms": 9.222312000000784,
+      "p95Ms": 10.297936999999365,
       "withinSlo": true,
       "failures": []
     },
@@ -36,7 +36,7 @@
       "requests": 120,
       "errors": 0,
       "errorRate": 0,
-      "p95Ms": 8.829823000000033,
+      "p95Ms": 9.022968000000219,
       "withinSlo": true,
       "failures": []
     },
@@ -45,7 +45,7 @@
       "requests": 120,
       "errors": 0,
       "errorRate": 0,
-      "p95Ms": 9.088590000000295,
+      "p95Ms": 7.490600000000086,
       "withinSlo": true,
       "failures": []
     }
@@ -66,7 +66,7 @@
       "primaryDelivered": false,
       "fallbackDelivered": true
     },
-    "detectedAfterMs": 37,
+    "detectedAfterMs": 35,
     "restoredAfterMs": 54,
     "rtoSeconds": 0.054,
     "previousVersionServing": true,
@@ -88,7 +88,7 @@
   "featureFlagKill": {
     "status": "PASS",
     "immediate": true,
-    "effectMs": 19
+    "effectMs": 16
   },
   "checks": {
     "U2": {
@@ -160,7 +160,7 @@
     "T10": {
       "status": "PASS",
       "immediate": true,
-      "effectMs": 19
+      "effectMs": 16
     }
   },
   "journeys": [
